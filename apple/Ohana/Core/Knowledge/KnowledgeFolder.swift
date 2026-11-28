@@ -126,7 +126,15 @@ nonisolated enum KnowledgeLinkDecision: Equatable, Sendable {
     ///   (its marker naming the server's folder), else `.notFamilysFolder`, never made or replaced.
     static func decide(marker: KnowledgeMarker?, location: KnowledgeLocation, serverFolder: KnowledgeFolderInfo?,
                        accepted: KnowledgeFolderError? = nil, canChange: Bool = true) -> KnowledgeLinkDecision {
-        guard canChange else { return viewerDecision(marker: marker, location: location, serverFolder: serverFolder) }
+        canChange
+            ? editorDecision(marker: marker, location: location, serverFolder: serverFolder, accepted: accepted)
+            : viewerDecision(marker: marker, location: location, serverFolder: serverFolder)
+    }
+
+    /// An editor's choice: the family's folder used, made or replaced, or asked about first.
+    private static func editorDecision(marker: KnowledgeMarker?, location: KnowledgeLocation,
+                                       serverFolder: KnowledgeFolderInfo?,
+                                       accepted: KnowledgeFolderError?) -> KnowledgeLinkDecision {
         var marker = marker
         if let other = marker, !other.belongs(to: location) {
             guard accepted == .otherFamily else { return .conflict(.otherFamily) }
