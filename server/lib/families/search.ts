@@ -1,6 +1,6 @@
 // One search across the family's modules (the app's search tab, ⌘K): recipes, calendar events
 // and notes, transactions, appointment searches, chores, the people of the family and the
-// asking user's assistant chats, and for editors the knowledge base's documents (by name, path,
+// asking user's assistant chats, and the knowledge base's documents (by name, path,
 // tags and text). Every word of the query has to appear in an item (case and accents
 // ignored, so "lasagne" finds "Lasagne", "muller" "Müller"). Turned-off modules are left out.
 // A family's data is small enough to filter here rather than in SQL (SQLite's LIKE folds only
@@ -73,7 +73,7 @@ export const SEARCH_DEFAULT_LIMIT = 8;
 export const SEARCH_MAX_LIMIT = 50;
 
 /** Searches family `familyId` for `query` as `userId` (whose chats are searched); `knowledge`:
- *  the knowledge base too (editors only, the module on: the caller decides). */
+ *  the knowledge base too (the module on: the caller decides). */
 export function searchFamily(
   db: Db,
   familyId: string,

@@ -6,7 +6,7 @@
 // (PUT /ai/chats/{id}/pages?call=&page=) and answers (POST /ai/chats/{id}/pages), and the turn
 // goes on with the pages as images (page-images.ts). With the family's *Read with the assistant*
 // (`kb_folders.ai_scans`) on, the app sends them right away (`auto`); else it asks first.
-// Offered only to editors whose app has the family's folder linked (ToolContext.knowledgeFolder);
+// Offered only to members whose app has the family's folder linked (ToolContext.knowledgeFolder);
 // it changes nothing, so also with changes off.
 
 import { HttpError } from "@/lib/api/http";

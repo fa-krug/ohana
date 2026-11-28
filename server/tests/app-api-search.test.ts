@@ -202,8 +202,8 @@ describe("GET /search", () => {
     // Tags count too.
     expect(pick((await s.get(s.editor.id, "q=haus%20police")).data.results, "knowledge").map((r: any) => r.id)).toEqual(["k1"]);
 
-    // Viewers never get it, nor anyone with the module off.
-    expect(pick((await s.get(s.viewer.id, "q=hausrat")).data.results, "knowledge")).toEqual([]);
+    // Viewers find it too; nobody with the module off.
+    expect(pick((await s.get(s.viewer.id, "q=hausrat")).data.results, "knowledge").length).toBeGreaterThan(0);
     process.env.DISABLED_MODULES = "knowledge";
     expect(pick((await s.get(s.editor.id, "q=hausrat")).data.results, "knowledge")).toEqual([]);
   });

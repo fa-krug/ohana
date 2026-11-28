@@ -131,7 +131,7 @@ const tool = async (ctx: ToolContext, name: string, args: unknown): Promise<Res>
   (await runTool(name, JSON.stringify(args), ctx, new Set(Object.keys(TOOLS)))) as Res;
 
 describe("knowledge tools: who gets them", () => {
-  it("only editors, with the module on and a folder; read-only, so with changes off too", async () => {
+  it("every member, with the module on and a folder; read-only, so with changes off too", async () => {
     const t = assistantTest();
     current.push(t);
     await configure(t, { allowWrites: false });
@@ -145,10 +145,11 @@ describe("knowledge tools: who gets them", () => {
     expect(net.aiBody.messages[0].content).toContain("## Knowledge base");
     expect(net.aiBody.messages[0].content).toContain("[[k:<id>]]");
 
+    // Viewers read it too, but never get the notes tool (a write).
     await chatWith(t, "hello", t.view);
-    expect(toolNames()).not.toContain("search_knowledge");
-    expect(toolNames()).not.toContain("read_knowledge");
-    expect(net.aiBody.messages[0].content).not.toContain("## Knowledge base");
+    expect(toolNames()).toEqual(expect.arrayContaining(["search_knowledge", "read_knowledge"]));
+    expect(toolNames()).not.toContain("edit_knowledge_notes");
+    expect(net.aiBody.messages[0].content).toContain("## Knowledge base");
 
     process.env.DISABLED_MODULES = "knowledge";
     await chatWith(t, "hello");
@@ -412,7 +413,7 @@ describe("the source check", () => {
     expect(lastAnswer(items)).toEqual({ kind: "assistant", text: "Said here." });
   });
 
-  it("a viewer's answers keep no markers", async () => {
+  it("an answer citing a chunk no tool returned keeps no marker (a viewer's too)", async () => {
     const { t, policy } = setup();
     await configure(t);
     const id = await chatWith(t, `cite k:${policy.chunks[0]}`, t.view);
@@ -447,9 +448,10 @@ describe("the source check", () => {
     expect(lastAnswer(await idle(t, id)).text).toBe("Mock reply: hello x there");
   });
 
-  it("the tools re-check at run time that the user is still an editor and the module on", async () => {
+  it("the tools re-check at run time that the user is still a member and the module on", async () => {
     const { t } = setup();
-    expect((await tool({ ...toolCtx(t), userId: t.viewer.id }, "search_knowledge", { query: "die" })).ok).toBe(false);
+    expect((await tool({ ...toolCtx(t), userId: t.viewer.id }, "search_knowledge", { query: "die" })).ok).toBe(true);
+    expect((await tool({ ...toolCtx(t), userId: "nobody" }, "search_knowledge", { query: "die" })).ok).toBe(false);
     expect((await tool(toolCtx(t), "search_knowledge", { query: "die" })).ok).toBe(true);
     process.env.DISABLED_MODULES = "knowledge";
     expect((await tool(toolCtx(t), "read_knowledge", { documentId: "x" })).result.error).toMatch(/isn't available/);

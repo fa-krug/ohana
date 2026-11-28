@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The search tab (⌘K): one search across the modules — recipes, calendar events and notes,
-/// transactions, appointment searches, people, knowledge documents (editors) and the user's
+/// transactions, appointment searches, people, knowledge documents and the user's
 /// assistant chats. A hit opens where
 /// it lives with `family.open(_:)`. Inside the shell's navigation stack; on iPhone the field
 /// sits in the tab bar, on the Mac it is the toolbar's (`ShellSearchField`, on every page:

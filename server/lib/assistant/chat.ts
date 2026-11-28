@@ -141,8 +141,8 @@ export function cleanContext(body: Record<string, unknown>): ChatContext {
 }
 
 /** The system prompt's part about the knowledge base (only with its tools), and whether notes
- *  can be written. */
-const knowledgeText = (notes: boolean, pages: boolean) => `
+ *  can be written (`viewer`: nothing about notes, the user changes nothing anyway). */
+const knowledgeText = (notes: boolean, pages: boolean, viewer: boolean) => `
 ## Knowledge base
 The family keeps its paperwork (contracts, insurance policies, letters, medical reports, manuals …)
 in a knowledge base of its documents. To answer from it, search it (search_knowledge, again with
@@ -176,7 +176,9 @@ read_knowledge; read it first): append adds to its end, replace changes exact pa
 rewrites it whole. The user sees the change and applies or declines it, so put everything into
 one call and don't ask for an OK first. A new note can be searched shortly after it is written.
 `
-    : `
+    : viewer
+      ? ""
+      : `
 Notes can't be written from this chat (the knowledge folder isn't linked on this device, or
 changes are off).
 `
@@ -313,7 +315,7 @@ export function systemPrompt(input: {
   reminders?: boolean;
   /** The app sent the user's device calendars (the Apple Calendar tools are there). */
   appleCalendar?: boolean;
-  /** The knowledge tools are there (the user is an editor, the module on). */
+  /** The knowledge tools are there (the user is a member, the module on, a folder). */
   knowledge?: boolean;
   /** edit_knowledge_notes is there (the knowledge folder is linked on the device, changes on). */
   knowledgeNotes?: boolean;
@@ -424,7 +426,7 @@ for one member or nobody, at a time or in a part of the day (morning, day, eveni
 starts is the family's: get_chores' dayParts, changed with set_day_parts). They live in Ohana, not
 in Reminders. set_chore_done ticks off a single chore, or one day of a repeating one
 (day). Whoever subscribed to a chore gets a notification when it is due (the one who adds it).
-${moduleEnabled("health") ? HEALTH_TEXT : ""}${input.knowledge ? knowledgeText(!!input.knowledgeNotes, !!input.knowledgePages) : ""}${memoryText(input.memories ?? [], input.writes)}
+${moduleEnabled("health") ? HEALTH_TEXT : ""}${input.knowledge ? knowledgeText(!!input.knowledgeNotes, !!input.knowledgePages, input.readOnly === "viewer") : ""}${memoryText(input.memories ?? [], input.writes)}
 ## Reminders
 ${
     input.reminders

@@ -1,6 +1,6 @@
-// The knowledge base of the family API (/api/v1/families/{id}/knowledge…). Editors only: for a
-// viewer every path under /knowledge answers 404 as for a family without the module, so nothing
-// tells them it exists.
+// The knowledge base of the family API (/api/v1/families/{id}/knowledge…). Members read it (the
+// GET routes); everything else is the editors' (viewers get 403). Viewers never see excluded
+// documents (left out by an editor): not listed, 404 by id.
 //
 // GET   /knowledge/folder                      {folder: {id, createdAt, lastManifestAt, lastManifestDevice, aiScans} | null}
 // POST  /knowledge/folder                      {replace?} → {folder} (201 when this made it; replace: a new one, the old one's documents gone)
@@ -48,23 +48,17 @@ const MAX_UPLOAD_BODY = 8_000_000;
 /** Routes /families/{id}/knowledge[/…]; null for anything else. */
 export function handleKnowledge(ctx: Ctx): Promise<Response> | null {
   if (ctx.rest[0] !== "knowledge") return null;
-  return loadEditor(ctx).then((loaded) => route(ctx, loaded));
+  return ctx.load(ctx.method === "GET" ? "view" : "edit").then((loaded) => route(ctx, loaded));
 }
 
 const notFound = () => new HttpError(404, "Not found");
 const notAllowed = () => new HttpError(405, "Method not allowed");
 
-/** The family for an editor; a viewer gets the same 404 as an unknown path. */
-async function loadEditor(ctx: Ctx): Promise<Loaded> {
-  const loaded = await ctx.load("view");
-  if (loaded.access !== "edit") throw notFound();
-  return loaded;
-}
-
-function route(ctx: Ctx, { family }: Loaded): Promise<Response> {
+function route(ctx: Ctx, { family, access }: Loaded): Promise<Response> {
   const [, part, id, action, ...more] = ctx.rest;
   const { method } = ctx;
   const familyId = family.id;
+  const viewer = access !== "edit";
   if (part === "documents" && id !== undefined && action === "pages" && more.length === 2 && more[1] === "scan") {
     if (method === "PUT") return scanRoute(ctx, familyId, id, more[0]);
     throw notAllowed();
@@ -95,12 +89,12 @@ function route(ctx: Ctx, { family }: Loaded): Promise<Response> {
       throw notAllowed();
     case "documents":
       if (id === undefined) {
-        if (method === "GET") return listRoute(ctx, familyId);
+        if (method === "GET") return listRoute(ctx, familyId, viewer);
         if (method === "PUT") return uploadRoute(ctx, familyId);
         throw notAllowed();
       }
       if (action === undefined) {
-        if (method === "GET") return Promise.resolve(json({ document: getDocument(ctx.db, familyId, id) }));
+        if (method === "GET") return Promise.resolve(json({ document: documentFor(ctx, familyId, id, viewer) }));
         throw notAllowed();
       }
       if (action === "reindex") {
@@ -201,12 +195,20 @@ async function uploadRoute(ctx: Ctx, familyId: string): Promise<Response> {
   return json({ id, status }, 202);
 }
 
-async function listRoute(ctx: Ctx, familyId: string): Promise<Response> {
+/** A document by id; an excluded one isn't a viewer's (404, as an unknown id). */
+function documentFor(ctx: Ctx, familyId: string, id: string, viewer: boolean) {
+  const document = getDocument(ctx.db, familyId, id);
+  if (viewer && document.status === "excluded") throw notFound();
+  return document;
+}
+
+async function listRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise<Response> {
   const p = ctx.url.searchParams;
   const status = p.get("status") || null;
   if (status !== null && !STATUSES.includes(status as DocumentStatus)) {
     throw new HttpError(400, `status must be one of ${STATUSES.join(", ")}`);
   }
+  if (viewer && status === "excluded") throw new HttpError(403, "Only editors see the documents left out");
   const rawLimit = p.get("limit");
   const limit = rawLimit ? Number(rawLimit) : undefined;
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) throw new HttpError(400, "limit must be a whole number ≥ 1");

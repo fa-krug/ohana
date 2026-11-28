@@ -233,7 +233,7 @@ that folder instead, with no folder to pick, and their text goes into the knowle
 
 ## Knowledge base
 
-Where the server has it on, editors get a **Knowledge** page (on iPhone in the family menu): the
+Where the server has it on, the family gets a **Knowledge** page (on iPhone in the family menu): the
 family's paperwork, read from one folder, usually an iCloud Drive folder the parents share. Choose
 it once on each device in Settings → Knowledge; the app reads the files' text on the device and
 sends only the text to your server, never the files. Scans without text are read on the device
@@ -260,6 +260,12 @@ from scratch and, with *Read with the assistant* on, has it write every summary 
 from before keywords existed get them): one request to your AI provider each, and every summary stays until its new one is
 written. Progress bars show the files and the summaries; a lost connection or closing the app only
 pauses it, and it goes on by itself.
+
+Viewers read the knowledge base too: the documents, their summaries and text, the search's hits
+and the assistant's answers from it. They don't change it: an editor chooses the family's folder and
+has it read, leaves documents out (viewers don't see those) or reads them again. To open originals,
+a viewer chooses on their device the same folder the editors use (Settings → Knowledge); nothing is
+read or sent from there.
 
 The assistant answers from the knowledge base too, and names its sources: a small number after a
 statement, and a list of the documents below the answer. Tap one to read the passage, open the

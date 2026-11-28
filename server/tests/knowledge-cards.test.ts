@@ -548,7 +548,7 @@ describe("cards: the worker", () => {
     // (Saving the AI settings retried the failed card; it failed again.)
     set(failed, { cardStatus: "failed", cardError: "Broken", cardRetries: 4 });
     expect((await edit("POST", "/knowledge/cards", { all: "yes" })).status).toBe(400);
-    expect((await knowledgeApi(t.viewer.id)("POST", "/knowledge/cards", {})).status).toBe(404);
+    expect((await knowledgeApi(t.viewer.id)("POST", "/knowledge/cards", {})).status).toBe(403);
 
     // Indexed a second after the others: by age alone it would come last.
     now = new Date(NOW.getTime() + 1000);
@@ -687,7 +687,7 @@ describe("cards: failures, retries and fairness", () => {
     expect(await edit("POST", `/knowledge/documents/${empty}/card`)).toMatchObject({ status: 409, data: { error: "The document has no text" } });
     expect((await edit("POST", "/knowledge/documents/nope/card")).status).toBe(404);
     expect((await edit("GET", `/knowledge/documents/${id}/card`)).status).toBe(405);
-    expect((await knowledgeApi(t.viewer.id)("POST", `/knowledge/documents/${id}/card`)).status).toBe(404);
+    expect((await knowledgeApi(t.viewer.id)("POST", `/knowledge/documents/${id}/card`)).status).toBe(403);
     await cards();
     expect(doc(id).cardStatus).toBe("ready");
   });

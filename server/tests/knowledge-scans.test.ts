@@ -301,11 +301,11 @@ describe("scans: the family's setting", () => {
     expect(replaced.data.folder).toMatchObject({ aiScans: true });
   });
 
-  it("is not changed by viewers (404) or agent tokens (403), nor can an agent send pages", async () => {
+  it("is not changed by viewers or agent tokens (403), nor can an agent send pages", async () => {
     await configure(t);
     const { upload } = await setup();
     const id = (await upload("a.pdf", ["A"])).data.id;
-    expect((await api(t.viewer.id).call("PATCH", "/knowledge/folder", { aiScans: true })).status).toBe(404);
+    expect((await api(t.viewer.id).call("PATCH", "/knowledge/folder", { aiScans: true })).status).toBe(403);
     const agent = api(t.editor.id, { agent: true });
     const patched = await agent.call("PATCH", "/knowledge/folder", { aiScans: true });
     expect(patched.status).toBe(403);
@@ -463,7 +463,7 @@ describe("scans: the route", () => {
     expect((await scan(id, 1, { body: huge })).status).toBe(413);
     expect((await send("GET", `/knowledge/documents/${id}/pages/1/scan`)).status).toBe(405);
     expect((await send("PUT", `/knowledge/documents/${id}/pages/1/other`)).status).toBe(404);
-    expect((await api(t.viewer.id).send("PUT", `/knowledge/documents/${id}/pages/1/scan?hash=${doc(id).hash}`, { body: new Uint8Array(jpeg), type: "image/jpeg" })).status).toBe(404);
+    expect((await api(t.viewer.id).send("PUT", `/knowledge/documents/${id}/pages/1/scan?hash=${doc(id).hash}`, { body: new Uint8Array(jpeg), type: "image/jpeg" })).status).toBe(403);
     expect(t.db.select().from(kbPageScans).all()).toEqual([]);
     expect(scanFiles()).toEqual([]);
 

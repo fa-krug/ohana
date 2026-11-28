@@ -429,8 +429,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `knowledge_values` (`lib/knowledge/values.ts` `findKnowledgeValues`: the documents' values by name /
   group word beginnings, person, document, days (the value's own, else the document's), oldest
   first, with refs: how a value developed) (read-only,
-  `needsKnowledge`: only with `ToolContext.knowledge`, i.e. `knowledgeForUser`: an editor, the
-  module on, a folder; never viewers) give every passage a `ref` "k:<chunkId>"; the system prompt
+  `needsKnowledge`: only with `ToolContext.knowledge`, i.e. `knowledgeForUser`: a member (viewers
+  too), the module on, a folder) give every passage a `ref` "k:<chunkId>"; the system prompt
   asks for `[[k:<chunkId>]]` after each statement from them; `requireKnowledge` re-checks the
   user's role and the module at run time. The refs a tool run returns (`ToolResult.refs`, those
   still in the result the model got) come with `tool_result` and are recorded in
@@ -554,7 +554,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   / `card_run_until` / `card_attempts` / `card_retries`), `kb_chunks` (integer id = FTS rowid and the source ref `k:<id>`, `seq`, `page`,
   `text`) with `kb_chunks_fts` (FTS5, external content, `unicode61 remove_diacritics 2`, kept in
   step by triggers: hand-written SQL at the end of `drizzle/0025_knowledge.sql`). `routes.ts`
-  `handleKnowledge`, **editors only: viewers get 404 on every path** (as an unknown one): `GET/POST
+  `handleKnowledge`, **members read (the GET routes), editors change: viewers get 403 on every
+  other method and never see excluded documents** (not listed, `status=excluded` 403, 404 by id): `GET/POST
   /knowledge/folder` (created on first use; `{replace: true}`: a new id, the old folder's documents
   deleted; `last_manifest_at` / `_device`: the last non-empty manifest, the device name cut to 100),
   `GET /knowledge/status` (folder, `counts` by status, `chunks`, `cards`: the family's AI set up and
@@ -649,7 +650,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   documents gone for 30 days. `sources.ts`: `knowledgeForUser` (who gets the assistant's
   knowledge tools), `chunkSources` (the cited chunks with their card facts) and `excerptOf` (see
   Assistant). The
-  family search (`searchFamily`, `knowledge: true` for editors) has the kind `knowledge`: documents
+  family search (`searchFamily`, `knowledge: true` for every member) has the kind `knowledge`: documents
   (not excluded) by name, folder, tags and their best FTS passage (one per document, `page`,
   `snippet` without the `**` marks), every word required as for the other kinds.
 - **Health (`lib/health/`, phase 13):** check-ups and vaccinations worked out from the birthdays
@@ -1075,8 +1076,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   after a series changed as a whole), day entries as all-day runs to Apple only (not of types with `appleSync` off); Ohana's copies
   carry `ohana://f/{id}/calendar/{day}?event=|entry=` as their URL and imports keep their
   `externalId`, so devices sharing an iCloud calendar link instead of copying twice.
-  The knowledge base on the device (`Core/Knowledge/`, phase 12; editors, module on, not the demo:
-  `FamilyContext.knowledgeAvailable`): `KnowledgeFolder` links the family's folder per server and
+  The knowledge base on the device (`Core/Knowledge/`, phase 12; members, module on, not the demo:
+  `FamilyContext.knowledgeAvailable`; what changes it only editors, `knowledgeEditable`: reading in,
+  scans filed into the folder, *Read Again*, *Leave Out*, *Write Summary Again*, the index section of
+  Settings → Knowledge; a viewer links only the family's own folder, to open the originals and let
+  the assistant look at pages, `KnowledgeLinkDecision.decide(canChange: false)`: just `.use`, else
+  `.notFamilysFolder`): `KnowledgeFolder` links the family's folder per server and
   family (a security-scoped bookmark in `UserDefaults`; choosing reads or writes the marker
   `.ohana-knowledge.json`, `KnowledgeLinkDecision`: another family's marker, another folder of the
   family, or a folder another device reads throw `KnowledgeFolderError`, chosen again with

@@ -1001,9 +1001,9 @@ final class KnowledgeIndexer {
     /// Makes `url` the family's folder on this device (`KnowledgeFolder.link`). What runs stops
     /// first; once linked, what the device kept of the folder before goes (hash cache, uploads,
     /// texts).
-    func link(_ url: URL, accepted: KnowledgeFolderError? = nil) async throws {
+    func link(_ url: URL, accepted: KnowledgeFolderError? = nil, canChange: Bool = true) async throws {
         stop()
-        try await folder.link(url, api: api, accepted: accepted)
+        try await folder.link(url, api: api, accepted: accepted, canChange: canChange)
         await clear()
     }
 

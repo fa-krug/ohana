@@ -27,9 +27,10 @@ export interface CitedChunk {
 }
 
 /** Whether `userId`'s assistant may use the family's knowledge base: the module is on, they are
- *  an editor (viewers never see it), and the family has a knowledge folder. */
+ *  a member (viewers read it too; its tools only read, the notes tool is a write tool), and the
+ *  family has a knowledge folder. */
 export function knowledgeForUser(db: Db, familyId: string, userId: string): boolean {
-  return moduleEnabled("knowledge") && getRole(db, familyId, userId) === "editor" && !!getFolder(db, familyId);
+  return moduleEnabled("knowledge") && !!getRole(db, familyId, userId) && !!getFolder(db, familyId);
 }
 
 /** The chunks among `ids` that exist in the family (excluded documents have none), by id. */

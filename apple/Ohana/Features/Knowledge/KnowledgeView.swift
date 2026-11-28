@@ -6,8 +6,8 @@ import SwiftUI
 /// bar under the navigation bar, as wide as the list) and tag (a list beside it on a wide page,
 /// `tagColumnFrom`, else a menu in the bar), the left-out ones on request. (Searching them is
 /// the search page's: its `knowledge` hits.) A row opens the document
-/// (`KnowledgeDocumentView`). Editors only, not the demo (`FamilyContext.knowledgeAvailable`);
-/// inside the shell's navigation stack.
+/// (`KnowledgeDocumentView`). Every member, not the demo (`FamilyContext.knowledgeAvailable`);
+/// viewers read only (no left-out ones, no *Read Now*); inside the shell's navigation stack.
 struct KnowledgeView: View {
     @Environment(FamilyContext.self) private var family
 
@@ -334,6 +334,9 @@ private struct KnowledgeList: View {
     private var emptyState: some View {
         if query.isFiltered {
             ContentUnavailableView("No documents", systemImage: "doc.text.magnifyingglass")
+        } else if status?.folder == nil, !family.knowledgeEditable {
+            ContentUnavailableView("Nothing read yet", systemImage: "books.vertical",
+                                   description: Text("An editor of the family chooses its folder of letters and papers."))
         } else if folder.url == nil, status?.folder == nil {
             ContentUnavailableView {
                 Label("No knowledge folder", systemImage: "books.vertical")
@@ -347,7 +350,7 @@ private struct KnowledgeList: View {
             ContentUnavailableView {
                 Label("Nothing read yet", systemImage: "tray")
             } actions: {
-                if folder.url != nil {
+                if folder.url != nil, family.knowledgeEditable {
                     Button("Read Now") { family.indexKnowledge(force: true) }
                         .buttonStyle(.glassProminent)
                         .disabled(running)
@@ -524,10 +527,13 @@ private struct KnowledgeList: View {
     private var toolbar: some ToolbarContent {
         // Two plain buttons rather than a More menu: there's nothing else to put in one.
         ToolbarItemGroup(placement: .primaryAction) {
-            Toggle(isOn: $query.excluded) {
-                Label("Show Left Out", systemImage: "eye.slash")
+            // Left out documents are the editors' (the server refuses them to viewers).
+            if family.knowledgeEditable {
+                Toggle(isOn: $query.excluded) {
+                    Label("Show Left Out", systemImage: "eye.slash")
+                }
+                .help("Show Left Out")
             }
-            .help("Show Left Out")
             Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
                 .help("Knowledge Settings")
         }
@@ -535,7 +541,9 @@ private struct KnowledgeList: View {
 
     @ViewBuilder
     private var moduleMenu: some View {
-        Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
+        if family.knowledgeEditable {
+            Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
+        }
         Section {
             // Reading the folder again: Settings → Knowledge (and the empty list) have Read Now.
             Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }

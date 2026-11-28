@@ -112,5 +112,8 @@
   "Waiting": "Wartend",
   "Waiting to be read": "Wartet darauf, gelesen zu werden",
   "With “Read with the assistant” off, the documents are read on this device only. With it on, the family’s AI provider gets each document’s text to write a summary and search words, and every page of PDFs and pictures as an image. Read Now reads what’s new or changed, Read All reads everything again.": "Ist „Mit dem Assistenten lesen“ aus, werden die Dokumente nur auf diesem Gerät gelesen. Ist es an, bekommt der KI-Anbieter der Familie den Text jedes Dokuments, um eine Zusammenfassung und Suchwörter zu schreiben, und jede Seite von PDFs und Bildern als Bild. „Jetzt lesen“ liest Neues und Geändertes, „Alles lesen“ alles noch einmal.",
-  "Write Summary Again": "Zusammenfassung neu schreiben"
+  "Write Summary Again": "Zusammenfassung neu schreiben",
+  "This isn’t the family’s knowledge folder. Choose the folder an editor chose for the family.": "Das ist nicht der Wissensordner der Familie. Wähle den Ordner, den ein Bearbeiter für die Familie gewählt hat.",
+  "An editor of the family chooses its folder of letters and papers.": "Ein Bearbeiter der Familie wählt ihren Ordner mit Briefen und Unterlagen.",
+  "The folder an editor chose for the family, so this device opens the originals.": "Der Ordner, den ein Bearbeiter für die Familie gewählt hat, damit dieses Gerät die Originale öffnet."
 }
