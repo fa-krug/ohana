@@ -335,8 +335,11 @@ private struct KnowledgeList: View {
         if query.isFiltered {
             ContentUnavailableView("No documents", systemImage: "doc.text.magnifyingglass")
         } else if status?.folder == nil, !family.knowledgeEditable {
-            ContentUnavailableView("Nothing read yet", systemImage: "books.vertical",
-                                   description: Text("An editor of the family chooses its folder of letters and papers."))
+            ContentUnavailableView {
+                Label("Nothing read yet", systemImage: "books.vertical")
+            } description: {
+                Text("An editor of the family chooses its folder of letters and papers.")
+            }
         } else if folder.url == nil, status?.folder == nil {
             ContentUnavailableView {
                 Label("No knowledge folder", systemImage: "books.vertical")

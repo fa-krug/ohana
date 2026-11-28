@@ -126,12 +126,7 @@ nonisolated enum KnowledgeLinkDecision: Equatable, Sendable {
     ///   (its marker naming the server's folder), else `.notFamilysFolder`, never made or replaced.
     static func decide(marker: KnowledgeMarker?, location: KnowledgeLocation, serverFolder: KnowledgeFolderInfo?,
                        accepted: KnowledgeFolderError? = nil, canChange: Bool = true) -> KnowledgeLinkDecision {
-        guard canChange else {
-            if let marker, marker.belongs(to: location), let serverFolder, serverFolder.id == marker.folderId {
-                return .use(folderID: marker.folderId)
-            }
-            return .conflict(.notFamilysFolder)
-        }
+        guard canChange else { return viewerDecision(marker: marker, location: location, serverFolder: serverFolder) }
         var marker = marker
         if let other = marker, !other.belongs(to: location) {
             guard accepted == .otherFamily else { return .conflict(.otherFamily) }
@@ -150,6 +145,15 @@ nonisolated enum KnowledgeLinkDecision: Equatable, Sendable {
         guard let serverFolder else { return .create }
         if serverFolder.id == marker.folderId { return .use(folderID: marker.folderId) }
         return accepted == .otherFolder ? .replace : .conflict(.otherFolder)
+    }
+
+    /// A viewer's choice: only the family's own folder.
+    private static func viewerDecision(marker: KnowledgeMarker?, location: KnowledgeLocation,
+                                       serverFolder: KnowledgeFolderInfo?) -> KnowledgeLinkDecision {
+        if let marker, marker.belongs(to: location), let serverFolder, serverFolder.id == marker.folderId {
+            return .use(folderID: marker.folderId)
+        }
+        return .conflict(.notFamilysFolder)
     }
 }
 
@@ -186,7 +190,8 @@ nonisolated enum KnowledgeFolderError: LocalizedError, Equatable, Sendable {
         case .notInFolder:
             String(localized: "The file isn’t in the knowledge folder.")
         case .notFamilysFolder:
-            String(localized: "This isn’t the family’s knowledge folder. Choose the folder an editor chose for the family.")
+            String(localized:
+                "This isn’t the family’s knowledge folder. Choose the folder an editor chose for the family.")
         }
     }
 }
@@ -257,7 +262,8 @@ nonisolated struct KnowledgeFolder: @unchecked Sendable {
     /// Returns the folder's id.
     @MainActor
     @discardableResult
-    func link(_ url: URL, api: FamilyAPI, accepted: KnowledgeFolderError? = nil, canChange: Bool = true) async throws -> String {
+    func link(_ url: URL, api: FamilyAPI, accepted: KnowledgeFolderError? = nil,
+              canChange: Bool = true) async throws -> String {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         guard ScanFiler.isFolder(url) else { throw KnowledgeFolderError.unreadable }
