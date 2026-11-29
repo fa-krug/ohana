@@ -1,4 +1,4 @@
-// The knowledge base (/families/{id}/knowledge…): editors only (404 for viewers), the folder, the
+// The knowledge base (/families/{id}/knowledge…): members read, editors change (403 for viewers; excluded documents hidden from them), the folder, the
 // manifest's diff (uploads, moves, missing files and their return), uploads, the document list
 // and its filters, exclude / reindex, tags, the FTS search (umlauts, prefixes, only ready
 // documents, one family's) and the 30-day cleanup of missing documents.
@@ -144,30 +144,45 @@ describe("knowledge: access", () => {
     expect(await edit("POST", "/knowledge/folder")).toMatchObject({ status: 200, data: { folder: { id: newId } } });
   });
 
-  it("answers viewers 404 on every route, as if it didn't exist", async () => {
-    const { folderId, upload } = await setup();
+  it("lets viewers read but change nothing, and hides the excluded documents from them", async () => {
+    const { edit, folderId, upload } = await setup();
     const { data } = await upload(file("a.pdf"));
+    const left = (await upload(file("left.pdf"))).data.id;
+    await edit("POST", `/knowledge/documents/${left}/exclude`, { excluded: true });
     const view = call(viewerId);
+    // Reading.
+    expect(await view("GET", "/knowledge/folder")).toMatchObject({ status: 200, data: { folder: { id: folderId } } });
+    expect(await view("GET", "/knowledge/status")).toMatchObject({ status: 200, data: { folder: { id: folderId } } });
+    expect((await view("GET", "/knowledge/tags")).status).toBe(200);
+    const list = await view("GET", "/knowledge/documents");
+    expect(list.status).toBe(200);
+    expect(list.data.documents.map((d: any) => d.id)).toEqual([data.id]);
+    expect(await view("GET", `/knowledge/documents/${data.id}`)).toMatchObject({ status: 200, data: { document: { id: data.id } } });
+    // The excluded one: not by id, nor by its status.
+    expect(await view("GET", `/knowledge/documents/${left}`)).toEqual({ status: 404, data: { error: "Not found" } });
+    expect((await view("GET", "/knowledge/documents?status=excluded")).status).toBe(403);
+    expect((await edit("GET", `/knowledge/documents/${left}`)).status).toBe(200);
+    expect(await view("GET", "/knowledge/nothing")).toEqual({ status: 404, data: { error: "Not found" } });
+    // Changing.
     const routes: [string, string, unknown?][] = [
-      ["GET", "/knowledge/folder"],
       ["POST", "/knowledge/folder"],
+      ["POST", "/knowledge/folder", { replace: true }],
+      ["PATCH", "/knowledge/folder", { aiScans: true }],
       ["POST", "/knowledge/manifest", { folderId, files: [] }],
       ["PUT", "/knowledge/documents", { folderId, ...file("b.pdf"), pages: [] }],
-      ["GET", "/knowledge/documents"],
-      ["GET", `/knowledge/documents/${data.id}`],
       ["POST", `/knowledge/documents/${data.id}/reindex`],
       ["POST", `/knowledge/documents/${data.id}/exclude`, { excluded: true }],
-      ["GET", "/knowledge/tags"],
-      ["GET", "/knowledge/status"],
+      ["POST", `/knowledge/documents/${data.id}/card`],
+      ["POST", "/knowledge/cards", {}],
       ["DELETE", "/knowledge/folder"],
-      ["GET", "/knowledge/nothing"],
     ];
     for (const [method, path, body] of routes) {
-      expect(await view(method, path, body), `${method} ${path}`).toEqual({ status: 404, data: { error: "Not found" } });
+      expect((await view(method, path, body)).status, `${method} ${path}`).toBe(403);
     }
     // Nothing changed.
     expect(docByPath("b.pdf")).toBeUndefined();
     expect(docByPath("a.pdf")!.status).toBe("pending");
+    expect((await edit("GET", "/knowledge/folder")).data.folder.id).toBe(folderId);
   });
 
   it("answers 404 to non-members and another family's ids", async () => {

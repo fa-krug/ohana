@@ -352,8 +352,8 @@ function storesOf(env: AiEnv, familyId: string) {
 }
 
 /** A chat turn of the family (in the worker): its model, the instructions for the context, and
- *  the tools. Viewers (and families that switched changes off) get only the tools that read;
- *  the knowledge base's tools only editors. */
+ *  the tools. Viewers (and families that switched changes off) get only the tools that read
+ *  (the knowledge base's among them). */
 export async function prepareTurn(
   env: AiEnv,
   chat: ChatRow,
@@ -369,7 +369,7 @@ export async function prepareTurn(
   const search = searchOf(row, env);
   const stores = storesOf(env, family.id);
   const writes = row.allow_writes && role === "editor";
-  // The knowledge base is the editors' (viewers never get its tools), read-only; notes are
+  // The knowledge base: every member's tools read it; notes (a write tool) are
   // written into the folder by the app, so only into the family's folder linked on the device.
   const knowledge = knowledgeForUser(env.db, family.id, chat.user_id);
   const knowledgeFolder =

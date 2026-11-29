@@ -149,8 +149,9 @@ tags:
       the document's date, whose it is, facts each with a verbatim quote checked against the
       text, and every value it reports: lab results, grades, readings, a statement's figures). The files never reach the server, except, when the family turns it on (`aiScans`) or
       an editor asks for it, pictures of the pages of PDFs and images, which the worker has
-      the family's AI transcribe and deletes once read. **Editors only**: for viewers every
-      knowledge route answers 404.
+      the family's AI transcribe and deletes once read. Members read it (the GET routes);
+      every other knowledge route is the editors' (403 for viewers). Viewers never see excluded
+      documents (not listed, `status=excluded` 403, 404 by id).
   - name: Health
     description: >-
       Check-ups and vaccinations of the family's members (module `health`), worked out from their
@@ -1151,7 +1152,7 @@ paths:
       summary: Search across the modules
       description: >-
         Recipes, calendar events and notes, transactions, appointment searches, chores, the
-        people of the family, the caller's own assistant chats and (editors only) the knowledge
+        people of the family, the caller's own assistant chats and the knowledge
         base's documents (name, folder, tags, and their text by full-text search, one hit per
         document) whose text holds every word of `q` (case and accents ignored). Grouped by kind in the order of `SearchHit.kind`; within a
         kind title matches first, then the ones nearest to `today`. Disabled modules are left
@@ -2863,7 +2864,7 @@ paths:
       tags: [Knowledge base]
       operationId: getKnowledgeFolder
       summary: The family's knowledge folder
-      x-ohana-role: editor
+      x-ohana-role: viewer
       responses:
         "200":
           description: The folder, or null before a device chose one.
@@ -2939,7 +2940,7 @@ paths:
       operationId: getKnowledgeStatus
       summary: The folder, the family's documents by status, the number of chunks and whether cards are made
       description: For the app's settings. Without a folder every count is 0.
-      x-ohana-role: editor
+      x-ohana-role: viewer
       responses:
         "200":
           description: The status.
@@ -3082,7 +3083,7 @@ paths:
       operationId: listKnowledgeDocuments
       summary: The documents, newest first
       description: By the file's modification time, then id. Excluded documents only with `status=excluded`.
-      x-ohana-role: editor
+      x-ohana-role: viewer
       parameters:
         - name: q
           in: query
@@ -3183,7 +3184,7 @@ paths:
       tags: [Knowledge base]
       operationId: getKnowledgeDocument
       summary: A document with its card and chunks
-      x-ohana-role: editor
+      x-ohana-role: viewer
       responses:
         "200": {$ref: "#/components/responses/KnowledgeDocumentResult"}
         "401": {$ref: "#/components/responses/Unauthorized"}
@@ -3341,7 +3342,7 @@ paths:
       operationId: listKnowledgeTags
       summary: The documents' tags with how many carry each, most used first
       description: Excluded documents don't count.
-      x-ohana-role: editor
+      x-ohana-role: viewer
       responses:
         "200":
           description: The tags.
@@ -7948,7 +7949,7 @@ components:
       type: object
       required: [kind, id, title, detail, day]
       properties:
-        kind: {type: string, enum: [recipe, event, note, transaction, search, chore, person, chat, knowledge], description: "Clients skip kinds they don't know (more may come). `knowledge` (a document of the knowledge base) only for editors."}
+        kind: {type: string, enum: [recipe, event, note, transaction, search, chore, person, chat, knowledge], description: "Clients skip kinds they don't know (more may come). `knowledge`: a document of the knowledge base."}
         id:
           type: string
           description: >-
@@ -9885,9 +9886,9 @@ components:
           type: string
           maxLength: 100
           description: >-
-            The id of the family's knowledge folder when it is linked on this device (sent only by
-            editors, never in the demo). The assistant's `edit_knowledge_notes` is offered only
-            when it is the family's current folder (and changes are on).
+            The id of the family's knowledge folder when it is linked on this device (never in the demo). The assistant's `edit_knowledge_notes` is offered only
+            when it is the family's current folder and changes are on (so never to viewers);
+            `view_knowledge_pages` whenever it is.
     AppleCalendarContext:
       type: object
       description: >-

@@ -205,7 +205,8 @@ describe("agent tokens", () => {
     const res = await call(benApi, "POST", `/api/v1/families/${family.id}/agent/token`);
     expect(res.status).toBe(201);
     expect(res.data.prompt).toContain("**read-only**");
-    expect(res.data.prompt).not.toContain("/knowledge/documents");
+    // The knowledge base too: viewers read it.
+    expect(res.data.prompt).toContain("/knowledge/documents");
     const { token } = res.data;
     expect((await call(token, "GET", `/api/v1/families/${family.id}`)).status).toBe(200);
     expect((await call(token, "PATCH", `/api/v1/families/${family.id}`, { name: "Ben's" })).status).toBe(403);

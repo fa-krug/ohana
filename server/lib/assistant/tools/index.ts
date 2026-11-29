@@ -78,7 +78,7 @@ export function toolEnabled(name: string): boolean {
 
 /** The tools for a chat: without writes if they're off, without search if it isn't set up,
  *  without the Reminders (Apple Calendar) tools unless the app sent the user's Reminders (device
- *  calendars), without the knowledge tools unless the user may use the knowledge base (editors),
+ *  calendars), without the knowledge tools unless the user may use the knowledge base (members, a folder),
  *  without the notes tool unless the app has the family's knowledge folder linked, and without
  *  those of modules the server turned off. */
 export function toolsFor(opts: {

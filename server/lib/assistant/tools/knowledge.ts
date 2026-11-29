@@ -1,8 +1,8 @@
 // The assistant's tools for the family's knowledge base (lib/knowledge/): search the documents
 // (their text, names, folders, tags and summaries), read a document (its card and its text, a
 // page at a time when it is long), list the values the documents report (lab results, grades,
-// readings …) across documents and over time. Read-only, and only for editors with the module on
-// (ToolContext.knowledge): viewers never get them. Every piece of text comes with its `ref`
+// readings …) across documents and over time. Read-only, for every member with the module on
+// (ToolContext.knowledge), viewers too. Every piece of text comes with its `ref`
 // ("k:<chunkId>"), which the answer cites as `[[k:<chunkId>]]`; the chat keeps only refs these tools returned (lib/assistant/sources.ts).
 
 import { asc, eq } from "drizzle-orm";
@@ -22,7 +22,7 @@ export const KNOWLEDGE_MAX_HITS = 20;
 
 const refOf = (chunkId: number) => `k:${chunkId}`;
 
-/** The turn may use the knowledge base, and its user still may (an editor, the module on): a
+/** The turn may use the knowledge base, and its user still may (a member, the module on): a
  *  turn runs long enough for a role to change. */
 export function requireKnowledge(ctx: ToolContext) {
   if (!ctx.knowledge || !ctx.userId || !knowledgeForUser(ctx.db, ctx.familyId, ctx.userId)) {

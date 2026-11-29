@@ -181,11 +181,7 @@ struct AppShell: View {
         } else {
             TabView(selection: selection) {
                 tab(.overview, assistantOn: assistantOn)
-                TabSection("Modules") {
-                    ForEach(Module.modules.filter { context.isEnabled($0) && !Self.ownSection.contains($0) }) {
-                        tab($0, assistantOn: assistantOn)
-                    }
-                }
+                moduleTabs(context, assistantOn: assistantOn)
                 #if os(macOS)
                 // The assistant and scanning a letter, a section of their own below the modules.
                 TabSection("Tools") {
@@ -224,6 +220,23 @@ struct AppShell: View {
             #endif
             .task { await prebuildPages(context) }
         }
+    }
+
+    /// The modules' tabs. iOS: tabs of their own, no section: with the sidebar collapsed the iPad's
+    /// tab bar shows a section as one item ("Modules") instead of its modules.
+    @TabContentBuilder<Module>
+    private func moduleTabs(_ context: FamilyContext, assistantOn: Bool) -> some TabContent<Module> {
+        #if os(iOS)
+        ForEach(Module.modules.filter { context.isEnabled($0) }) {
+            tab($0, assistantOn: assistantOn)
+        }
+        #else
+        TabSection("Modules") {
+            ForEach(Module.modules.filter { context.isEnabled($0) && !Self.ownSection.contains($0) }) {
+                tab($0, assistantOn: assistantOn)
+            }
+        }
+        #endif
     }
 
     /// The Mac's sidebar has the assistant in a section of its own, with scanning a letter.

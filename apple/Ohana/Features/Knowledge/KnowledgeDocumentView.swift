@@ -8,7 +8,8 @@ import SwiftUI
 /// image marked "Read by the assistant"). *Open Original* in the toolbar, the rest in its More menu:
 /// *Show in Finder* (Mac), *Read Again* and *Read Again with the Assistant* (this device reads the
 /// file now and sends it, `KnowledgeIndexer.reread`; the latter sends every page's image to the
-/// family's AI too), *Leave Out* / *Include Again*.
+/// family's AI too), *Leave Out* / *Include Again*: those only for editors (`knowledgeEditable`),
+/// a viewer reads.
 struct KnowledgeDocumentView: View {
     let target: KnowledgeDocumentTarget
     @Environment(FamilyContext.self) private var family
@@ -173,8 +174,10 @@ struct KnowledgeDocumentView: View {
                         Text(verbatim: reason)
                             .foregroundStyle(.tertiary)
                     }
-                    Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
-                        .disabled(state.isSaved)
+                    if family.knowledgeEditable {
+                        Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
+                            .disabled(state.isSaved)
+                    }
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -429,32 +432,48 @@ struct KnowledgeDocumentView: View {
             }
             .disabled(opener.loading)
         }
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                #if os(macOS)
-                Button("Show in Finder", systemImage: "folder") { showInFinder(document) }
-                #endif
-                if document.status != .excluded, document.status != .missing {
-                    Button("Read Again", systemImage: "arrow.clockwise") { reread(document, assistant: false) }
+        // A viewer changes nothing: on iOS no More menu at all, on the Mac only Show in Finder.
+        if moreMenu {
+            ToolbarItem(placement: .primaryAction) {
+                Menu { moreItems(document) } label: {
+                    Label("More", systemImage: "ellipsis")
+                }
+            }
+        }
+    }
+
+    private var moreMenu: Bool {
+        #if os(macOS)
+        true
+        #else
+        family.knowledgeEditable
+        #endif
+    }
+
+    @ViewBuilder
+    private func moreItems(_ document: KnowledgeDocumentSummary) -> some View {
+        #if os(macOS)
+        Button("Show in Finder", systemImage: "folder") { showInFinder(document) }
+        #endif
+        if family.knowledgeEditable {
+            if document.status != .excluded, document.status != .missing {
+                Button("Read Again", systemImage: "arrow.clockwise") { reread(document, assistant: false) }
+                    .disabled(state.isSaved || rereading)
+                if readsScans {
+                    Button("Read Again with the Assistant", systemImage: "sparkles") { reread(document, assistant: true) }
                         .disabled(state.isSaved || rereading)
-                    if readsScans {
-                        Button("Read Again with the Assistant", systemImage: "sparkles") { reread(document, assistant: true) }
-                            .disabled(state.isSaved || rereading)
-                    }
                 }
-                if document.status == .ready, makesCards {
-                    Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
-                        .disabled(state.isSaved || document.cardStatus == .pending)
-                }
-                if document.status == .excluded {
-                    Button("Include Again", systemImage: "eye") { setExcluded(false) }
-                        .disabled(state.isSaved)
-                } else {
-                    Button("Leave Out", systemImage: "eye.slash", role: .destructive) { leavingOut = true }
-                        .disabled(state.isSaved)
-                }
-            } label: {
-                Label("More", systemImage: "ellipsis")
+            }
+            if document.status == .ready, makesCards {
+                Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
+                    .disabled(state.isSaved || document.cardStatus == .pending)
+            }
+            if document.status == .excluded {
+                Button("Include Again", systemImage: "eye") { setExcluded(false) }
+                    .disabled(state.isSaved)
+            } else {
+                Button("Leave Out", systemImage: "eye.slash", role: .destructive) { leavingOut = true }
+                    .disabled(state.isSaved)
             }
         }
     }

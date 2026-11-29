@@ -9,7 +9,9 @@ import SwiftUI
 /// new or changed) and *Read All* (confirmed; `KnowledgeIndexer.readAll`: every file read again,
 /// each summary written anew as its file comes in, with the switch on; resumed after a lost
 /// connection), side by side.
-/// Only where `FamilyContext.knowledgeAvailable` (module on, an editor, not the demo).
+/// Only where `FamilyContext.knowledgeAvailable` (module on, not the demo). A viewer gets only the
+/// folder, to open the originals here: just the family's own folder links (its marker), nothing is
+/// read in or sent (`knowledgeEditable`).
 struct KnowledgeSettingsView: View {
     @Environment(FamilyContext.self) private var family
 
@@ -58,7 +60,7 @@ private struct KnowledgeSettingsForm: View {
     var body: some View {
         Form {
             folderSection
-            if folder != .none || status.value?.folder != nil {
+            if family.knowledgeEditable, folder != .none || status.value?.folder != nil {
                 indexSection
             }
         }
@@ -156,7 +158,11 @@ private struct KnowledgeSettingsForm: View {
         } header: {
             Text("Folder")
         } footer: {
-            Text("Only the files’ text goes to the family’s server, never the files.")
+            if family.knowledgeEditable {
+                Text("Only the files’ text goes to the family’s server, never the files.")
+            } else {
+                Text("The folder an editor chose for the family, so this device opens the originals.")
+            }
         }
     }
 
@@ -185,7 +191,7 @@ private struct KnowledgeSettingsForm: View {
         Task {
             defer { linking = false }
             do {
-                try await indexer.link(url, accepted: accepted)
+                try await indexer.link(url, accepted: accepted, canChange: family.knowledgeEditable)
                 folder = indexer.folder.state()
                 family.indexKnowledge(force: true)
                 await loadStatus()
@@ -447,7 +453,7 @@ private extension KnowledgeFolderError {
     var asksFirst: Bool {
         switch self {
         case .otherFamily, .otherFolder, .serverHasFolder: true
-        case .unreadable, .missing, .notInFolder: false
+        case .unreadable, .missing, .notInFolder, .notFamilysFolder: false
         }
     }
 }

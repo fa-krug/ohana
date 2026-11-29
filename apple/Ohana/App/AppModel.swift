@@ -81,9 +81,9 @@ final class AppModel {
 
     /// Whether the server has `module` on (all of them while that isn't known yet).
     func isEnabled(_ module: Module) -> Bool {
-        // The knowledge base: the selected family's editors, not the demo (`FamilyContext.knowledgeAvailable`).
+        // The knowledge base: every member of the selected family, not the demo (`FamilyContext.knowledgeAvailable`).
         if module == .knowledge {
-            return !isDemo && selectedFamily?.canEdit == true && serverInfo?.hasKnowledge == true
+            return !isDemo && selectedFamily != nil && serverInfo?.hasKnowledge == true
         }
         return serverInfo?.isEnabled(module) ?? true
     }
@@ -474,7 +474,7 @@ final class FamilyContext {
 
     /// Whether the server has `module` on (all of them while that isn't known yet). Screens hide
     /// what belongs to a module that is off. The knowledge base only where it's available
-    /// (`knowledgeAvailable`: an editor, not the demo).
+    /// (`knowledgeAvailable`: not the demo).
     func isEnabled(_ module: Module) -> Bool {
         if module == .knowledge { return knowledgeAvailable }
         return serverInfo?.isEnabled(module) ?? true
@@ -543,16 +543,22 @@ final class FamilyContext {
         return indexer
     }
 
-    /// The knowledge base is this device's to read: the server has it on, the account edits the
-    /// family (viewers don't see it), and it isn't the demo.
+    /// The knowledge base is shown: the server has it on and it isn't the demo. Viewers read it
+    /// (the documents, the search's hits, the originals from a folder linked here); what changes it
+    /// is `knowledgeEditable`.
     var knowledgeAvailable: Bool {
-        !api.client.isDemo && canEdit && serverInfo?.hasKnowledge == true
+        !api.client.isDemo && serverInfo?.hasKnowledge == true
     }
 
+    /// The knowledge base is this device's to change: an editor's. Choosing the family's folder (a
+    /// viewer only links the one an editor chose), reading it in, scans filed into it, leaving
+    /// documents out, reading them again, the family's switch.
+    var knowledgeEditable: Bool { knowledgeAvailable && canEdit }
+
     /// Where the family's scans go on this device (`ScanFiling`): the knowledge folder while the
-    /// knowledge base is available and its folder is linked here; nil: the scan folder.
+    /// knowledge base is the account's to change and its folder is linked here; nil: the scan folder.
     var scanKnowledge: ScanKnowledge? {
-        guard knowledgeAvailable else { return nil }
+        guard knowledgeEditable else { return nil }
         let location = KnowledgeLocation(server: api.client.baseURL, familyID: api.familyID)
         guard knowledgeIndexer != nil || KnowledgeFolder(location: location).isLinked else { return nil }
         let indexer = knowledge, tags = api.knowledgeTags()
@@ -561,8 +567,9 @@ final class FamilyContext {
                              tags: { await ScanKnowledge.serverTags(tags) })
     }
 
-    /// The knowledge folder for the notes the assistant writes (`AssistantChatStore.knowledgeNotes`):
-    /// while the knowledge base is available; nil otherwise (its notes tool is off then).
+    /// The knowledge folder for the notes the assistant writes and the pages it looks at
+    /// (`AssistantChatStore.knowledgeNotes`): while the knowledge base is available; nil otherwise
+    /// (its notes and pages tools are off then; the server offers viewers no notes tool).
     var assistantNotes: AssistantKnowledgeNotes? {
         guard knowledgeAvailable else { return nil }
         let location = KnowledgeLocation(server: api.client.baseURL, familyID: api.familyID)
@@ -576,7 +583,7 @@ final class FamilyContext {
     /// Reads the family's knowledge folder when one is linked on this device: `force` (*Read now*)
     /// at once, else unless it was read a few minutes ago.
     func indexKnowledge(force: Bool = false) {
-        guard knowledgeAvailable, knowledge.folder.isLinked else { return }
+        guard knowledgeEditable, knowledge.folder.isLinked else { return }
         let indexer = knowledge
         Task { force ? await indexer.run() : await indexer.runIfDue() }
     }

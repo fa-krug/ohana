@@ -90,7 +90,7 @@ export interface ToolContext {
   /** The user's device calendars (Apple Calendar) as the app sent them; undefined: no full
    *  calendar access on the device, and the Apple Calendar tools are off. */
   appleCalendar?: AppleCalendarSnapshot;
-  /** The chat's user may use the family's knowledge base (an editor, the module on, a folder
+  /** The chat's user may use the family's knowledge base (a member, the module on, a folder
    *  set up); else the knowledge tools are off. */
   knowledge?: boolean;
   /** The family's knowledge folder, when the app has it linked on this device (and the user may

@@ -293,6 +293,18 @@ struct KnowledgeMarkerTests {
             == .conflict(.serverHasFolder(device: "Mac")))
         // Confirming one question doesn't answer another.
         #expect(decide(marker(family: "f2"), folder("k1"), accepted: .otherFolder) == .conflict(.otherFamily))
+        // A viewer: only the family's own folder, nothing made or replaced, confirming changes nothing.
+        func view(_ marker: KnowledgeMarker?, _ server: KnowledgeFolderInfo?,
+                  accepted: KnowledgeFolderError? = nil) -> KnowledgeLinkDecision {
+            KnowledgeLinkDecision.decide(marker: marker, location: here, serverFolder: server, accepted: accepted,
+                                         canChange: false)
+        }
+        #expect(view(marker(), folder("k1", used: true)) == .use(folderID: "k1"))
+        #expect(view(nil, nil) == .conflict(.notFamilysFolder))
+        #expect(view(nil, folder("k1", used: true)) == .conflict(.notFamilysFolder))
+        #expect(view(marker(), nil) == .conflict(.notFamilysFolder))
+        #expect(view(marker(), folder("k2")) == .conflict(.notFamilysFolder))
+        #expect(view(marker(family: "f2"), folder("k1"), accepted: .otherFamily) == .conflict(.notFamilysFolder))
     }
 
     @Test func markerFile() throws {

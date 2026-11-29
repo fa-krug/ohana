@@ -291,9 +291,8 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
   const s = `${base}/families/${family.id}`;
   const expires = `${expiresAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
   const year = today.slice(0, 4);
-  // The knowledge base is for editors only (viewers get 404 there).
   const areas = modules
-    .filter((m) => MODULE_PATHS[m] && !(readOnly && m === "knowledge"))
+    .filter((m) => MODULE_PATHS[m])
     .map((m) => `  - ${MODULE_PATHS[m](year, today)}`);
   const access = readOnly
     ? "**read-only**: the user is a viewer of this family, so every change is refused (403). Only read and answer questions; an editor of the family can make them an editor."

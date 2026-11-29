@@ -143,14 +143,13 @@ async function overview(ctx: Ctx): Promise<Response> {
 // ---- Search ----
 
 async function search(ctx: Ctx): Promise<Response> {
-  const { user, familyId, role } = await member(ctx);
+  const { user, familyId } = await member(ctx);
   const params = ctx.url.searchParams;
   const asked = params.get("today");
   const today = asked && isValidDate(asked) ? asked : ctx.now.toISOString().slice(0, 10);
   const limit = Math.min(SEARCH_MAX_LIMIT, Math.max(1, Number(params.get("limit")) || SEARCH_DEFAULT_LIMIT));
-  // The knowledge base is the editors' only.
-  const knowledge = role === "editor";
-  return json(searchFamily(ctx.db, familyId, user.id, params.get("q") ?? "", { today, limit, knowledge }));
+  // Every member reads the knowledge base (excluded documents are never found).
+  return json(searchFamily(ctx.db, familyId, user.id, params.get("q") ?? "", { today, limit, knowledge: true }));
 }
 
 // ---- Household ----

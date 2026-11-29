@@ -2705,6 +2705,16 @@
         }
       }
     },
+    "An editor of the family chooses its folder of letters and papers.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Bearbeiter der Familie wählt ihren Ordner mit Briefen und Unterlagen."
+          }
+        }
+      }
+    },
     "Analyzing transactions": {
       "localizations": {
         "de": {
@@ -18947,6 +18957,16 @@
         }
       }
     },
+    "The folder an editor chose for the family, so this device opens the originals.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner, den ein Bearbeiter für die Familie gewählt hat, damit dieses Gerät die Originale öffnet."
+          }
+        }
+      }
+    },
     "The folder can’t be found any more.": {
       "localizations": {
         "de": {
@@ -19783,6 +19803,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist kein gültiger Pfad im Wissensordner."
+          }
+        }
+      }
+    },
+    "This isn’t the family’s knowledge folder. Choose the folder an editor chose for the family.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht der Wissensordner der Familie. Wähle den Ordner, den ein Bearbeiter für die Familie gewählt hat."
           }
         }
       }
