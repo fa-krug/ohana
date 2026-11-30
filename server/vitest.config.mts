@@ -4,7 +4,9 @@ import { resolve } from "node:path";
 export default defineConfig({
   resolve: {
     alias: {
-      "@": resolve(__dirname, "."),
+      // import.meta.dirname keeps this working when Vite loads configs natively
+      // (vitest.config.mts is ESM, where __dirname does not exist).
+      "@": resolve(import.meta.dirname, "."),
     },
   },
   test: {
