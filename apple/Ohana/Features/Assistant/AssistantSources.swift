@@ -358,8 +358,11 @@ struct AssistantSourceSheet: View {
                         if !source.quote.isEmpty {
                             Text(quote.text)
                                 .font(.callout)
-                                .textSelection(.enabled)
+                                .selectableOnPhone()
                                 .fixedSize(horizontal: false, vertical: true)
+                                .contextMenu {
+                                    Button("Copy", systemImage: "doc.on.doc") { AssistantTranscript.copy(source.quote) }
+                                }
                                 .contentCard(cornerRadius: 16, padding: 12, tint: ModuleTint.knowledge)
                                 .id(Self.quoteID)
                         }
@@ -420,7 +423,7 @@ struct AssistantSourceSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .textSelection(.enabled)
+            .selectableOnPhone()
         } icon: {
             Image(systemName: KnowledgeFileKind(path: path.isEmpty ? name : path).systemImage)
                 .foregroundStyle(ModuleTint.knowledge)
@@ -476,5 +479,17 @@ struct AssistantSourceSheet: View {
             opener.open(path: path, name: name, page: source.page, quote: AssistantSourceExcerpt.highlight(source),
                         folder: family.knowledge.folder)
         }
+    }
+}
+
+private extension View {
+    /// Selectable on iOS. Not on the Mac: SwiftUI's selectable text there froze and crashed the
+    /// app at the first click into it (its field editor laid itself out again without end).
+    @ViewBuilder func selectableOnPhone() -> some View {
+        #if os(iOS)
+        textSelection(.enabled)
+        #else
+        self
+        #endif
     }
 }

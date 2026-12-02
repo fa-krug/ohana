@@ -180,13 +180,14 @@ extension AnyTransition {
     }
 }
 
-/// A message's text to select (iOS: selecting inside the chat would lay out every message for it).
+/// A message's text to select: selecting inside the chat would lay out every message for it on
+/// iOS, and on the Mac SwiftUI's selectable text froze and crashed the app at the first click
+/// (its field editor laid itself out again without end).
 struct AssistantSelectableText: Identifiable {
     let id = UUID()
     let text: String
 }
 
-#if os(iOS)
 /// "Select Text" of a message's menu: its plain text in a sheet, to select any part of it and copy.
 struct AssistantSelectTextSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -197,17 +198,24 @@ struct AssistantSelectTextSheet: View {
             AssistantSelectableTextView(text: text)
                 .ignoresSafeArea(.container, edges: .bottom)
                 .navigationTitle(Text("Select Text"))
+                #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
+                #endif
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
                 }
         }
+        #if os(iOS)
         .presentationDetents([.medium, .large])
+        #else
+        .frame(minWidth: 420, idealWidth: 560, minHeight: 320, idealHeight: 480)
+        #endif
     }
 }
 
+#if os(iOS)
 /// A read-only text view: SwiftUI's text selects only all of it at once on iOS. TextKit 1: with
 /// TextKit 2 the view laid out its text while it still had no size (the sheet sliding in) and then
 /// stayed blank. Web addresses, email addresses and phone numbers are links.
@@ -237,6 +245,53 @@ private struct AssistantSelectableTextView: UIViewRepresentable {
     /// All the room it's given: it scrolls its text itself.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 320, height: proposal.height ?? 480)
+    }
+}
+#else
+/// A read-only AppKit text view in a scroll view, TextKit 1 (SwiftUI's own selectable text is the
+/// one that froze), the links as in the chat (`AssistantMarkdownBlock.detectLinks`).
+private struct AssistantSelectableTextView: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let textView = NSTextView(usingTextLayoutManager: false)
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = false
+        textView.drawsBackground = false
+        textView.textContainerInset = NSSize(width: 12, height: 16)
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        textView.textStorage?.setAttributedString(Self.attributed(text))
+        let scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.drawsBackground = false
+        scrollView.documentView = textView
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        guard let textView = scrollView.documentView as? NSTextView, textView.string != text else { return }
+        textView.textStorage?.setAttributedString(Self.attributed(text))
+    }
+
+    /// All the room it's given: it scrolls its text itself.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 420, height: proposal.height ?? 320)
+    }
+
+    private static func attributed(_ text: String) -> NSAttributedString {
+        var linked = AttributedString(text)
+        AssistantMarkdownBlock.detectLinks(in: &linked)
+        let result = NSMutableAttributedString(linked)
+        let all = NSRange(location: 0, length: result.length)
+        result.addAttributes([.font: NSFont.preferredFont(forTextStyle: .body), .foregroundColor: NSColor.labelColor],
+                             range: all)
+        return result
     }
 }
 #endif

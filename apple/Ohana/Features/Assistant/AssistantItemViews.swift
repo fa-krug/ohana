@@ -94,12 +94,8 @@ struct AssistantUserBubble: View {
                     }
                 }
                 if !text.isEmpty {
+                    // Selected in a sheet (the message's Select Text), never in place.
                     Text(verbatim: text)
-                        // iOS selects in a sheet (the message's Select Text): selectable text is
-                        // costly to lay out there.
-                        #if os(macOS)
-                        .textSelection(.enabled)
-                        #endif
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
