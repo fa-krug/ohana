@@ -70,7 +70,7 @@ struct AssistantChatView: View {
     @State private var turnScrolling = false
     /// A scroll to the end waits for the update to be through (`scrollToEndSoon`).
     @State private var endQueued = false
-    /// iOS: the message whose text the "Select Text" sheet shows.
+    /// The message whose text the "Select Text" sheet shows.
     @State private var selecting: AssistantSelectableText?
     /// Where the window of drawn items starts (`AssistantItemWindow`), worked out for the chat
     /// `windowKey` names.
@@ -531,9 +531,7 @@ struct AssistantChatView: View {
         }
         .reloadsWhenReconnected(stale: store.savedCopy?.updating == false || store.openError != nil, store.retrySaved)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: atEnd)
-        #if os(iOS)
         .sheet(item: $selecting) { AssistantSelectTextSheet(text: $0.text) }
-        #endif
     }
 
     /// The scroll view moved or changed size: is the end in view, how tall is the last turn, and
@@ -703,7 +701,7 @@ struct AssistantChatView: View {
     }
 
     /// Copy: the message, or a whole answer (everything since the user's last message) with the
-    /// tool results; on iOS the message's text to select. `group`: how many tool calls the row
+    /// tool results; the message's text to select. `group`: how many tool calls the row
     /// shows from `index` on.
     @ViewBuilder private func itemMenu(items: [(offset: Int, item: AssistantItem)], index: Int, group: Int = 1) -> some View {
         let item = items[index].item
@@ -730,14 +728,12 @@ struct AssistantChatView: View {
         }
     }
 
-    /// iOS: selecting text inside the chat would make every message costlier to lay out, so a
-    /// message's text is selected in a sheet. The Mac selects in place.
-    @ViewBuilder private func selectTextButton(_ text: String) -> some View {
-        #if os(iOS)
+    /// A message's text is selected in a sheet (`AssistantSelectableText`): on iOS selecting
+    /// inside the chat would make every message costlier to lay out, on the Mac it froze the app.
+    private func selectTextButton(_ text: String) -> some View {
         Button("Select Text", systemImage: "selection.pin.in.out") {
             selecting = AssistantSelectableText(text: text)
         }
-        #endif
     }
 
     /// The chat `windowStart` was worked out for: another chat, or the one being opened once its

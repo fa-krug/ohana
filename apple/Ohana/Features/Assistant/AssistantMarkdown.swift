@@ -327,10 +327,8 @@ struct AssistantMarkdownView: View {
             }
         }
         .lineHeight(.multiple(factor: 1.2))
-        // On the Mac only: on iOS the answer's menu offers "Select Text" instead.
-        #if os(macOS)
-        .textSelection(.enabled)
-        #endif
+        // Not selectable in place (the Mac froze and crashed at the first click into it): the
+        // answer's menu offers "Select Text".
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

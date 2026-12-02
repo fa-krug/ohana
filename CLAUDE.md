@@ -999,9 +999,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   keeps the end in view (`AssistantScrollFollow`). Tool calls one
   after the other are one row (`AssistantItemGroups`, `AssistantToolGroupRow`: the running one with a
   spinner, then "Used 3 tools", a tap unfolds them); the activity line has one symbol, pulsing on iOS only (on the Mac a
-  repeating symbol effect starved the main actor: the stream's end never landed), and no timer. On iOS messages aren't selectable in place (costly to lay out): their menu's *Select Text*
-  opens the plain text in a sheet (`AssistantSelectTextSheet`, a TextKit 1 `UITextView`: TextKit 2's stayed
-  blank there); the Mac selects in place. Web and email addresses and phone numbers in answers are links
+  repeating symbol effect starved the main actor: the stream's end never landed), and no timer. Messages aren't selectable in place (iOS: costly to lay out; the Mac: SwiftUI's selectable text
+  froze, then crashed the app at the first click, its field editor laying itself out without end, so
+  no `.textSelection` in the chat or the source sheet there): their menu's *Select Text* opens the plain
+  text in a sheet (`AssistantSelectTextSheet`, TextKit 1 `UITextView` / `NSTextView`: TextKit 2's stayed
+  blank on iOS). Web and email addresses and phone numbers in answers are links
   (`AssistantMarkdownBlock.detectLinks`, not in code; Markdown links may be http(s), mailto, tel or `/f/…`). Paste in the
   composer attaches the clipboard's pictures, and long text (≥ 1 000 characters or 10 lines,
   `isLongPaste`) as "Pasted text.txt"; shorter text goes into the field. iOS: `AssistantTextPaste`
