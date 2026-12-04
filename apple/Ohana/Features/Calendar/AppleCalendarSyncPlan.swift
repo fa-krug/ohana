@@ -8,10 +8,10 @@ import Foundation
 // other. When both changed since the last sync, Ohana's wins. A repeating event is synced as one
 // series (its rule and its first occurrence), and within the window the occurrences changed or
 // deleted on their own, day by day. Multi-day events keep their days. The day entries (vacation,
-// holidays, …) go to Apple as all-day events over each run of days: a run deleted in Apple takes its
-// days out of Ohana too, other Apple-side changes to them are put back. Copies Ohana writes carry its link (`AppleSyncMark`) and imported events keep their
-// Apple id on the server, so a second device syncing the same (iCloud) calendar links them instead
-// of copying them again. A viewer only sends Ohana's events to Apple.
+// holidays, …) go to Apple as all-day events over each run of days: a run deleted in Apple takes
+// its days out of Ohana too, other Apple-side changes to them are put back. Copies Ohana writes
+// carry its link (`AppleSyncMark`) and imported events keep their Apple id on the server, so a
+// second device syncing the same (iCloud) calendar links them instead of copying them again. A viewer only sends Ohana's events to Apple.
 
 /// What the sync reads and writes of an Apple event (a single one, a series' first occurrence or
 /// one occurrence), in Ohana's terms: the first and last day, the wall-clock times (nil: all day;

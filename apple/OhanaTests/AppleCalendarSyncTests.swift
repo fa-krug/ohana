@@ -450,7 +450,8 @@ struct AppleSyncPlannerTests {
         #expect(deleted.steps == [.deleteOhanaEntries(span)])
         #expect(deleted.keepEntries == ["m2": other])
         // A viewer gets it back.
-        #expect(plan(apple: [kept], canEdit: false, spans: [span, other], entryRuns: runs).steps == [.createEntry(span)])
+        let viewer = plan(apple: [kept], canEdit: false, spans: [span, other], entryRuns: runs)
+        #expect(viewer.steps == [.createEntry(span)])
         // Changed in Ohana meanwhile: Ohana's run wins and is made.
         let longer = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-02"), last: d("2026-11-08"))
         #expect(plan(apple: [kept], spans: [longer, other], entryRuns: runs).steps == [.createEntry(longer)])
@@ -463,8 +464,9 @@ struct AppleSyncPlannerTests {
     }
 
     @Test func holdsBackRunsMissingFromACalendarThatDidNotLoad() {
-        let runs = Dictionary(uniqueKeysWithValues: (0..<3).map { i in
-            ("m\(i)", AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-0\(i + 2)"), last: d("2026-11-0\(i + 2)")))
+        let runs = Dictionary(uniqueKeysWithValues: (0..<3).map { index in
+            let day = d("2026-11-0\(index + 2)")
+            return ("m\(index)", AppleSyncSpan(typeID: "vac", title: "Vacation", first: day, last: day))
         })
         let spans = runs.values.sorted { $0.first < $1.first }
         let held = plan(apple: [], spans: spans, entryRuns: runs)

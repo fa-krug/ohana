@@ -413,8 +413,8 @@ final class AppleCalendarSync {
                     if let event = events.masters[appleID] { try store.remove(event, span: .futureEvents, commit: true) }
                 case let .deleteOhanaEntries(run):
                     let days = Array(sequence(first: run.first) { $0 < run.last ? $0.adding(days: 1) : nil })
-                    let op = CalendarEntryOp(action: .remove, type: run.typeID, dates: days)
-                    try await context.api.perform(.post, "/entries", body: CalendarOpsBody(ops: [op]))
+                    let removal = CalendarEntryOp(action: .remove, type: run.typeID, dates: days)
+                    try await context.api.perform(.post, "/entries", body: CalendarOpsBody(ops: [removal]))
                     pass.changedEntries = true
                 }
             } catch {
