@@ -8,8 +8,8 @@ import Foundation
 // other. When both changed since the last sync, Ohana's wins. A repeating event is synced as one
 // series (its rule and its first occurrence), and within the window the occurrences changed or
 // deleted on their own, day by day. Multi-day events keep their days. The day entries (vacation,
-// holidays, …) go to Apple only, as all-day events over each run of days: Apple-side changes to them
-// are put back. Copies Ohana writes carry its link (`AppleSyncMark`) and imported events keep their
+// holidays, …) go to Apple as all-day events over each run of days: a run deleted in Apple takes its
+// days out of Ohana too, other Apple-side changes to them are put back. Copies Ohana writes carry its link (`AppleSyncMark`) and imported events keep their
 // Apple id on the server, so a second device syncing the same (iCloud) calendar links them instead
 // of copying them again. A viewer only sends Ohana's events to Apple.
 
@@ -134,7 +134,7 @@ struct AppleSyncLink: Codable, Equatable {
 }
 
 /// A run of days with one entry type, as one all-day Apple event.
-struct AppleSyncSpan: Equatable {
+struct AppleSyncSpan: Codable, Equatable {
     var typeID: String
     var title: String
     var first: Day
@@ -299,6 +299,8 @@ enum AppleSyncStep: Equatable {
     case deleteOhanaOccurrence(id: String, day: Day)
     case createEntry(AppleSyncSpan)
     case deleteEntry(appleID: String)
+    /// The run's Apple event was deleted: its days lose the type in Ohana.
+    case deleteOhanaEntries(AppleSyncSpan)
 
     /// A change to a whole series: its occurrences are looked at again in another pass.
     var changesSeries: Bool {
@@ -315,10 +317,10 @@ struct AppleSyncPlan: Equatable {
     /// Links that stay (their occurrences as they stand after this sync).
     var keep: [AppleSyncLink] = []
     var steps: [AppleSyncStep] = []
-    /// The Apple events of entry runs that stay.
-    var keepEntries: [String] = []
-    /// Ohana events left alone because so many of their Apple events were missing at once that the
-    /// calendar more likely didn't load than that they were all deleted.
+    /// The Apple events of entry runs that stay, with their runs.
+    var keepEntries: [String: AppleSyncSpan] = [:]
+    /// Ohana events and entry runs left alone because so many of their Apple events were missing at
+    /// once that the calendar more likely didn't load than that they were all deleted.
     var heldBack = 0
 
     /// A series was made or changed as a whole: another pass syncs its occurrences.
@@ -342,10 +344,11 @@ enum AppleSyncPlanner {
     ///   - lookup: a linked Apple event outside the window (or moved out of the calendar).
     ///   - spans: the entry runs in the window as they should be in Apple; nil: entries are not synced.
     ///   - entryIDs: the Apple events of entry runs the last sync made.
+    ///   - entryRuns: those Apple events' runs, as far as the last sync recorded them.
     static func plan(
         family: String, ohana: [OhanaSyncItem], apple: [AppleSyncEvent], window: ClosedRange<Day>,
         links: [AppleSyncLink], canEdit: Bool, spans: [AppleSyncSpan]?, entryIDs: Set<String>,
-        lookup: (AppleSyncLink) -> AppleSyncLookup
+        entryRuns: [String: AppleSyncSpan] = [:], lookup: (AppleSyncLink) -> AppleSyncLookup
     ) -> AppleSyncPlan {
         var plan = AppleSyncPlan()
         let ohanaByID = Dictionary(ohana.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -456,20 +459,43 @@ enum AppleSyncPlanner {
         }
         plan.steps += occurrenceSteps
 
-        // 4. Entry runs: the ones as they should be stay, the others go, the missing ones are made.
+        // 4. Entry runs: one deleted in Apple takes its days out of Ohana (a viewer gets it again),
+        // the ones as they should be stay, the others go, the missing ones are made.
         var wanted = spans ?? []
+        if canEdit {
+            let present = Set(apple.map(\.localID))
+            // Only a run Ohana still has as it was, and no other device's copy of it is left: one
+            // changed in Ohana, or replaced by another device, isn't the user's deletion.
+            let deleted = entryRuns.filter { id, run in
+                !present.contains(id) && wanted.contains(run)
+                    && !apple.contains { $0.fields == AppleSyncMapping.apple(run) }
+            }.values.sorted { ($0.first, $0.typeID) < ($1.first, $1.typeID) }
+            if heldBackEntries(deleted.count, known: entryRuns.count, appleIsEmpty: apple.isEmpty) {
+                plan.heldBack += deleted.count
+            } else {
+                for run in deleted {
+                    plan.steps.append(.deleteOhanaEntries(run))
+                    wanted.removeAll { $0 == run }
+                }
+            }
+        }
         for a in entries {
             // A calendar that drops the link (some do) keeps the run by its day and title.
             let mark = AppleSyncMark(a.url, family: family)
             if let i = wanted.firstIndex(where: { (mark == nil || mark == .entry($0.typeID)) && AppleSyncMapping.apple($0) == a.fields }) {
-                wanted.remove(at: i)
-                plan.keepEntries.append(a.localID)
+                plan.keepEntries[a.localID] = wanted.remove(at: i)
             } else {
                 plan.steps.append(.deleteEntry(appleID: a.localID))
             }
         }
         plan.steps += wanted.map { .createEntry($0) }
         return plan
+    }
+
+    /// Whether deleting `count` of the `known` entry runs at once is held back: many, or all of
+    /// them from a calendar that shows no events, more likely didn't load than were deleted.
+    static func heldBackEntries(_ count: Int, known: Int, appleIsEmpty: Bool) -> Bool {
+        (count > deletionLimit && count * 2 > known) || (appleIsEmpty && count > 1)
     }
 
     /// Linking two events found apart: as they are when they say the same, else Ohana's wins.

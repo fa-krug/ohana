@@ -533,7 +533,7 @@
   "Always": "Immer",
   "In columns": "Untereinander",
   "Saved on this device.": "Wird auf diesem Gerät gespeichert.",
-  "Events sync both ways with the calendar you pick, day entries only go there.": "Termine werden in beide Richtungen mit dem gewählten Kalender abgeglichen, Tageseinträge gehen nur dorthin.",
+  "Events sync both ways with the calendar you pick. Day entries go there too, and deleting one there deletes it in Ohana.": "Termine werden in beide Richtungen mit dem gewählten Kalender abgeglichen. Tageseinträge gehen auch dorthin; dort gelöschte werden auch in Ohana gelöscht.",
   "Events and day entries go to the calendar you pick, nothing comes back.": "Termine und Tageseinträge gehen in den gewählten Kalender, nichts kommt zurück.",
   "Add Link": "Link hinzufügen"
 }
