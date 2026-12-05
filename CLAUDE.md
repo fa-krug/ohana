@@ -1075,7 +1075,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   (Ohana wins a conflict; viewers one way), a repeating event as one series (`RepeatRule` ↔
   `EKRecurrenceRule`, master by `calendarItemIdentifier`) whose occurrences changed or deleted on
   their own sync day by day within the window (`AppleSyncException` per original day; one pass more
-  after a series changed as a whole), day entries as all-day runs to Apple only (not of types with `appleSync` off); Ohana's copies
+  after a series changed as a whole), day entries as all-day runs to Apple (not of types with `appleSync` off; a run deleted there takes its days out of Ohana for editors, when Ohana still has it as recorded in `entryRuns` and no other device's copy is left, held back like events when many go at once; other Apple-side changes are put back); Ohana's copies
   carry `ohana://f/{id}/calendar/{day}?event=|entry=` as their URL and imports keep their
   `externalId`, so devices sharing an iCloud calendar link instead of copying twice.
   The knowledge base on the device (`Core/Knowledge/`, phase 12; members, module on, not the demo:

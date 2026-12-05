@@ -12,6 +12,8 @@ struct AppleCalendarSyncState: Codable, Equatable {
     var links: [AppleSyncLink] = []
     /// The Apple events of the entry runs.
     var entryIDs: [String] = []
+    /// Those Apple events' runs: one gone from Apple is a run deleted there.
+    var entryRuns: [String: AppleSyncSpan]?
     var lastSync: Date?
 }
 
@@ -257,17 +259,20 @@ final class AppleCalendarSync {
             var failed: (any Error)?
             var held = 0
             var changedOhana = false
+            var changedEntries = false
             // A series made or changed as a whole has its occurrences synced in the next pass.
             for _ in 0..<3 {
                 let pass = try await syncPass(context, calendar: calendar, key: key)
                 failed = failed ?? pass.failed
                 held = pass.heldBack
                 changedOhana = changedOhana || pass.changedOhana
+                changedEntries = changedEntries || pass.changedEntries
                 guard pass.again, pass.failed == nil else { break }
             }
             heldBack[key] = held > 0 ? held : nil
             errors[key] = failed.map { String(localized: "Not everything could be synced: \($0.localizedDescription)") }
             if changedOhana { context.didChange(.events) }
+            if changedEntries { context.didChange(.calendar) }
         } catch is CancellationError {
         } catch {
             errors[key] = error.localizedDescription
@@ -278,6 +283,7 @@ final class AppleCalendarSync {
         var failed: (any Error)?
         var heldBack = 0
         var changedOhana = false
+        var changedEntries = false
         var again = false
     }
 
@@ -313,7 +319,7 @@ final class AppleCalendarSync {
         let apple = Self.appleItems(fetch(calendar, range: reach), window: window, events: &events) { self.master($0) }
         let plan = AppleSyncPlanner.plan(
             family: family, ohana: ohana, apple: apple, window: window, links: state.links,
-            canEdit: context.canEdit, spans: spans, entryIDs: Set(state.entryIDs)
+            canEdit: context.canEdit, spans: spans, entryIDs: Set(state.entryIDs), entryRuns: state.entryRuns ?? [:]
         ) { link in
             guard let event = self.master(link.appleID) ?? self.master(byKey: link.appleKey, in: calendar),
                   event.calendar?.calendarIdentifier == calendar.calendarIdentifier else { return .gone }
@@ -325,7 +331,7 @@ final class AppleCalendarSync {
 
         var pass = Pass(heldBack: plan.heldBack, again: plan.needsAnotherPass)
         var links = plan.keep
-        var entryIDs = plan.keepEntries
+        var entryRuns = plan.keepEntries
         let previous = Dictionary(state.links.map { ($0.ohanaID, $0) }, uniquingKeysWith: { a, _ in a })
         let linked = Set(links.map(\.ohanaID))
         /// Occurrences whose step failed: their last state stays, so they are tried again.
@@ -402,9 +408,14 @@ final class AppleCalendarSync {
                     event.endDate = span.last.date
                     event.url = AppleSyncMark.url(family: family, day: span.first, .entry(span.typeID))
                     try store.save(event, span: .thisEvent, commit: true)
-                    entryIDs.append(event.calendarItemIdentifier)
+                    entryRuns[event.calendarItemIdentifier] = span
                 case let .deleteEntry(appleID):
                     if let event = events.masters[appleID] { try store.remove(event, span: .futureEvents, commit: true) }
+                case let .deleteOhanaEntries(run):
+                    let days = Array(sequence(first: run.first) { $0 < run.last ? $0.adding(days: 1) : nil })
+                    let removal = CalendarEntryOp(action: .remove, type: run.typeID, dates: days)
+                    try await context.api.perform(.post, "/entries", body: CalendarOpsBody(ops: [removal]))
+                    pass.changedEntries = true
                 }
             } catch {
                 pass.failed = error
@@ -418,6 +429,9 @@ final class AppleCalendarSync {
                     if let link = previous[o.id], !links.contains(where: { $0.ohanaID == o.id }) { links.append(link) }
                 case let .updateOhana(id, _, _):
                     if let link = previous[id], !links.contains(where: { $0.ohanaID == id }) { links.append(link) }
+                case let .deleteOhanaEntries(run):
+                    // Still recorded, so the next sync deletes it again instead of putting it back.
+                    if let id = state.entryRuns?.first(where: { $0.value == run })?.key { entryRuns[id] = run }
                 default:
                     break
                 }
@@ -431,7 +445,8 @@ final class AppleCalendarSync {
         // changed meanwhile stay.
         guard var current = self.state(for: context.api), current.calendarID == state.calendarID else { return pass }
         current.links = links
-        current.entryIDs = entryIDs
+        current.entryIDs = Array(entryRuns.keys)
+        current.entryRuns = entryRuns
         current.lastSync = Date()
         save(current, key: key)
         return pass

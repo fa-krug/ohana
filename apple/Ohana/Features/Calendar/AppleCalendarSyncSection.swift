@@ -38,7 +38,7 @@ struct AppleCalendarSyncSection: View {
                 Text("Apple Calendar")
             } footer: {
                 Text(family.canEdit
-                     ? "Events sync both ways with the calendar you pick, day entries only go there."
+                     ? "Events sync both ways with the calendar you pick. Day entries go there too, and deleting one there deletes it in Ohana."
                      : "Events and day entries go to the calendar you pick, nothing comes back.")
             }
         }

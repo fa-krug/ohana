@@ -37,9 +37,9 @@ private func link(_ o: OhanaSyncItem, _ a: AppleSyncEvent, exceptions: [Day: App
 
 private func plan(ohana: [OhanaSyncItem] = [], apple: [AppleSyncEvent] = [], links: [AppleSyncLink] = [],
                   canEdit: Bool = true, spans: [AppleSyncSpan]? = nil, entryIDs: Set<String> = [],
-                  lookup: [String: AppleSyncLookup] = [:]) -> AppleSyncPlan {
+                  entryRuns: [String: AppleSyncSpan] = [:], lookup: [String: AppleSyncLookup] = [:]) -> AppleSyncPlan {
     AppleSyncPlanner.plan(family: family, ohana: ohana, apple: apple, window: window, links: links, canEdit: canEdit,
-                          spans: spans, entryIDs: entryIDs) { lookup[$0.appleID] ?? .gone }
+                          spans: spans, entryIDs: entryIDs, entryRuns: entryRuns) { lookup[$0.appleID] ?? .gone }
 }
 
 /// A weekly series on Thursdays from 5 Nov 2026, its first three occurrences listed.
@@ -413,7 +413,7 @@ struct AppleSyncPlannerTests {
         // As it should be: kept, and never imported.
         let kept = plan(apple: [current], spans: [span])
         #expect(kept.steps.isEmpty)
-        #expect(kept.keepEntries == ["m1"])
+        #expect(kept.keepEntries == ["m1": span])
         // Shortened in Ohana: made again.
         let shorter = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-02"), last: d("2026-11-04"))
         #expect(plan(apple: [current], spans: [shorter]).steps == [.deleteEntry(appleID: "m1"), .createEntry(shorter)])
@@ -429,13 +429,51 @@ struct AppleSyncPlannerTests {
         let mia = AppleSyncSpan(typeID: "vac", title: "Vacation (Mia)", first: d("2026-11-02"), last: d("2026-11-06"))
         let current = apple("m1", AppleSyncMapping.apple(mia),
                             url: AppleSyncMark.url(family: family, day: d("2026-11-02"), .entry("vac")))
-        #expect(plan(apple: [current], spans: [mia]).keepEntries == ["m1"])
+        #expect(plan(apple: [current], spans: [mia]).keepEntries == ["m1": mia])
         // Without its link (known by its id) it's still matched by its day and title.
         var unmarked = current
         unmarked.url = nil
-        #expect(plan(apple: [unmarked], spans: [mia], entryIDs: ["m1"]).keepEntries == ["m1"])
+        #expect(plan(apple: [unmarked], spans: [mia], entryIDs: ["m1"]).keepEntries == ["m1": mia])
         // Given to Leo: the title says so.
         let leo = AppleSyncSpan(typeID: "vac", title: "Vacation (Leo)", first: d("2026-11-02"), last: d("2026-11-06"))
         #expect(plan(apple: [current], spans: [leo]).steps == [.deleteEntry(appleID: "m1"), .createEntry(leo)])
+    }
+
+    @Test func takesARunDeletedInAppleOutOfOhana() {
+        let span = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-02"), last: d("2026-11-06"))
+        let other = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-12-21"), last: d("2026-12-23"))
+        let kept = apple("m2", AppleSyncMapping.apple(other),
+                         url: AppleSyncMark.url(family: family, day: other.first, .entry("vac")))
+        let runs = ["m1": span, "m2": other]
+        // m1 is gone from Apple: its days lose the type, and it isn't made again.
+        let deleted = plan(apple: [kept], spans: [span, other], entryIDs: ["m1", "m2"], entryRuns: runs)
+        #expect(deleted.steps == [.deleteOhanaEntries(span)])
+        #expect(deleted.keepEntries == ["m2": other])
+        // A viewer gets it back.
+        let viewer = plan(apple: [kept], canEdit: false, spans: [span, other], entryRuns: runs)
+        #expect(viewer.steps == [.createEntry(span)])
+        // Changed in Ohana meanwhile: Ohana's run wins and is made.
+        let longer = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-02"), last: d("2026-11-08"))
+        #expect(plan(apple: [kept], spans: [longer, other], entryRuns: runs).steps == [.createEntry(longer)])
+        // Another device made it again (a new copy): not a deletion.
+        let copy = apple("m3", AppleSyncMapping.apple(span),
+                         url: AppleSyncMark.url(family: family, day: span.first, .entry("vac")))
+        #expect(plan(apple: [kept, copy], spans: [span, other], entryRuns: runs).steps.isEmpty)
+        // Entries not synced any more: nothing deleted in Ohana.
+        #expect(plan(apple: [kept], spans: nil, entryRuns: runs).steps == [.deleteEntry(appleID: "m2")])
+    }
+
+    @Test func holdsBackRunsMissingFromACalendarThatDidNotLoad() {
+        let runs = Dictionary(uniqueKeysWithValues: (0..<3).map { index in
+            let day = d("2026-11-0\(index + 2)")
+            return ("m\(index)", AppleSyncSpan(typeID: "vac", title: "Vacation", first: day, last: day))
+        })
+        let spans = runs.values.sorted { $0.first < $1.first }
+        let held = plan(apple: [], spans: spans, entryRuns: runs)
+        #expect(held.heldBack == 3)
+        #expect(!held.steps.contains { if case .deleteOhanaEntries = $0 { true } else { false } })
+        // One run deleted from an otherwise empty calendar is the user's.
+        let one = ["m0": spans[0]]
+        #expect(plan(apple: [], spans: [spans[0]], entryRuns: one).steps == [.deleteOhanaEntries(spans[0])])
     }
 }

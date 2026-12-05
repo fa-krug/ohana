@@ -58,8 +58,9 @@ Apple Calendar on this device: an iCloud, Google or Exchange one, or a new one n
 family. Events go both ways, edits and deletions too (when both sides changed an event, Ohana's
 wins): events over several days keep their days, a repeating event stays one repeating event
 with its rule, and an occurrence changed or deleted on its own on one side is changed or deleted
-on the other. The day entries (vacation, holidays, …) go to Apple Calendar only, as all-day
-events over each run of days, and changes made to them there are put back. It covers a month
+on the other. The day entries (vacation, holidays, …) go to Apple Calendar as all-day events
+over each run of days: deleting one there takes those days out of Ohana too, other changes made
+to them there are put back. It covers a month
 back and a year ahead, and runs while the app is open: at launch, when it comes to the front,
 every 15 minutes, and when either side changes. Viewers only get the family's events, nothing
 goes back. Several devices can sync into the same iCloud calendar without copying events twice.

@@ -235,26 +235,43 @@ private struct CalendarSettingsContent: View {
     private func typeLabel(_ type: CalendarEntryType, stats: CalendarTypeStats) -> some View {
         HStack(spacing: 12) {
             CalendarTypeBadge(type: type, member: store.member(of: type), size: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                // The badge reads the name (with the member's).
-                Text(type.name).foregroundStyle(.primary).accessibilityHidden(true)
-                Text(typeSubtitle(type))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            // The counts stacked and on one line each, so they don't squeeze the name; none
-            // for a type without days.
-            if stats.days > 0 {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(CalendarText.days(stats.days)).font(.subheadline)
-                    Text(CalendarText.workdays(stats.workdays)).font(.caption)
+            // Counts beside the name while both fit on one line, else under it: a trailing
+            // column at large text sizes broke the name into syllables.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    typeTitles(type)
+                    Spacer(minLength: 8)
+                    if stats.days > 0 {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(CalendarText.days(stats.days)).font(.subheadline)
+                            Text(CalendarText.workdays(stats.workdays)).font(.caption)
+                        }
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
+                    }
                 }
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    typeTitles(type)
+                    if stats.days > 0 {
+                        Text(CalendarText.days(stats.days) + " · " + CalendarText.workdays(stats.workdays))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+
+    private func typeTitles(_ type: CalendarEntryType) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // The badge reads the name (with the member's).
+            Text(type.name).foregroundStyle(.primary).accessibilityHidden(true)
+            Text(typeSubtitle(type))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
