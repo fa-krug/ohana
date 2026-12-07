@@ -42,7 +42,9 @@ async function fakeApns() {
   };
   const server = http2.createServer();
   server.on("session", () => sessions++);
-  server.on("stream", (stream, headers) => {
+  // @types/node 26 types the server's "stream" event with the base Http2Stream; it always
+  // carries a ServerHttp2Stream, which is what the handlers here answer on.
+  server.on("stream", (stream: http2.ServerHttp2Stream, headers: http2.IncomingHttpHeaders) => {
     const chunks: Buffer[] = [];
     stream.on("data", (c: Buffer) => chunks.push(c));
     stream.on("end", () => {
