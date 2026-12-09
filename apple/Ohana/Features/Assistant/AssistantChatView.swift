@@ -51,6 +51,10 @@ struct AssistantChatView: View {
     @State private var dropping = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var pickingPhotos = false
+    #if os(iOS)
+    /// The attach menu's photo library or file picker (`AssistantPickers.swift`).
+    @State private var picker: AssistantPicker?
+    #endif
     @State private var scanningLetter = false
     @State private var dictation = AssistantDictation()
     @FocusState private var composerFocused: Bool
@@ -150,6 +154,24 @@ struct AssistantChatView: View {
                 .errorBanner()
                 .frame(minWidth: 420, minHeight: 520)
             }
+            #if os(iOS)
+            .sheet(item: $picker) { kind in
+                switch kind {
+                case .photos:
+                    AssistantPhotoPicker(limit: AssistantAttachments.maxCount) { providers in
+                        picker = nil
+                        attach(photos: providers)
+                    }
+                    .ignoresSafeArea()
+                case .files:
+                    AssistantFilePicker(types: AssistantAttachments.contentTypes) { urls in
+                        picker = nil
+                        attach(urls)
+                    }
+                    .ignoresSafeArea()
+                }
+            }
+            #else
             .fileImporter(isPresented: $importing, allowedContentTypes: AssistantAttachments.contentTypes,
                           allowsMultipleSelection: true) { result in
                 if case let .success(urls) = result { attach(urls) }
@@ -162,6 +184,7 @@ struct AssistantChatView: View {
                 photos = []
                 attach(items)
             }
+            #endif
             .alert("Copied", isPresented: $agentPromptCopied) {} message: {
                 Text("The prompt’s access works for one hour.")
             }
@@ -849,8 +872,13 @@ struct AssistantChatView: View {
         Menu {
             // A button, not a `PhotosPicker`: that opens the photo library (a synchronous call to
             // the system) as soon as the menu is built, which held up the panel's opening.
+            #if os(iOS)
+            Button("Photo library", systemImage: "photo.on.rectangle") { picker = .photos }
+            Button("Choose files", systemImage: "folder") { picker = .files }
+            #else
             Button("Photo library", systemImage: "photo.on.rectangle") { pickingPhotos = true }
             Button("Choose files", systemImage: "folder") { importing = true }
+            #endif
             // Only the text read on the device is attached, never the picture.
             Button("Scan Letter", systemImage: "doc.text.viewfinder") { scanningLetter = true }
             #if os(iOS)
@@ -1047,6 +1075,16 @@ struct AssistantChatView: View {
             guard let data = try await items[n].loadTransferable(type: Data.self) else {
                 throw AssistantAttachmentError.unreadable(name)
             }
+            return try await Task.detached { try AssistantAttachments.image(data, name: name) }.value
+        }
+    }
+
+    /// Photos from the photo library (iOS: `AssistantPhotoPicker`).
+    private func attach(photos providers: [NSItemProvider]) {
+        let first = attachments.count
+        prepare(providers.count) { n in
+            let name = String(localized: "Photo \(first + n + 1).jpg")
+            let data = try await AssistantAttachments.data(of: providers[n], as: .image, name: name)
             return try await Task.detached { try AssistantAttachments.image(data, name: name) }.value
         }
     }

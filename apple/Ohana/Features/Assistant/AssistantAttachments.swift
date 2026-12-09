@@ -185,7 +185,7 @@ extension AssistantAttachments {
         return AssistantPendingAttachment(kind: "file", name: name, text: cut(text))
     }
 
-    private static func data(of provider: NSItemProvider, as type: UTType, name: String) async throws -> Data {
+    static func data(of provider: NSItemProvider, as type: UTType, name: String) async throws -> Data {
         let data: Data? = try await withCheckedThrowingContinuation { c in
             _ = provider.loadDataRepresentation(for: type) { data, error in
                 if let error { c.resume(throwing: error) } else { c.resume(returning: data) }
