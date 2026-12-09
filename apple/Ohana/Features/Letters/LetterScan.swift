@@ -154,17 +154,36 @@ private struct LetterScanFlow: ViewModifier {
 }
 
 /// The shell's letter scan (`FamilyContext.scanLetter()`, the family menu, "Scan Letter" from
-/// Spotlight, Siri or Shortcuts): the flow, with what the server finds in the letter to add. On
-/// iPhone the assistant's sheet closes first: one presentation at a time.
+/// Spotlight, Siri or Shortcuts): the flow, with what the server finds in the letter to add. Files
+/// shared to Ohana: with the assistant at hand it asks whether they go to a chat as attachments
+/// or (photos and PDFs) to the review; text files only to a chat. On iPhone the assistant's sheet
+/// closes first: one presentation at a time.
 struct ShellLetterScan: ViewModifier {
     let context: FamilyContext
     @Binding var assistantSheet: Bool
     @State private var scanning = false
     @State private var shared: SharedLetter?
+    /// Shared files waiting for the choice: a chat or the letter review.
+    @State private var choosing: SharedLetter?
 
     /// The server can look for what to add: the assistant on, an editor, a server (not the demo).
     private var findsItems: Bool {
         context.isEnabled(.assistant) && context.canEdit && !context.api.client.isDemo
+    }
+
+    /// Shared files can go to a chat: the assistant on, a server (not the demo).
+    private var chats: Bool {
+        context.isEnabled(.assistant) && !context.api.client.isDemo
+    }
+
+    private var choosingShown: Binding<Bool> {
+        Binding { choosing != nil } set: { shown in
+            // Dismissed without a choice (Cancel): the files aren't wanted.
+            if !shown, let letter = choosing {
+                choosing = nil
+                letter.discard()
+            }
+        }
     }
 
     func body(content: Content) -> some View {
@@ -183,15 +202,69 @@ struct ShellLetterScan: ViewModifier {
                 if LetterScanInbox.shared.take() { context.scanLetter() }
             }
             .onChange(of: LetterScanInbox.shared.letter?.id, initial: true) {
-                // Photos and PDFs shared to Ohana: straight to the review, once all of them are read.
+                // Files shared to Ohana, once all of them are read: a chat or the review.
                 guard LetterScanInbox.shared.letter != nil else { return }
                 let covered = uncover()
                 Task {
                     try? await Task.sleep(for: .milliseconds(covered ? 500 : 150))
                     await LetterScanInbox.shared.settled()
-                    if let letter = LetterScanInbox.shared.takeLetter() { shared = letter }
+                    guard let letter = LetterScanInbox.shared.takeLetter() else { return }
+                    if chats {
+                        // Only text files: nothing to review.
+                        if letter.images.isEmpty { attach(letter) } else { choosing = letter }
+                    } else if letter.images.isEmpty {
+                        letter.discard()
+                        ErrorBanner.shared.show(letter.files.contains(where: LetterScanInbox.isPages)
+                            ? LetterScanError.unreadable.localizedDescription
+                            : String(localized: "Only photos and PDFs can be opened without the assistant."))
+                    } else {
+                        review(letter)
+                    }
                 }
             }
+            .alert("Open in Ohana", isPresented: choosingShown, presenting: choosing) { letter in
+                Button("Attach to Chat") {
+                    choosing = nil
+                    attach(letter)
+                }
+                Button("Review as Letter") {
+                    choosing = nil
+                    review(letter)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Attach it to a chat with the assistant, or review it as a letter: saved as a PDF, with the dates and tasks in it to add.")
+            }
+    }
+
+    /// The pages to the letter review (which has them now: the files go).
+    private func review(_ letter: SharedLetter) {
+        letter.discard()
+        Task {
+            // After the alert has gone: one presentation at a time.
+            try? await Task.sleep(for: .milliseconds(350))
+            shared = letter
+        }
+    }
+
+    /// The files as attachments of a new chat (read first; the copies go then).
+    private func attach(_ letter: SharedLetter) {
+        Task {
+            if letter.files.count > AssistantAttachments.maxCount {
+                ErrorBanner.shared.show(AssistantAttachments.limitMessage)
+            }
+            var attachments: [AssistantPendingAttachment] = []
+            for url in letter.files.prefix(AssistantAttachments.maxCount) {
+                do {
+                    attachments.append(try await AssistantSharedFiles.attachment(url))
+                } catch {
+                    ErrorBanner.shared.show(error)
+                }
+            }
+            letter.discard()
+            guard !attachments.isEmpty else { return }
+            context.ask(newChat: true, attachments: attachments)
+        }
     }
 
     /// Closes what would cover the scanner on iPhone (the assistant's sheet); whether it did.

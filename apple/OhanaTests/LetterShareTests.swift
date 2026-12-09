@@ -5,8 +5,8 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Ohana
 
-/// Photos and PDFs shared to Ohana: which files it takes, and how their pages wait for the
-/// letter review (`LetterScanInbox`).
+/// Files shared to Ohana: which it takes, how their pages and the files wait for the chat or the
+/// letter review (`LetterScanInbox`), and what the chat attaches (`AssistantSharedFiles`).
 @MainActor
 struct LetterShareTests {
     /// A PNG of a plain page, `width` pixels wide, in a folder of its own.
@@ -18,13 +18,17 @@ struct LetterShareTests {
         return url
     }
 
-    @Test func takesPhotosAndPDFsOnly() {
+    @Test func takesPhotosPDFsAndTextFiles() {
         #expect(LetterScanInbox.accepts(URL(filePath: "/tmp/letter.pdf")))
         #expect(LetterScanInbox.accepts(URL(filePath: "/tmp/IMG_0001.HEIC")))
         #expect(LetterScanInbox.accepts(URL(filePath: "/tmp/photo.jpg")))
-        #expect(!LetterScanInbox.accepts(URL(filePath: "/tmp/notes.txt")))
+        #expect(LetterScanInbox.accepts(URL(filePath: "/tmp/notes.txt")))
+        #expect(LetterScanInbox.accepts(URL(filePath: "/tmp/export.csv")))
+        #expect(!LetterScanInbox.accepts(URL(filePath: "/tmp/archive.zip")))
         #expect(!LetterScanInbox.accepts(URL(filePath: "/tmp/noextension")))
         #expect(!LetterScanInbox.accepts(URL(string: "https://example.com/letter.pdf")!))
+        #expect(LetterScanInbox.isPages(URL(filePath: "/tmp/letter.pdf")))
+        #expect(!LetterScanInbox.isPages(URL(filePath: "/tmp/notes.txt")))
     }
 
     @Test func filesSharedTogetherMakeOneLetterInOrder() async throws {
@@ -34,7 +38,31 @@ struct LetterShareTests {
         await inbox.settled()
         let letter = try #require(inbox.takeLetter())
         #expect(letter.images.map(\.width) == [200, 300])
+        #expect(letter.files.count == 2)
         #expect(inbox.takeLetter() == nil)
+    }
+
+    @Test func aTextFileWaitsForTheChatWithoutPages() async throws {
+        let url = try LetterFilingTests.temporaryFolder().appendingPathComponent("notes.txt")
+        try Data("Dentist on Friday".utf8).write(to: url)
+        let inbox = LetterScanInbox()
+        inbox.receive(url)
+        await inbox.settled()
+        let letter = try #require(inbox.takeLetter())
+        #expect(letter.images.isEmpty)
+        #expect(letter.files == [url])
+    }
+
+    @Test func theChatAttachesPhotosAsImagesAndTextFilesAsText() async throws {
+        let photo = try await AssistantSharedFiles.attachment(try Self.png(width: 200))
+        #expect(photo.kind == "image")
+        #expect(photo.url?.hasPrefix("data:image/jpeg;base64,") == true)
+        let url = try LetterFilingTests.temporaryFolder().appendingPathComponent("notes.txt")
+        try Data("Dentist on Friday".utf8).write(to: url)
+        let text = try await AssistantSharedFiles.attachment(url)
+        #expect(text.kind == "file")
+        #expect(text.name == "notes.txt")
+        #expect(text.text == "Dentist on Friday")
     }
 
     @Test func addingKeepsTheLetterAndItsPageLimit() {
@@ -47,12 +75,16 @@ struct LetterShareTests {
         #expect(inbox.letter?.images.count == LetterScan.maxPages)
     }
 
-    @Test func anUnreadableFileAddsNothing() async throws {
+    @Test func anUnreadableFileAddsNoPages() async throws {
         let url = try LetterFilingTests.temporaryFolder().appendingPathComponent("broken.jpg")
         try Data("not an image".utf8).write(to: url)
         let inbox = LetterScanInbox()
         inbox.receive(url)
         await inbox.settled()
-        #expect(inbox.takeLetter() == nil)
+        let letter = try #require(inbox.takeLetter())
+        #expect(letter.images.isEmpty)
+        #expect(letter.files == [url])
+        // Nor can the chat read it.
+        await #expect(throws: AssistantAttachmentError.self) { try await AssistantSharedFiles.attachment(url) }
     }
 }
