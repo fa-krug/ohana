@@ -960,9 +960,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   /knowledge/tags` (cached, at most 3 s) joins the existing tags. Letters (`Features/Letters/`): *Scan letter* in the family menu, the
   `ScanLetterIntent` App Shortcut (Spotlight, `LetterScanInbox`) and the assistant's paperclip,
   all through `FamilyContext.scanLetter()` / `ShellLetterScan` → `LetterReviewSheet`; photos and PDFs
-  shared to Ohana or opened with it (`CFBundleDocumentTypes`, rank Alternate; `AppModel.open` with a
-  file URL → `LetterScanInbox.receive`, files arriving together make one letter, iOS's copy deleted
-  once read) skip the scanner and reach the same review as picked pages (`letterScanFlow(shared:)`) (name, date
+  shared to Ohana or opened with it (`CFBundleDocumentTypes`, rank Alternate, also text files; `AppModel.open` with a
+  file URL → `LetterScanInbox.receive`, files arriving together go together, iOS's copies deleted
+  once used, `SharedLetter.discard`) go, with the assistant at hand (not the demo), where an alert
+  says: *Attach to Chat* (a new chat with them attached, `AssistantSharedFiles`: a PDF as its text,
+  its own or read on the device; text files always go there) or *Review as Letter*, skipping the
+  scanner to reach the same review as picked pages (`letterScanFlow(shared:)`) (name, date
   and tags suggested by `LetterSuggestions`: Apple's on-device model, else rules; tags only existing ones:
   saved with a scan on this device, or on the files in the folder, `FolderTags`, as neither Finder nor
   Files has an API for its tag list; never one hidden with a tag chip's *Don't Suggest*
@@ -1008,7 +1011,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   composer attaches the clipboard's pictures, and long text (≥ 1 000 characters or 10 lines,
   `isLongPaste`) as "Pasted text.txt"; shorter text goes into the field. iOS: `AssistantTextPaste`
   (the field's UIKit text view's paste delegate; rich text only while the clipboard holds a picture
-  and no text, so Paste is offered), pictures by `pasteDestination` from iOS 27; the Mac a ⌘V monitor. It opens on a new chat
+  and no text, so Paste is offered), pictures by `pasteDestination` from iOS 27; the Mac a ⌘V monitor. The paperclip's photo library and file picker are UIKit's in a `.sheet` on iOS
+  (`AssistantPickers.swift`: SwiftUI's `.photosPicker` / `.fileImporter` never showed in the chat there). It opens on a new chat
   (the welcome: only the sparkles and "How can I help?"; earlier chats are in Chats) unless the latest chat runs or was
   active in the last 15 minutes (`restoreLatest`, `reopenWithin`; a chat reopened that way gives way
   to a new one once quiet, unless the user picked one); `preload()` (the shell, at start) decides on

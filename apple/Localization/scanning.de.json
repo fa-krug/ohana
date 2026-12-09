@@ -33,5 +33,10 @@
   "Due": "Fällig",
   "A deadline needs a date.": "Eine Frist braucht ein Datum.",
   "Can’t be found": "Nicht mehr zu finden",
-  "Chooses the folder": "Wählt den Ordner"
+  "Chooses the folder": "Wählt den Ordner",
+  "Open in Ohana": "In Ohana öffnen",
+  "Attach to Chat": "An Chat anhängen",
+  "Review as Letter": "Als Brief prüfen",
+  "Attach it to a chat with the assistant, or review it as a letter: saved as a PDF, with the dates and tasks in it to add.": "Häng es an einen Chat mit dem Assistenten an oder prüf es als Brief: als PDF abgelegt, mit den Terminen und Aufgaben darin zum Hinzufügen.",
+  "Only photos and PDFs can be opened without the assistant.": "Ohne den Assistenten lassen sich nur Fotos und PDFs öffnen."
 }

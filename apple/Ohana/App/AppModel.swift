@@ -407,8 +407,9 @@ final class AppModel {
     /// family when it is one of the account's. An invite (`ohana://invite/{code}`, the server's
     /// `/invite/{code}`) waits in `InviteInbox` for the family picker or the no-family screen to
     /// show it. Signed out, a server's link (an invite, any page) leads to signing in there
-    /// (`openSignedOut`). A photo or PDF shared to Ohana goes to the letter review
-    /// (`LetterScanInbox`), in the demo too. False for links it can't open.
+    /// (`openSignedOut`). A photo, PDF or text file shared to Ohana waits in `LetterScanInbox`:
+    /// the shell sends it to a chat or the letter review (`ShellLetterScan`), in the demo the
+    /// review. False for links it can't open.
     @discardableResult
     func open(_ url: URL) -> Bool {
         if url.isFileURL {

@@ -3139,6 +3139,26 @@
         }
       }
     },
+    "Attach it to a chat with the assistant, or review it as a letter: saved as a PDF, with the dates and tasks in it to add.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Häng es an einen Chat mit dem Assistenten an oder prüf es als Brief: als PDF abgelegt, mit den Terminen und Aufgaben darin zum Hinzufügen."
+          }
+        }
+      }
+    },
+    "Attach to Chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Chat anhängen"
+          }
+        }
+      }
+    },
     "Automatic": {
       "localizations": {
         "de": {
@@ -12937,6 +12957,16 @@
         }
       }
     },
+    "Only photos and PDFs can be opened without the assistant.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne den Assistenten lassen sich nur Fotos und PDFs öffnen."
+          }
+        }
+      }
+    },
     "Only the files’ text goes to the family’s server, never the files.": {
       "localizations": {
         "de": {
@@ -13103,6 +13133,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Karten öffnen"
+          }
+        }
+      }
+    },
+    "Open in Ohana": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Ohana öffnen"
           }
         }
       }
@@ -15559,6 +15599,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suche fortsetzen"
+          }
+        }
+      }
+    },
+    "Review as Letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Brief prüfen"
           }
         }
       }

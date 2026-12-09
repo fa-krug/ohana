@@ -92,13 +92,17 @@ targets:
         # The icon's number for the new day, soon after midnight (Core/Push/AppBadge.swift).
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [de.fa-krug.Ohana.badge]
-        # Photos and PDFs shared to Ohana go to the letter review (LetterScanInbox); Alternate:
-        # never the default app for them.
+        # Photos, PDFs and text files shared to Ohana go to a chat as attachments or (photos and
+        # PDFs) to the letter review (LetterScanInbox); Alternate: never the default app for them.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Letter
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.image, com.adobe.pdf]
+          - CFBundleTypeName: Text
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.plain-text, public.comma-separated-values-text, public.json]
         # iOS hands over a copy, which is deleted once read.
         LSSupportsOpeningDocumentsInPlace: false
         CFBundleURLTypes:
@@ -238,12 +242,17 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSCalendarsFullAccessUsageDescription: "Ohana syncs your family’s calendar with the Apple Calendar calendar you pick, and the assistant reads and changes your calendars when you ask it to."
-        # Photos and PDFs opened with Ohana (Open With, the Dock icon) go to the letter review.
+        # Photos, PDFs and text files opened with Ohana (Open With, the Dock icon) go to a chat as
+        # attachments or (photos and PDFs) to the letter review.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Letter
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.image, com.adobe.pdf]
+          - CFBundleTypeName: Text
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.plain-text, public.comma-separated-values-text, public.json]
         CFBundleURLTypes:
           - CFBundleURLName: de.fa-krug.Ohana.pairing
             CFBundleURLSchemes: [ohana]
