@@ -32,7 +32,8 @@ nonisolated enum AssistantSharedFiles {
             text = await AssistantLetter.text(pages)
         }
         guard !text.isEmpty else { throw AssistantAttachmentError.unreadable(name) }
-        return AssistantPendingAttachment(kind: "file", name: name, text: AssistantAttachments.cut(text, max: maxPDFText))
+        let cut = AssistantAttachments.cut(text, max: maxPDFText)
+        return AssistantPendingAttachment(kind: "file", name: name, text: cut)
     }
 
     /// A PDF's own text, pages separated by a blank line; "" without any.

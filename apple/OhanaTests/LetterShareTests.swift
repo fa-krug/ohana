@@ -43,22 +43,15 @@ struct LetterShareTests {
     }
 
     @Test func aTextFileWaitsForTheChatWithoutPages() async throws {
-        let url = try LetterFilingTests.temporaryFolder().appendingPathComponent("notes.txt")
-        try Data("Dentist on Friday".utf8).write(to: url)
-        let inbox = LetterScanInbox()
-        inbox.receive(url)
-        await inbox.settled()
-        let letter = try #require(inbox.takeLetter())
-        #expect(letter.images.isEmpty)
-        #expect(letter.files == [url])
+        let url = try Self.file("notes.txt", "Dentist on Friday")
+        try await Self.expectNoPages(url)
     }
 
     @Test func theChatAttachesPhotosAsImagesAndTextFilesAsText() async throws {
         let photo = try await AssistantSharedFiles.attachment(try Self.png(width: 200))
         #expect(photo.kind == "image")
         #expect(photo.url?.hasPrefix("data:image/jpeg;base64,") == true)
-        let url = try LetterFilingTests.temporaryFolder().appendingPathComponent("notes.txt")
-        try Data("Dentist on Friday".utf8).write(to: url)
+        let url = try Self.file("notes.txt", "Dentist on Friday")
         let text = try await AssistantSharedFiles.attachment(url)
         #expect(text.kind == "file")
         #expect(text.name == "notes.txt")
@@ -76,15 +69,26 @@ struct LetterShareTests {
     }
 
     @Test func anUnreadableFileAddsNoPages() async throws {
-        let url = try LetterFilingTests.temporaryFolder().appendingPathComponent("broken.jpg")
-        try Data("not an image".utf8).write(to: url)
+        let url = try Self.file("broken.jpg", "not an image")
+        try await Self.expectNoPages(url)
+        // Nor can the chat read it.
+        await #expect(throws: AssistantAttachmentError.self) { try await AssistantSharedFiles.attachment(url) }
+    }
+
+    /// A file with this text in a new temporary folder.
+    private static func file(_ name: String, _ text: String) throws -> URL {
+        let url = try LetterFilingTests.temporaryFolder().appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    /// Shared on its own, the file makes a letter without pages that keeps it for the chat.
+    private static func expectNoPages(_ url: URL) async throws {
         let inbox = LetterScanInbox()
         inbox.receive(url)
         await inbox.settled()
         let letter = try #require(inbox.takeLetter())
         #expect(letter.images.isEmpty)
         #expect(letter.files == [url])
-        // Nor can the chat read it.
-        await #expect(throws: AssistantAttachmentError.self) { try await AssistantSharedFiles.attachment(url) }
     }
 }
