@@ -650,10 +650,37 @@ struct FinanceCategoryBreakdown: View {
         }
     }
 
+    /// The donut's hole, as a share of its radius.
+    static let donutHole = 0.62
+
+    /// A slice's gap to the next one and its corner radius, in points. Swift Charts crashes
+    /// (a NaN in `Path.roundedSector`) when a slice is too thin for its corners and gap, or when
+    /// one slice is the whole ring, so those get neither.
+    static func sectorStyle(cents: Int, total: Int, radius: Double) -> (inset: Double, corner: Double) {
+        guard total > 0, cents > 0, cents < total, radius.isFinite, radius > 0 else { return (0, 0) }
+        let fraction = Double(cents) / Double(total)
+        // The slice's length along the hole's edge, its narrowest part.
+        let arc = fraction * 2 * .pi * radius * donutHole
+        let thickness = radius * (1 - donutHole)
+        let inset = arc >= 6 ? 1.5 : 0
+        let corner = arc - inset >= 16 && thickness >= 12 ? 3.0 : 0
+        return (inset, corner)
+    }
+
     private func donut(_ rows: [Row], total: Int) -> some View {
+        GeometryReader { geo in
+            let radius = min(geo.size.width, geo.size.height) / 2
+            if radius >= 20 {
+                donutChart(rows, total: total, radius: radius)
+            }
+        }
+    }
+
+    private func donutChart(_ rows: [Row], total: Int, radius: Double) -> some View {
         Chart(rows) { row in
-            SectorMark(angle: .value("Amount", row.cents), innerRadius: .ratio(0.62), angularInset: 1.5)
-                .cornerRadius(3)
+            let style = Self.sectorStyle(cents: row.cents, total: total, radius: radius)
+            SectorMark(angle: .value("Amount", row.cents), innerRadius: .ratio(Self.donutHole), angularInset: style.inset)
+                .cornerRadius(style.corner)
                 .foregroundStyle(row.color.map(FinanceColor.color) ?? Color.secondary.opacity(0.4))
                 .accessibilityLabel(Text(row.label))
                 .accessibilityValue(Text(verbatim: "\(store.money(row.cents)), \(total > 0 ? Int((Double(row.cents) / Double(total) * 100).rounded()) : 0) %"))

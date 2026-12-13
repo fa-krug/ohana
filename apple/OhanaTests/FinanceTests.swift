@@ -232,6 +232,19 @@ struct FinanceCategoryTreeTests {
         #expect(rows[0].cents == 500)
         #expect(rows[0].children.map(\.id) == ["groceries", "food:direct"])
     }
+
+    @Test func roundsOnlySlicesWideEnoughForTheirCorners() {
+        // A normal slice of a 180 pt donut keeps its gap and corners.
+        #expect(FinanceCategoryBreakdown.sectorStyle(cents: 300, total: 1000, radius: 90) == (1.5, 3))
+        // A sliver (Swift Charts crashed on its corners) gets neither, a thin one only the gap.
+        #expect(FinanceCategoryBreakdown.sectorStyle(cents: 1, total: 100_000, radius: 90) == (0, 0))
+        #expect(FinanceCategoryBreakdown.sectorStyle(cents: 2, total: 100, radius: 90) == (1.5, 0))
+        // One slice is the whole ring.
+        #expect(FinanceCategoryBreakdown.sectorStyle(cents: 1000, total: 1000, radius: 90) == (0, 0))
+        // Nothing to draw into.
+        #expect(FinanceCategoryBreakdown.sectorStyle(cents: 300, total: 1000, radius: 0) == (0, 0))
+        #expect(FinanceCategoryBreakdown.sectorStyle(cents: 300, total: 1000, radius: .nan) == (0, 0))
+    }
 }
 
 struct FinanceMoneyTests {
