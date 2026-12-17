@@ -29,6 +29,7 @@ nonisolated enum Keychain {
         ]
         let new: [String: Any] = [
             kSecValueData as String: Data(value.utf8),
+            // leuchtfeuer:ignore mobsfscan:ios_keychain_weak_accessibility_value read while the device is locked
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
         ]
         let status = SecItemUpdate(query as CFDictionary, new as CFDictionary)

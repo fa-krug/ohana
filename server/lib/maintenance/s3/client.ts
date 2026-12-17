@@ -198,14 +198,14 @@ export class S3Client {
   private async *read(res: Response, idle: AbortController, size: number): AsyncGenerator<Uint8Array> {
     if (!res.body) return;
     const stalled = () => idle.abort(new S3Error("The storage stopped sending", 0));
-    let timer = setTimeout(stalled, this.timeoutMs);
+    let timer = setTimeout(() => stalled(), this.timeoutMs);
     let seen = 0;
     try {
       for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
         clearTimeout(timer);
         seen += chunk.length;
         yield chunk;
-        timer = setTimeout(stalled, this.timeoutMs);
+        timer = setTimeout(() => stalled(), this.timeoutMs);
       }
       if (Number.isFinite(size) && seen !== size) throw new S3Error("The download ended early", 0);
     } catch (err) {
@@ -282,6 +282,7 @@ export class S3Client {
     const query = canonicalQuery(req.query ?? {});
     const headers: Record<string, string> = { ...req.headers };
     // Buckets with an object lock ask for it; the signature covers the body's SHA-256 anyway.
+    // leuchtfeuer:ignore opengrep:leuchtfeuer.js.weak-hash S3 defines this header as MD5; it finds transfer errors, the signed SHA-256 protects the body
     if (req.body) headers["content-md5"] = createHash("md5").update(req.body).digest("base64");
     const signed = signedHeaders(
       this.config,

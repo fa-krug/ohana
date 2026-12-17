@@ -99,6 +99,10 @@ function missingText(paths: string[]): string | null {
 }
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
+/** "3 files and ohana-2026-01-02.db uploaded, 1 old objects deleted". */
+const doneText = (done: BackupRun) =>
+  `${files(done.uploaded)}${done.database ? ` and ${done.database}` : ""} uploaded${done.deleted ? `, ${done.deleted} old objects deleted` : ""}`;
+
 const readState = (db: Db) => db.select().from(backupState).where(eq(backupState.id, 1)).get();
 
 /** One run. Throws when the storage can't be used (then the database copy didn't go up either), or at
@@ -163,20 +167,16 @@ interface Prepared {
   copyError: unknown;
 }
 
-async function runWith(opts: BackupRunOptions & { now: () => Date; log: (msg: string) => void }, prepared: Prepared): Promise<BackupRun> {
-  const { db, client, config, now, log } = opts;
+type RunOptions = BackupRunOptions & { now: () => Date; log: (msg: string) => void };
+
+async function runWith(opts: RunOptions, prepared: Prepared): Promise<BackupRun> {
+  const { db, now, log } = opts;
   const { objects, state, full, send, nightly } = prepared;
   let { copies } = prepared;
   const run: BackupRun = { uploaded: 0, database: null, deleted: 0, fetched: 0, problem: null };
 
   const rows = new Map<string, Row>(db.select().from(backupObjects).all().map((r) => [r.path, r]));
-  const onDisk = await listMedia(opts.mediaRoot, (path) => rows.get(path));
-  if (onDisk.length) await markMediaRoot(opts.mediaRoot);
-  else if ([...rows.values()].some((r) => !r.goneSince) && !(await isMarkedMediaRoot(opts.mediaRoot))) {
-    throw new BackupProblem("The media folder is empty: is its disk mounted?", "files were backed up from it before");
-  }
-  if (onDisk.some((f) => blobHash(f.path))) await markMediaRoot(join(opts.mediaRoot, FILES_DIR));
-
+  const onDisk = await mediaHere(opts.mediaRoot, rows);
   const here = new Map(onDisk.map((f) => [f.path, f]));
   // Fails the run when the database can't say: then nothing counts as gone, and nothing is deleted.
   const needed = neededFiles(db);
@@ -189,67 +189,101 @@ async function runWith(opts: BackupRunOptions & { now: () => Date; log: (msg: st
     return !row || row.size !== f.size || (row.mtime !== f.mtime && !blobHash(f.path));
   });
 
-  let pending = waiting.length + (send ? 1 : 0);
-  let told = state?.pending ?? 0;
-  let toldAt = 0;
-  const progress = (force = false) => {
-    if (pending === told || (!force && Date.now() - toldAt < PROGRESS_MS)) return;
-    told = pending;
-    toldAt = Date.now();
-    saveState(db, { pending }, now());
-  };
-  progress(true);
+  const progress = new Progress(opts, waiting.length + (send ? 1 : 0), state?.pending ?? 0);
+  progress.tell(true);
 
-  const unreadable: string[] = [];
+  let unreadable: string[];
   try {
-    for (const file of waiting) {
-      try {
-        if (await upload(opts, objects, file, now)) run.uploaded++;
-        pending--;
-      } catch (err) {
-        // The storage (or the worker stopping) ends the run; one bad file only itself.
-        if (err instanceof S3Error || !(err instanceof Error)) throw err;
-        log(`${file.path}: ${err.message}`);
-        unreadable.push(file.path);
-      }
-      progress();
-    }
-
-    if (send) {
-      const { size } = await stat(send.path);
-      const bytes = createReadStream(send.path, { highWaterMark: READ_BYTES });
-      bytes.on("error", () => undefined); // whoever reads it hears of it; else it's gone with a failed run
-      try {
-        await objects.put(client, `db/${send.name}`, bytes, size);
-      } finally {
-        bytes.destroy();
-      }
-      run.database = send.name;
-      pending--;
-      copies = [...(copies ?? await objects.databases(client)).filter((c) => c.name !== send.name), databaseCopy(send.name, now().getTime())!]
-        .sort((a, b) => a.at - b.at);
-      // When it was made, not when it went up: what came in between isn't in it.
-      saveState(db, { databaseAt: send.madeAt, pending, ...(send.filesState ? { filesState: send.filesState } : {}) }, now());
-    }
-    if (nightly && nightly !== state?.lastDatabase) saveState(db, { lastDatabase: nightly, pending }, now());
+    unreadable = await uploadFiles(opts, objects, waiting, run, progress);
+    if (send) copies = await sendDatabase(opts, objects, send, copies, run, progress);
+    if (nightly && nightly !== state?.lastDatabase) saveState(db, { lastDatabase: nightly, pending: progress.pending }, now());
     if (copies) run.deleted += await prune(opts, objects, copies, now());
-
-    if (lacking.length) {
-      const away = (await looksUnmounted(opts.mediaRoot)) ? lacking.filter((p) => blobHash(p)) : [];
-      const fetched = await fetchBack(
-        { db, client, config, objects, mediaRoot: opts.mediaRoot, now, log, tried: opts.tried ?? new Map(), unheard: opts.unheard ?? new Set() },
-        lacking.filter((p) => !away.includes(p)),
-      );
-      run.fetched = fetched.back;
-      run.problem = missingText([...away, ...fetched.missing]);
-      if (run.problem && away.length) run.problem += ": the documents' folder is empty, is its disk mounted?";
-    }
+    if (lacking.length) await bringBack(opts, objects, lacking, run);
   } finally {
-    progress(true);
+    progress.tell(true);
   }
   if (unreadable.length) throw new BackupProblem(`${files(unreadable.length)} couldn't be backed up`, unreadable[0]);
   if (prepared.copyError) throw prepared.copyError;
   return run;
+}
+
+/** The files on the disk; throws when there are none although some were backed up and nothing says this
+ *  is the media folder (its disk isn't mounted). */
+async function mediaHere(root: string, rows: Map<string, Row>): Promise<MediaFile[]> {
+  const onDisk = await listMedia(root, (path) => rows.get(path));
+  if (onDisk.length) await markMediaRoot(root);
+  else if ([...rows.values()].some((r) => !r.goneSince) && !(await isMarkedMediaRoot(root))) {
+    throw new BackupProblem("The media folder is empty: is its disk mounted?", "files were backed up from it before");
+  }
+  if (onDisk.some((f) => blobHash(f.path))) await markMediaRoot(join(root, FILES_DIR));
+  return onDisk;
+}
+
+/** How much is still to go up, told in the state now and then. */
+class Progress {
+  private toldAt = 0;
+
+  constructor(private readonly opts: RunOptions, public pending: number, private told: number) {}
+
+  tell(force = false): void {
+    if (this.pending === this.told || (!force && Date.now() - this.toldAt < PROGRESS_MS)) return;
+    this.told = this.pending;
+    this.toldAt = Date.now();
+    saveState(this.opts.db, { pending: this.pending }, this.opts.now());
+  }
+}
+
+/** Uploads what is waiting; the paths of the files that couldn't be read. */
+async function uploadFiles(opts: RunOptions, objects: BackupObjects, waiting: MediaFile[], run: BackupRun, progress: Progress): Promise<string[]> {
+  const unreadable: string[] = [];
+  for (const file of waiting) {
+    try {
+      if (await upload(opts, objects, file, opts.now)) run.uploaded++;
+      progress.pending--;
+    } catch (err) {
+      // The storage (or the worker stopping) ends the run; one bad file only itself.
+      if (err instanceof S3Error || !(err instanceof Error)) throw err;
+      opts.log(`${file.path}: ${err.message}`);
+      unreadable.push(file.path);
+    }
+    progress.tell();
+  }
+  return unreadable;
+}
+
+/** Uploads the database copy and remembers it; the copies in the bucket from now on. */
+async function sendDatabase(
+  opts: RunOptions, objects: BackupObjects, send: NonNullable<Prepared["send"]>, copies: DatabaseCopy[] | null, run: BackupRun, progress: Progress,
+): Promise<DatabaseCopy[]> {
+  const { db, client, now } = opts;
+  const { size } = await stat(send.path);
+  const bytes = createReadStream(send.path, { highWaterMark: READ_BYTES });
+  bytes.on("error", () => undefined); // whoever reads it hears of it; else it's gone with a failed run
+  try {
+    await objects.put(client, `db/${send.name}`, bytes, size);
+  } finally {
+    bytes.destroy();
+  }
+  run.database = send.name;
+  progress.pending--;
+  const there = [...(copies ?? await objects.databases(client)).filter((c) => c.name !== send.name), databaseCopy(send.name, now().getTime())!]
+    .sort((a, b) => a.at - b.at);
+  // When it was made, not when it went up: what came in between isn't in it.
+  saveState(db, { databaseAt: send.madeAt, pending: progress.pending, ...(send.filesState ? { filesState: send.filesState } : {}) }, now());
+  return there;
+}
+
+/** Fetches the documents and photos missing here back from the bucket, and says what stays missing. */
+async function bringBack(opts: RunOptions, objects: BackupObjects, lacking: string[], run: BackupRun): Promise<void> {
+  const { db, client, config, now, log } = opts;
+  const away = (await looksUnmounted(opts.mediaRoot)) ? lacking.filter((p) => blobHash(p)) : [];
+  const fetched = await fetchBack(
+    { db, client, config, objects, mediaRoot: opts.mediaRoot, now, log, tried: opts.tried ?? new Map(), unheard: opts.unheard ?? new Set() },
+    lacking.filter((p) => !away.includes(p)),
+  );
+  run.fetched = fetched.back;
+  run.problem = missingText([...away, ...fetched.missing]);
+  if (run.problem && away.length) run.problem += ": the documents' folder is empty, is its disk mounted?";
 }
 
 /** Uploads a file and remembers it; false when it was deleted meanwhile. */
@@ -418,23 +452,26 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
       if (full) this.lastFull = started.getTime();
       this.failures = 0;
       this.notBefore = 0;
-      const now = this.now();
-      const state = readState(this.db);
-      const changed = done.uploaded || done.deleted || done.database || done.fetched;
-      if (done.problem && done.problem !== state?.error) this.log(done.problem);
-      if (changed || (state?.error ?? null) !== done.problem || !state?.lastAt || done.problem || now.getTime() - state.lastAt.getTime() >= RENEW_MS) {
-        // The run's start: what arrived while it went on waits for the next one.
-        saveState(this.db, { lastAt: started, pending: 0, error: done.problem }, now);
-      }
-      if (done.uploaded || done.deleted || done.database) {
-        this.log(`${files(done.uploaded)}${done.database ? ` and ${done.database}` : ""} uploaded${done.deleted ? `, ${done.deleted} old objects deleted` : ""}`);
-      }
+      this.record(done, started);
     } catch (err) {
       if (signal.aborted) return; // the worker stops; the next one goes on
       this.failures++;
       this.notBefore = this.now().getTime() + BACKOFF_MS[Math.min(this.failures, BACKOFF_MS.length) - 1];
       this.fail(err);
     }
+  }
+
+  /** What a run that went through did: the state (when there is something to say, else now and then), the log. */
+  private record(done: BackupRun, started: Date): void {
+    const now = this.now();
+    const state = readState(this.db);
+    const changed = done.uploaded || done.deleted || done.database || done.fetched;
+    if (done.problem && done.problem !== state?.error) this.log(done.problem);
+    if (changed || (state?.error ?? null) !== done.problem || !state?.lastAt || done.problem || now.getTime() - state.lastAt.getTime() >= RENEW_MS) {
+      // The run's start: what arrived while it went on waits for the next one.
+      saveState(this.db, { lastAt: started, pending: 0, error: done.problem }, now);
+    }
+    if (done.uploaded || done.deleted || done.database) this.log(doneText(done));
   }
 
   private fail(err: unknown): void {

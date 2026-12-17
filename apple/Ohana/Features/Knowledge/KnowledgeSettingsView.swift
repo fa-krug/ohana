@@ -142,21 +142,7 @@ private struct KnowledgeSettingsForm: View {
                 chooseButton("Choose Folder")
                 removeButton
             case let .linked(url, _):
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: FileManager.default.displayName(atPath: url.path))
-                            .lineLimit(1)
-                        if let place = KnowledgeFolderPlace.describe(url) {
-                            Text(verbatim: place)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.head)
-                        }
-                    }
-                } icon: {
-                    Image(systemName: "folder.fill").foregroundStyle(ModuleTint.knowledge)
-                }
+                KnowledgeFolderLabel(url: url)
                 chooseButton("Change")
                 removeButton
             }
@@ -250,15 +236,7 @@ private struct KnowledgeSettingsForm: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            switch status {
-            case .idle, .loading:
-                ProgressView().frame(maxWidth: .infinity)
-            case let .failed(message):
-                Label(message, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-            case let .loaded(info), let .saved(info, _, _):
-                counts(info)
-            }
+            KnowledgeStatusRows(status: status) { counts($0) }
             if !indexer.unreadable.isEmpty {
                 DisclosureGroup {
                     ForEach(indexer.unreadable.keys.sorted(), id: \.self) { path in
@@ -401,13 +379,7 @@ private struct KnowledgeSettingsForm: View {
 
     @ViewBuilder
     private func counts(_ info: KnowledgeStatusInfo) -> some View {
-        LabeledContent("Documents") { Text(info.counts.ready, format: .number) }
-        if info.counts.failed > 0 {
-            LabeledContent("Failed") { Text(info.counts.failed, format: .number) }
-        }
-        if info.counts.missing > 0 {
-            LabeledContent("Missing") { Text(info.counts.missing, format: .number) }
-        }
+        KnowledgeCountRows(counts: info.counts)
         if let read = info.folder?.lastManifestAt.flatMap(Date.server) {
             LabeledContent("Last read") {
                 Text(verbatim: lastRead(read, device: info.folder?.lastManifestDevice))
@@ -431,6 +403,38 @@ private struct KnowledgeSettingsForm: View {
         let cardsWaiting = writesCards ? info.cardCounts?.pending ?? 0 : 0
         let server = info.working ?? info.counts.pending + cardsWaiting
         indexer.work.update(remaining: indexer.waiting + server, atLeast: indexer.readingAll?.total ?? 0)
+    }
+}
+
+/// The server's status in a section: a spinner until it's there, why it isn't, or `content`'s rows.
+struct KnowledgeStatusRows<Content: View>: View {
+    let status: LoadState<KnowledgeStatusInfo>
+    @ViewBuilder let content: (KnowledgeStatusInfo) -> Content
+
+    var body: some View {
+        switch status {
+        case .idle, .loading:
+            ProgressView().frame(maxWidth: .infinity)
+        case let .failed(message):
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        case let .loaded(info), let .saved(info, _, _):
+            content(info)
+        }
+    }
+}
+
+/// How many documents there are; those not read yet, failed and missing only when there are some.
+struct KnowledgeCountRows: View {
+    let counts: KnowledgeStatusInfo.Counts
+    /// Files on the server no device has read yet.
+    var unread = 0
+
+    var body: some View {
+        LabeledContent("Documents") { Text(counts.ready, format: .number) }
+        if unread > 0 { LabeledContent("Not read yet") { Text(unread, format: .number) } }
+        if counts.failed > 0 { LabeledContent("Failed") { Text(counts.failed, format: .number) } }
+        if counts.missing > 0 { LabeledContent("Missing") { Text(counts.missing, format: .number) } }
     }
 }
 

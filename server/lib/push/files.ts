@@ -16,7 +16,7 @@ import { familyMembers, kbFilesState, pushFileDevices, pushFileDomains } from "@
 import { getSecretBox } from "@/lib/secrets";
 import { moduleEnabled } from "@/lib/server-info";
 import { pushRelayUrl } from "./config";
-import { type RelayFilesClient, type RelayFilesMessage, type RelayResult, fetchRelay } from "./relay";
+import { type RelayFilesClient, type RelayFilesMessage, answersOf, fetchRelay } from "./relay";
 
 /** A family's changes are pushed once none came for this long … */
 export const QUIET_MS = 3000;
@@ -90,7 +90,7 @@ export class FilesPushRunner {
     this.stopped = true;
     if (!this.round) return;
     let timer: NodeJS.Timeout | undefined;
-    await Promise.race([this.round, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+    await Promise.race([this.round, new Promise<void>((resolve) => (timer = setTimeout(() => resolve(), ms)))]);
     clearTimeout(timer);
   }
 
@@ -144,16 +144,9 @@ export class FilesPushRunner {
     }
     if (sendable.length === 0) return;
 
-    let answers: RelayResult[];
-    try {
-      answers = await (this.opts.relay ?? fetchRelay).sendFiles(
-        relayUrl,
-        sendable.map((s) => s.msg),
-      );
-    } catch (e) {
-      console.warn("[push] relay failed:", e instanceof Error ? e.message : e);
-      answers = sendable.map(() => ({ status: "error" }));
-    }
+    const answers = await answersOf(sendable.length, () =>
+      (this.opts.relay ?? fetchRelay).sendFiles(relayUrl, sendable.map((s) => s.msg)),
+    );
 
     const failed = new Map<string, { relayToken: string; retryAfter: number }>();
     sendable.forEach(({ due: d }, i) => {

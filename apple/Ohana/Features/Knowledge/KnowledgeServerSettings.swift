@@ -47,12 +47,7 @@ struct KnowledgeServerSettings: View {
 
     private var filesSection: some View {
         Section("Files") {
-            switch status {
-            case .idle, .loading:
-                ProgressView().frame(maxWidth: .infinity)
-            case let .failed(message):
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            case let .loaded(info), let .saved(info, _, _):
+            KnowledgeStatusRows(status: status) { info in
                 if let files = info.files {
                     LabeledContent("On the server") {
                         Text("\(files.count) files, \(files.bytes.formatted(.byteCount(style: .file)))")
@@ -184,7 +179,7 @@ private struct KnowledgeIndexSection: View {
     var body: some View {
         Section {
             progress
-            if let status { counts(status) }
+            if let status { KnowledgeCountRows(counts: status.counts, unread: status.files?.unread ?? 0) }
             unreadableList
             if status?.readsScans == true {
                 Toggle("Read with the assistant", isOn: Binding(get: { chosen ?? (status?.aiScans == true) },
@@ -223,19 +218,6 @@ private struct KnowledgeIndexSection: View {
             } currentValueLabel: {
                 Text("\(work.done) of \(work.total)")
             }
-        }
-    }
-
-    @ViewBuilder private func counts(_ info: KnowledgeStatusInfo) -> some View {
-        LabeledContent("Documents") { Text(info.counts.ready, format: .number) }
-        if let unread = info.files?.unread, unread > 0 {
-            LabeledContent("Not read yet") { Text(unread, format: .number) }
-        }
-        if info.counts.failed > 0 {
-            LabeledContent("Failed") { Text(info.counts.failed, format: .number) }
-        }
-        if info.counts.missing > 0 {
-            LabeledContent("Missing") { Text(info.counts.missing, format: .number) }
         }
     }
 

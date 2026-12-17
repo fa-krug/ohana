@@ -24,6 +24,7 @@ import {
   pathOf,
   requireFolderNode,
   requireNode,
+  requireVersion,
   rootOf,
   subtree,
 } from "./tree";
@@ -51,6 +52,18 @@ function editable(tx: FilesTx, familyId: string, id: string): NodeRow {
   if (node.parentId === null) throw new HttpError(400, "The top folder can't be changed");
   if (node.trashedWith) throw new HttpError(409, "This is in the trash");
   return node;
+}
+
+/** The same for a file; `nothing` is what a folder doesn't have (400). */
+function editableFile(tx: FilesTx, familyId: string, id: string, nothing: "contents" | "versions"): NodeRow {
+  const node = editable(tx, familyId, id);
+  if (node.kind !== "file") throw new HttpError(400, `A folder has no ${nothing}`);
+  return node;
+}
+
+/** 409 when `folder`, where `node` is to go, is the node itself or below it. */
+function refuseIntoItself(tx: FilesTx, node: NodeRow, folder: NodeRow): void {
+  if (folder.id === node.id || ancestors(tx, folder).some((a) => a.id === node.id)) throw new HttpError(409, "A folder can't be moved into itself");
 }
 
 /** The name in this folder: free (409 with what has it otherwise), or with a number. */
@@ -235,8 +248,7 @@ export function replaceReceived(
   let dropped: string[] = [];
   const node = db.transaction(
     (tx) => {
-      const node = editable(tx, familyId, id);
-      if (node.kind !== "file") throw new HttpError(400, "A folder has no contents");
+      const node = editableFile(tx, familyId, id, "contents");
       const mtime = input.mtime ?? now.getTime();
       if (node.hash === temp.hash) {
         placeBlob(familyId, temp);
@@ -262,11 +274,9 @@ export function restoreVersion(db: Db, familyId: string, id: string, hash: strin
   let dropped: string[] = [];
   const node = db.transaction(
     (tx) => {
-      const node = editable(tx, familyId, id);
-      if (node.kind !== "file") throw new HttpError(400, "A folder has no versions");
+      const node = editableFile(tx, familyId, id, "versions");
       if (node.hash === hash) return node;
-      const version = tx.select().from(kbVersions).where(and(eq(kbVersions.nodeId, node.id), eq(kbVersions.hash, hash))).get();
-      if (!version) throw new HttpError(404, "Version not found");
+      const version = requireVersion(tx, node.id, hash);
       if (!hasBlob(familyId, hash, version.size)) throw new HttpError(404, "The version's contents are missing on the server");
       dropped = setContents(tx, node, { hash, size: version.size, mtime: version.mtime }, now);
       return reload(tx, node.id);
@@ -304,31 +314,38 @@ export interface NodePatch {
   reviewed?: boolean;
 }
 
+/** The folder and name `patch` gives a node, when they are others: the folder there, the name free in it. */
+function relocation(tx: FilesTx, familyId: string, node: NodeRow, patch: NodePatch): Pick<NodeRow, "parentId" | "name" | "nameKey"> | null {
+  let parentId = node.parentId!;
+  if (patch.parentId !== undefined) {
+    const parent = requireFolderNode(tx, familyId, patch.parentId);
+    refuseIntoItself(tx, node, parent);
+    parentId = parent.id;
+  }
+  const name = patch.name ?? node.name;
+  if (parentId === node.parentId && name === node.name) return null;
+  nameIn(tx, parentId, name, node.kind as NewNode["kind"], { self: node.id });
+  return { parentId, name, nameKey: nameKey(name) };
+}
+
+/** What else `patch` changes: tags, time, and whether it was looked at (also by being `relocated`). */
+function otherChanges(node: NodeRow, patch: NodePatch, relocated: boolean, now: Date): Partial<Pick<NodeRow, "tags" | "mtime" | "reviewedAt">> {
+  const set: ReturnType<typeof otherChanges> = {};
+  const tags = patch.tags && JSON.stringify(patch.tags);
+  if (tags !== undefined && tags !== node.tags) set.tags = tags;
+  if (patch.mtime !== undefined && patch.mtime !== node.mtime) set.mtime = patch.mtime;
+  const reviewed = patch.reviewed ?? (relocated ? true : undefined);
+  if (node.importedAt && reviewed !== undefined && reviewed !== (node.reviewedAt !== null)) set.reviewedAt = reviewed ? now : null;
+  return set;
+}
+
 /** Renames, moves, tags. A file renamed or moved counts as looked at. */
 export function patchNode(db: Db, familyId: string, id: string, patch: NodePatch, now: Date): NodeRow {
   return db.transaction(
     (tx) => {
       const node = editable(tx, familyId, id);
-      const set: Partial<NodeRow> = {};
-      let parentId = node.parentId!;
-      if (patch.parentId !== undefined) {
-        const parent = requireFolderNode(tx, familyId, patch.parentId);
-        if (parent.id === node.id || ancestors(tx, parent).some((a) => a.id === node.id)) {
-          throw new HttpError(409, "A folder can't be moved into itself");
-        }
-        parentId = parent.id;
-      }
-      const name = patch.name ?? node.name;
-      if (parentId !== node.parentId || name !== node.name) {
-        nameIn(tx, parentId, name, node.kind as NewNode["kind"], { self: node.id });
-        Object.assign(set, { parentId, name, nameKey: nameKey(name) });
-      }
-      const relocated = "parentId" in set;
-      const tags = patch.tags && JSON.stringify(patch.tags);
-      if (tags !== undefined && tags !== node.tags) set.tags = tags;
-      if (patch.mtime !== undefined && patch.mtime !== node.mtime) set.mtime = patch.mtime;
-      const reviewed = patch.reviewed ?? (relocated ? true : undefined);
-      if (node.importedAt && reviewed !== undefined && reviewed !== (node.reviewedAt !== null)) set.reviewedAt = reviewed ? now : null;
+      const relocated = relocation(tx, familyId, node, patch);
+      const set = { ...relocated, ...otherChanges(node, patch, relocated !== null, now) };
       if (!Object.keys(set).length) return node;
 
       tx.update(kbNodes).set(set).where(eq(kbNodes.id, node.id)).run();
@@ -364,7 +381,7 @@ export function trashNode(db: Db, familyId: string, id: string, now: Date, place
       if (place) {
         above = requireNode(tx, familyId, place.parentId);
         if (above.kind !== "folder") throw new HttpError(400, "The parent isn't a folder");
-        if (above.id === node.id || ancestors(tx, above).some((a) => a.id === node.id)) throw new HttpError(409, "A folder can't be moved into itself");
+        refuseIntoItself(tx, node, above);
         if (place.withParent && !above.trashedWith) throw new HttpError(409, "The folder isn't in the trash any more");
       }
       const alone = !place?.withParent;

@@ -96,29 +96,7 @@ export class FakeS3 {
       this.uploads.set(id, { key, parts: new Map() });
       return xml(200, `<InitiateMultipartUploadResult><UploadId>${escape(id)}</UploadId></InitiateMultipartUploadResult>`);
     }
-    if (uploadId) {
-      const upload = this.uploads.get(uploadId);
-      if (!upload || upload.key !== key) return s3Error(404, "NoSuchUpload");
-      if (method === "DELETE") {
-        this.uploads.delete(uploadId);
-        return new Response(null, { status: 204 });
-      }
-      if (method === "PUT") {
-        upload.parts.set(Number(query.get("partNumber")), body);
-        return new Response(null, { status: 200, headers: { etag: `"${createHash("md5").update(body).digest("hex")}"` } });
-      }
-      const wanted = [...body.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>"([^"]+)"<\/ETag>/g)];
-      const parts = wanted.map(([, n, etag]) => {
-        const part = upload.parts.get(Number(n));
-        return part && createHash("md5").update(part).digest("hex") === etag ? part : null;
-      });
-      const sizes = parts.map((p) => p?.length);
-      if (!parts.length || parts.includes(null) || sizes.slice(0, -1).some((s) => s !== sizes[0])) return xml(200, "<Error><Code>InvalidPart</Code></Error>");
-      this.objects.set(key, Buffer.concat(parts as Buffer[]));
-      this.stored.set(key, this.now());
-      this.uploads.delete(uploadId);
-      return xml(200, "<CompleteMultipartUploadResult/>");
-    }
+    if (uploadId) return this.answerUpload({ method, key, query }, uploadId, body);
     if (method === "PUT") {
       this.objects.set(key, body);
       this.stored.set(key, this.now());
@@ -132,6 +110,31 @@ export class FakeS3 {
     if (!object) return method === "HEAD" ? new Response(null, { status: 404 }) : s3Error(404, "NoSuchKey");
     const headers = { "content-length": String(object.length) };
     return new Response(method === "HEAD" ? null : new Uint8Array(object), { status: 200, headers });
+  }
+
+  /** A request of a multipart upload: a part, its end, or given up. */
+  private answerUpload({ method, key, query }: Omit<FakeRequest, "bytes">, uploadId: string, body: Buffer): Response {
+    const upload = this.uploads.get(uploadId);
+    if (!upload || upload.key !== key) return s3Error(404, "NoSuchUpload");
+    if (method === "DELETE") {
+      this.uploads.delete(uploadId);
+      return new Response(null, { status: 204 });
+    }
+    if (method === "PUT") {
+      upload.parts.set(Number(query.get("partNumber")), body);
+      return new Response(null, { status: 200, headers: { etag: `"${createHash("md5").update(body).digest("hex")}"` } });
+    }
+    const wanted = [...body.toString().matchAll(/<PartNumber>(\d+)<\/PartNumber><ETag>"([^"]+)"<\/ETag>/g)];
+    const parts = wanted.map(([, n, etag]) => {
+      const part = upload.parts.get(Number(n));
+      return part && createHash("md5").update(part).digest("hex") === etag ? part : null;
+    });
+    const sizes = parts.map((p) => p?.length);
+    if (!parts.length || parts.includes(null) || sizes.slice(0, -1).some((s) => s !== sizes[0])) return xml(200, "<Error><Code>InvalidPart</Code></Error>");
+    this.objects.set(key, Buffer.concat(parts as Buffer[]));
+    this.stored.set(key, this.now());
+    this.uploads.delete(uploadId);
+    return xml(200, "<CompleteMultipartUploadResult/>");
   }
 
   private list(query: URLSearchParams): Response {

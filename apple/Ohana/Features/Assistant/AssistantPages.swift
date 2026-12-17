@@ -67,22 +67,27 @@ nonisolated enum AssistantPagesRender {
     private static func images(_ pages: [Int], of file: URL, ext: String) throws -> [KnowledgeText.PageScan] {
         guard ext == "pdf" || KnowledgeText.imageExtensions.contains(ext) else { throw AssistantPagesError.unsupported }
         guard let data = KnowledgeText.coordinatedData(file) else { throw AssistantPagesError.unreadable }
-        var out: [KnowledgeText.PageScan] = []
-        if ext == "pdf" {
-            guard let document = PDFDocument(data: data), !document.isLocked else { throw AssistantPagesError.unreadable }
-            for number in pages where number >= 1 && number <= document.pageCount {
-                guard let page = document.page(at: number - 1), let image = KnowledgeText.render(page),
-                      let jpeg = jpeg(image) else { continue }
-                out.append(.init(page: number, jpeg: jpeg))
-            }
-        } else if pages.contains(1) {
-            guard let image = KnowledgeOCR.uprightImage(data, maxSide: maxSide), let jpeg = jpeg(image) else {
-                throw AssistantPagesError.unreadable
-            }
-            out.append(.init(page: 1, jpeg: jpeg))
-        }
+        let out = ext == "pdf" ? try pdfPages(pages, of: data) : try picture(pages, of: data)
         if out.isEmpty { throw AssistantPagesError.noPages }
         return out
+    }
+
+    private static func pdfPages(_ pages: [Int], of data: Data) throws -> [KnowledgeText.PageScan] {
+        guard let document = PDFDocument(data: data), !document.isLocked else { throw AssistantPagesError.unreadable }
+        return pages.filter { $0 >= 1 && $0 <= document.pageCount }.compactMap { number in
+            guard let page = document.page(at: number - 1), let image = KnowledgeText.render(page),
+                  let jpeg = jpeg(image) else { return nil }
+            return .init(page: number, jpeg: jpeg)
+        }
+    }
+
+    /// An image is a document of one page.
+    private static func picture(_ pages: [Int], of data: Data) throws -> [KnowledgeText.PageScan] {
+        guard pages.contains(1) else { return [] }
+        guard let image = KnowledgeOCR.uprightImage(data, maxSide: maxSide), let jpeg = jpeg(image) else {
+            throw AssistantPagesError.unreadable
+        }
+        return [.init(page: 1, jpeg: jpeg)]
     }
 
     /// The image at most `maxSide`, as a JPEG within `maxBytes`.

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { kbFilesState, kbNodes } from "@/lib/db/schema";
+import { kbFilesState, kbNodes, kbVersions } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import { newEpoch } from "./changes";
 import { joinPath, nameKey } from "./names";
@@ -60,6 +60,13 @@ export function requireFolderNode(tx: Pick<Db, "select">, familyId: string, id: 
 /** The untrashed child of `parentId` with this name (its key). */
 export function childByKey(tx: Pick<Db, "select">, parentId: string, key: string): NodeRow | null {
   return tx.select().from(kbNodes).where(and(eq(kbNodes.parentId, parentId), eq(kbNodes.nameKey, key), isNull(kbNodes.trashedWith))).get() ?? null;
+}
+
+/** A file's earlier contents with this hash, or 404. */
+export function requireVersion(db: Pick<Db, "select">, nodeId: string, hash: string): typeof kbVersions.$inferSelect {
+  const version = db.select().from(kbVersions).where(and(eq(kbVersions.nodeId, nodeId), eq(kbVersions.hash, hash))).get();
+  if (!version) throw new HttpError(404, "Version not found");
+  return version;
 }
 
 /** What is needed of a node below another. */

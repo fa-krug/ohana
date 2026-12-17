@@ -451,7 +451,7 @@ targets:
       - path: Ohana/Resources/Localizable.xcstrings
     info:
       path: OhanaFiles/Info-iOS.plist
-      properties:
+      properties: &filesInfo
         CFBundleDisplayName: Ohana
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -479,18 +479,7 @@ targets:
     sources: *filesSources
     info:
       path: OhanaFiles/Info-macOS.plist
-      properties:
-        CFBundleDisplayName: Ohana
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FilesExtension
-          NSExtensionFileProviderSupportsEnumeration: true
-          # An app that wants to settle a conflict itself gets to (`modify`'s failOnConflict).
-          NSExtensionFileProviderSupportsFailingUploadOnConflict: true
+      properties: *filesInfo
     settings:
       base:
         PRODUCT_NAME: OhanaFiles

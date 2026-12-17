@@ -532,11 +532,17 @@ describe("files: changes", () => {
 });
 
 describe("files: the trash", () => {
-  it("takes a folder with what is in it and brings back just that", async () => {
+  /** A folder with two files, `b` in the trash on its own. */
+  async function folderWithTrash() {
     const dir = await folder("Auto");
     const { item: a } = await upload("a.txt", "a", { parentId: dir.id });
     const { item: b } = await upload("b.txt", "b", { parentId: dir.id });
     await edit("POST", `${F}/items/${b.id}/trash`);
+    return { dir, a, b };
+  }
+
+  it("takes a folder with what is in it and brings back just that", async () => {
+    const { dir, a, b } = await folderWithTrash();
     later(1000);
     const trashed = (await edit("POST", `${F}/items/${dir.id}/trash`)).data.item;
     expect(trashed).toMatchObject({ trashed: true, trashedAt: now.toISOString(), trashedWith: dir.id, path: "Auto" });
@@ -616,10 +622,7 @@ describe("files: the trash", () => {
   });
 
   it("deleting a folder for good leaves what was trashed on its own before", async () => {
-    const dir = await folder("Auto");
-    const { item: a } = await upload("a.txt", "a", { parentId: dir.id });
-    const { item: b } = await upload("b.txt", "b", { parentId: dir.id });
-    await edit("POST", `${F}/items/${b.id}/trash`);
+    const { dir, a, b } = await folderWithTrash();
     await edit("POST", `${F}/items/${dir.id}/trash`);
     await edit("DELETE", `${F}/items/${dir.id}`);
     expect((await edit("GET", `${F}/items/${a.id}`)).status).toBe(404);

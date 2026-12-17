@@ -189,29 +189,35 @@ struct KnowledgeDocumentView: View {
                 .foregroundStyle(.secondary)
                 .contentCard()
         case .ready:
-            switch document.cardStatus {
-            case .pending where makesCards && document.summary == nil:
-                Label("Summary is being written", systemImage: "sparkles")
-                    .foregroundStyle(.secondary)
-                    .contentCard()
-            case .failed:
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("No summary could be written.")
-                    if let reason = document.cardError, !reason.isEmpty {
-                        Text(verbatim: reason)
-                            .foregroundStyle(.tertiary)
-                    }
-                    if family.knowledgeEditable {
-                        Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
-                            .disabled(state.isSaved)
-                    }
-                }
-                .font(.footnote)
+            cardNote(document)
+        }
+    }
+
+    /// The card of a document that is there: being written, or why it couldn't be.
+    @ViewBuilder
+    private func cardNote(_ document: KnowledgeDocumentSummary) -> some View {
+        switch document.cardStatus {
+        case .pending where makesCards && document.summary == nil:
+            Label("Summary is being written", systemImage: "sparkles")
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
-            default:
-                EmptyView()
+                .contentCard()
+        case .failed:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("No summary could be written.")
+                if let reason = document.cardError, !reason.isEmpty {
+                    Text(verbatim: reason)
+                        .foregroundStyle(.tertiary)
+                }
+                if family.knowledgeEditable {
+                    Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
+                        .disabled(state.isSaved)
+                }
             }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+        default:
+            EmptyView()
         }
     }
 

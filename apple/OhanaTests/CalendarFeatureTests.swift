@@ -715,14 +715,6 @@ struct CalendarSavedCopyTests {
                          session: URLSession(configuration: config), cache: cache)
     }
 
-    private func until(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<300 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
-    }
-
     @Test func showsTheCopyOnTheDeviceWhileTheServerIsDownAndQueuesChanges() async throws {
         CalendarQueueStubProtocol.reset()
         CalendarQueueStubProtocol.entriesStatus = 503

@@ -5,10 +5,10 @@ reports are very welcome.
 
 ## Reporting a vulnerability
 
-Please **don't open a public issue**. Report it privately through GitHub's
-[private vulnerability reporting](https://github.com/fa-krug/ohana/security/advisories/new) with
-what you found, how to reproduce it and what an attacker could do. A fix is published as a new
-image as soon as it lands on `main`.
+Please report it privately, not in a public issue: through GitHub's
+[private vulnerability reporting](https://github.com/fa-krug/ohana/security/advisories/new)
+([what to write](../SECURITY.md#reporting-a-vulnerability)). A fix is published as a new image as
+soon as it lands on `main`.
 
 Only the newest image (`ghcr.io/fa-krug/ohana:latest`) gets security fixes: keep your server
 [updated](/self-hosting#updating).

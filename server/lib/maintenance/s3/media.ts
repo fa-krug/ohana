@@ -11,7 +11,11 @@ export interface MediaFile {
   mtime: number;
 }
 
-const missing = (err: unknown) => (err as NodeJS.ErrnoException).code === "ENOENT";
+/** null for what isn't there; any other failure is one. */
+function missing(err: unknown): null {
+  if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+  throw err;
+}
 
 /** The files below `root`, without hidden, unfinished and temporary ones. `known` tells what was
  *  backed up of a document: its contents never change, so that one isn't looked at again. A folder
@@ -19,13 +23,8 @@ const missing = (err: unknown) => (err as NodeJS.ErrnoException).code === "ENOEN
 export async function listMedia(root: string, known: (path: string) => MediaFile | undefined = () => undefined): Promise<MediaFile[]> {
   const files: MediaFile[] = [];
   const walk = async (folder: string): Promise<void> => {
-    let dir;
-    try {
-      dir = await opendir(join(root, folder));
-    } catch (err) {
-      if (missing(err)) return; // no media yet, or deleted just now
-      throw err;
-    }
+    const dir = await opendir(join(root, folder)).catch(missing);
+    if (!dir) return; // no media yet, or deleted just now
     for await (const entry of dir) {
       const path = folder ? `${folder}/${entry.name}` : entry.name;
       if (entry.name.startsWith(".") || (!folder && TEMPORARY_FOLDERS.has(entry.name))) continue;
@@ -40,10 +39,7 @@ export async function listMedia(root: string, known: (path: string) => MediaFile
         files.push(before);
         continue;
       }
-      const found = await stat(join(root, path)).catch((err: unknown) => {
-        if (missing(err)) return null;
-        throw err;
-      });
+      const found = await stat(join(root, path)).catch(missing);
       if (found?.isDirectory()) await walk(path);
       else if (found?.isFile() && isBackedUp(path)) {
         files.push({ path, size: found.size, mtime: Math.floor(found.mtimeMs) });

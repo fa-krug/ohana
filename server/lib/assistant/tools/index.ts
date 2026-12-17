@@ -79,15 +79,7 @@ export function toolEnabled(name: string): boolean {
   return !m || moduleEnabled(m);
 }
 
-/** The tools for a chat: without writes if they're off, without search if it isn't set up,
- *  without the Reminders (Apple Calendar) tools unless the app sent the user's Reminders (device
- *  calendars), without the knowledge tools unless the user may use the knowledge base (members, a folder),
- *  without the app's notes tool unless it has the family's knowledge folder linked, without
- *  looking at pages unless the app can get at the files (that folder, or `knowledgePages`), without
- *  the tools for files unless they are on the server, without those an agent token's turn may not
- *  use (`agent`), and without those of modules the server
- *  turned off. */
-export function toolsFor(opts: {
+interface ToolOptions {
   writes: boolean;
   search: boolean;
   reminders?: boolean;
@@ -97,21 +89,33 @@ export function toolsFor(opts: {
   knowledgePages?: boolean;
   filesOnServer?: boolean;
   agent?: boolean;
-}): ToolSpec[] {
+}
+
+/** When a chat gets the tools with each of these marks. */
+const GIVEN: Record<Exclude<keyof Tool, "spec" | "run" | "waits">, (opts: ToolOptions) => boolean | undefined> = {
+  write: (o) => o.writes,
+  needsSearch: (o) => o.search,
+  needsReminders: (o) => o.reminders,
+  needsAppleCalendar: (o) => o.appleCalendar,
+  needsKnowledge: (o) => o.knowledge,
+  needsKnowledgeNotes: (o) => o.knowledgeNotes,
+  needsKnowledgePages: (o) => o.knowledgeNotes || o.knowledgePages,
+  needsFilesOnServer: (o) => o.filesOnServer,
+  notForAgents: (o) => !o.agent,
+};
+const MARKS = Object.keys(GIVEN) as (keyof typeof GIVEN)[];
+
+/** The tools for a chat: without writes if they're off, without search if it isn't set up,
+ *  without the Reminders (Apple Calendar) tools unless the app sent the user's Reminders (device
+ *  calendars), without the knowledge tools unless the user may use the knowledge base (members, a folder),
+ *  without the app's notes tool unless it has the family's knowledge folder linked, without
+ *  looking at pages unless the app can get at the files (that folder, or `knowledgePages`), without
+ *  the tools for files unless they are on the server, without those an agent token's turn may not
+ *  use (`agent`), and without those of modules the server
+ *  turned off. */
+export function toolsFor(opts: ToolOptions): ToolSpec[] {
   return Object.values(TOOLS)
-    .filter(
-      (t) =>
-        (opts.writes || !t.write) &&
-        (opts.search || !t.needsSearch) &&
-        (opts.reminders || !t.needsReminders) &&
-        (opts.appleCalendar || !t.needsAppleCalendar) &&
-        (opts.knowledge || !t.needsKnowledge) &&
-        (opts.knowledgeNotes || !t.needsKnowledgeNotes) &&
-        (opts.knowledgeNotes || opts.knowledgePages || !t.needsKnowledgePages) &&
-        (opts.filesOnServer || !t.needsFilesOnServer) &&
-        (!opts.agent || !t.notForAgents) &&
-        toolEnabled(t.spec.name),
-    )
+    .filter((t) => MARKS.every((mark) => !t[mark] || GIVEN[mark](opts)) && toolEnabled(t.spec.name))
     .map((t) => ({ type: "function", function: t.spec }));
 }
 

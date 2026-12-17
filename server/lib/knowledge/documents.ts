@@ -26,7 +26,7 @@ import { kbChunks, kbDocuments, kbNodes, kbPageScans } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import { familyNames } from "@/lib/families/people";
 import { cardsOn } from "./card";
-import { bumpNodes } from "./files/changes";
+import { bumpNodes, type FilesTx } from "./files/changes";
 import { type FileInfo, nameOf } from "./input";
 import { deleteScanFiles, scanPaths, takeScans } from "./scan-files";
 
@@ -532,36 +532,38 @@ export function uploadDocument(
  * is let back in).
  */
 export function storeText(tx: Tx, row: DocumentRow, input: UploadInput, now: Date): { status: DocumentStatus; dropped: string[] } {
-  const status = row.status as DocumentStatus;
   const moreText = hasText(input.pages) && !hasText(parseJsonArray(row.text));
-  const sameFile = row.hash === input.hash && status !== "failed";
+  const sameFile = row.hash === input.hash && row.status !== "failed";
   const sameText = sameFile && samePages(parseJsonArray(row.text), input.pages);
   const betterText = moreText || input.reader > row.reader || input.reread === true;
-  if (sameFile && (sameText || !betterText)) {
-    const restored = status === "missing" ? restoredColumns(row) : { missingSince: null };
-    const next = "status" in restored ? restored.status : status;
-    // Read again on request with the very text: its card is written anew (the earlier one
-    // shows until then), unless its pages follow as images, whose transcriptions reset it.
-    const rewrite =
-      input.reread === true && sameText && next === "ready" && input.scansChecked !== true &&
-      (row.cardStatus === "ready" || row.cardStatus === "failed") && cardsOn(tx, row.familyId);
-    tx.update(kbDocuments)
-      .set({
-        ...(rewrite ? CARD_REWRITE : {}),
-        tags: JSON.stringify(input.tags),
-        size: input.size,
-        mtime: input.mtime,
-        ...(sameText ? { reader: Math.max(row.reader, input.reader) } : {}),
-        // Judged once, judged: a device without the AI scans doesn't undo it.
-        scansChecked: row.scansChecked || input.scansChecked === true,
-        ...restored,
-        updatedAt: now,
-      })
-      .where(eq(kbDocuments.id, row.id))
-      .run();
-    return { status: next, dropped: [] };
-  }
+  if (sameFile && (sameText || !betterText)) return { status: keepText(tx, row, input, sameText, now), dropped: [] };
   return replaceText(tx, row, input, now);
+}
+
+/** The same file again: the stored text stays, only what is known of the file follows; the status after it. */
+function keepText(tx: Tx, row: DocumentRow, input: UploadInput, sameText: boolean, now: Date): DocumentStatus {
+  const restored = row.status === "missing" ? restoredColumns(row) : { missingSince: null };
+  const next = "status" in restored ? restored.status : (row.status as DocumentStatus);
+  // Read again on request with the very text: its card is written anew (the earlier one
+  // shows until then), unless its pages follow as images, whose transcriptions reset it.
+  const rewrite =
+    input.reread === true && sameText && next === "ready" && input.scansChecked !== true &&
+    (row.cardStatus === "ready" || row.cardStatus === "failed") && cardsOn(tx, row.familyId);
+  tx.update(kbDocuments)
+    .set({
+      ...(rewrite ? CARD_REWRITE : {}),
+      tags: JSON.stringify(input.tags),
+      size: input.size,
+      mtime: input.mtime,
+      ...(sameText ? { reader: Math.max(row.reader, input.reader) } : {}),
+      // Judged once, judged: a device without the AI scans doesn't undo it.
+      scansChecked: row.scansChecked || input.scansChecked === true,
+      ...restored,
+      updatedAt: now,
+    })
+    .where(eq(kbDocuments.id, row.id))
+    .run();
+  return next;
 }
 
 /** A document's text replaced by `input`'s, whatever it was: its chunks, card and page scans go,
@@ -582,66 +584,57 @@ function samePages(stored: unknown[] | null, pages: string[]): boolean {
   return !!stored && stored.length === pages.length && stored.every((p, i) => p === pages[i]);
 }
 
+/** Changes a document in an immediate transaction (404 for an unknown one); answers with it as it is after that. */
+function changeDocument(db: Db, familyId: string, id: string, change: (tx: FilesTx, row: DocumentRow) => void): KnowledgeDocumentSummary {
+  db.transaction((tx) => change(tx, requireDocument(tx, familyId, id)), { behavior: "immediate" });
+  return documentDto(db, requireDocument(db, familyId, id));
+}
+
 /** Asks the worker to read the document's text again. Its chunks stay until it has, and so it
  *  stays searchable meanwhile (the search takes pending documents' chunks too); the card is made
  *  again after it. */
 export function reindexDocument(db: Db, familyId: string, id: string, now: Date): KnowledgeDocumentSummary {
-  db.transaction(
-    (tx) => {
-      const row = requireDocument(tx, familyId, id);
-      if (row.status === "excluded") throw new HttpError(409, "The document is excluded");
-      if (row.status === "missing") throw new HttpError(409, "The document's file is missing");
-      tx.update(kbDocuments)
-        .set({ status: "pending", error: null, indexedAt: null, runToken: null, runUntil: null, attempts: 0, ...CARD_RESET, updatedAt: now })
-        .where(eq(kbDocuments.id, id))
-        .run();
-    },
-    { behavior: "immediate" },
-  );
-  return documentDto(db, requireDocument(db, familyId, id));
+  return changeDocument(db, familyId, id, (tx, row) => {
+    if (row.status === "excluded") throw new HttpError(409, "The document is excluded");
+    if (row.status === "missing") throw new HttpError(409, "The document's file is missing");
+    tx.update(kbDocuments)
+      .set({ status: "pending", error: null, indexedAt: null, runToken: null, runUntil: null, attempts: 0, ...CARD_RESET, updatedAt: now })
+      .where(eq(kbDocuments.id, id))
+      .run();
+  });
 }
 
 /** Keeps a document out of the index (its chunks go) or lets it back in: pending (the worker
  *  reads its stored text again, then makes a new card), or missing while its file is gone. */
 export function setExcluded(db: Db, familyId: string, id: string, excluded: boolean, now: Date): KnowledgeDocumentSummary {
-  db.transaction(
-    (tx) => {
-      const row = requireDocument(tx, familyId, id);
-      const isExcluded = row.status === "excluded";
-      if (excluded && !isExcluded) {
-        deleteChunks(tx, id);
-        tx.update(kbDocuments)
-          .set({ status: "excluded", error: null, indexedAt: null, runToken: null, runUntil: null, cardRunToken: null, cardRunUntil: null, updatedAt: now })
-          .where(eq(kbDocuments.id, id))
-          .run();
-      } else if (!excluded && isExcluded) {
-        tx.update(kbDocuments)
-          .set({ status: row.missingSince ? "missing" : "pending", attempts: 0, ...CARD_RESET, updatedAt: now })
-          .where(eq(kbDocuments.id, id))
-          .run();
-      }
-      // Its file on the server goes from the viewers' view, or is back in it.
-      if (row.nodeId && excluded !== isExcluded) bumpNodes(tx, familyId, [row.nodeId], now);
-    },
-    { behavior: "immediate" },
-  );
-  return documentDto(db, requireDocument(db, familyId, id));
+  return changeDocument(db, familyId, id, (tx, row) => {
+    const isExcluded = row.status === "excluded";
+    if (excluded && !isExcluded) {
+      deleteChunks(tx, id);
+      tx.update(kbDocuments)
+        .set({ status: "excluded", error: null, indexedAt: null, runToken: null, runUntil: null, cardRunToken: null, cardRunUntil: null, updatedAt: now })
+        .where(eq(kbDocuments.id, id))
+        .run();
+    } else if (!excluded && isExcluded) {
+      tx.update(kbDocuments)
+        .set({ status: row.missingSince ? "missing" : "pending", attempts: 0, ...CARD_RESET, updatedAt: now })
+        .where(eq(kbDocuments.id, id))
+        .run();
+    }
+    // Its file on the server goes from the viewers' view, or is back in it.
+    if (row.nodeId && excluded !== isExcluded) bumpNodes(tx, familyId, [row.nodeId], now);
+  });
 }
 
 /** Makes a ready document's card again (POST …/{id}/card): emptied, waiting for the worker.
  *  409 for a document that isn't ready or has no text. */
 export function remakeCard(db: Db, familyId: string, id: string, now: Date): KnowledgeDocumentSummary {
-  db.transaction(
-    (tx) => {
-      const row = requireDocument(tx, familyId, id);
-      if (row.status !== "ready") throw new HttpError(409, "The document isn't ready");
-      const chunk = tx.select({ id: kbChunks.id }).from(kbChunks).where(eq(kbChunks.documentId, id)).limit(1).get();
-      if (!chunk) throw new HttpError(409, "The document has no text");
-      tx.update(kbDocuments).set({ ...CARD_RESET, updatedAt: now }).where(eq(kbDocuments.id, id)).run();
-    },
-    { behavior: "immediate" },
-  );
-  return documentDto(db, requireDocument(db, familyId, id));
+  return changeDocument(db, familyId, id, (tx, row) => {
+    if (row.status !== "ready") throw new HttpError(409, "The document isn't ready");
+    const chunk = tx.select({ id: kbChunks.id }).from(kbChunks).where(eq(kbChunks.documentId, id)).limit(1).get();
+    if (!chunk) throw new HttpError(409, "The document has no text");
+    tx.update(kbDocuments).set({ ...CARD_RESET, updatedAt: now }).where(eq(kbDocuments.id, id)).run();
+  });
 }
 
 /** The family's cards: made (`ready`; `outdated` of them made before cards had keywords or values), waiting

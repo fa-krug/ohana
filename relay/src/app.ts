@@ -224,26 +224,30 @@ function buildPush(
   message: Message,
   topic: string,
   nowSeconds: number,
-): { headers: Record<string, string>; body: string } | null {
-  const { payload, domain, collapseId } = message;
+): Push | null {
   const ttl = message.ttl ?? MAX_TTL;
   if (!Number.isInteger(ttl) || ttl < 0 || ttl > MAX_TTL) return null;
   const expiration = String(ttl === 0 ? 0 : nowSeconds + ttl);
+  return kind === "fileprovider" ? fileProviderPush(message, topic, expiration) : alertPush(message, topic, expiration);
+}
 
-  if (kind === "fileprovider") {
-    // No collapse id: Apple describes it only for notifications a user sees.
-    if (domain === undefined || payload !== undefined || collapseId != null || !DOMAIN_RE.test(domain)) return null;
-    return {
-      headers: {
-        "apns-push-type": "fileprovider",
-        "apns-priority": "5",
-        "apns-topic": `${topic}.pushkit.fileprovider`,
-        "apns-expiration": expiration,
-      },
-      body: fileProviderBody(domain),
-    };
-  }
+type Push = { headers: Record<string, string>; body: string };
 
+function fileProviderPush({ payload, domain, collapseId }: Message, topic: string, expiration: string): Push | null {
+  // No collapse id: Apple describes it only for notifications a user sees.
+  if (domain === undefined || payload !== undefined || collapseId != null || !DOMAIN_RE.test(domain)) return null;
+  return {
+    headers: {
+      "apns-push-type": "fileprovider",
+      "apns-priority": "5",
+      "apns-topic": `${topic}.pushkit.fileprovider`,
+      "apns-expiration": expiration,
+    },
+    body: fileProviderBody(domain),
+  };
+}
+
+function alertPush({ payload, domain, collapseId }: Message, topic: string, expiration: string): Push | null {
   if (payload === undefined || domain !== undefined) return null;
   if (payload.length === 0 || payload.length > MAX_PAYLOAD_CHARS || !BASE64_RE.test(payload)) return null;
   if (collapseId != null) {

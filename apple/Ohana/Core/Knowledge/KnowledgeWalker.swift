@@ -74,52 +74,68 @@ nonisolated enum KnowledgeWalker {
         }
         for item in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             guard !listing.truncated else { return }
-            let name = item.lastPathComponent
-            var file: KnowledgeLocalFile?
-            if name.hasPrefix(".") {
-                // Hidden, unless it's the placeholder of an iCloud file not on the device.
-                guard let placeholder = placeholder(item) else { continue }
-                file = KnowledgeLocalFile(path: path(parts + [placeholder.name]),
-                                          url: folder.appending(path: placeholder.name, directoryHint: .notDirectory),
-                                          size: placeholder.size, mtime: placeholder.mtime, tags: [], downloaded: false)
-            } else {
-                guard let values = try? item.resourceValues(forKeys: Set(keys)) else { continue }
-                guard values.isSymbolicLink != true else {
-                    listing.skipped.append(KnowledgeSkipped(path: path(parts + [name]), reason: .link))
-                    continue
-                }
-                if values.isDirectory == true {
-                    guard values.isPackage != true else {
-                        listing.skipped.append(KnowledgeSkipped(path: path(parts + [name]), reason: .package))
-                        continue
-                    }
-                    visit(item, parts: parts + [name], maxFiles: maxFiles, maxFileSize: maxFileSize, into: &listing)
-                    continue
-                }
-                guard values.isRegularFile == true else { continue }
-                let status = values.ubiquitousItemDownloadingStatus
-                let downloaded = values.isUbiquitousItem != true || status == nil || status != .notDownloaded
-                file = KnowledgeLocalFile(path: path(parts + [name]), url: item, size: Int64(values.fileSize ?? 0),
-                                          mtime: milliseconds(values.contentModificationDate),
-                                          tags: downloaded ? KnowledgeTags.cleaned(FinderTags.read(item)) : [],
-                                          downloaded: downloaded)
+            switch look(at: item, in: folder, parts: parts) {
+            case let .file(file):
+                add(file, maxFiles: maxFiles, maxFileSize: maxFileSize, to: &listing)
+            case .folder:
+                visit(item, parts: parts + [item.lastPathComponent], maxFiles: maxFiles, maxFileSize: maxFileSize,
+                      into: &listing)
+            case let .skipped(reason):
+                listing.skipped.append(KnowledgeSkipped(path: path(parts + [item.lastPathComponent]), reason: reason))
+            case .ignored:
+                break
             }
-            guard let file else { continue }
-            guard isValidPath(file.path) else {
-                listing.skipped.append(KnowledgeSkipped(path: file.path, reason: .name))
-                continue
-            }
-            if file.size > maxFileSize {
-                listing.tooLarge += 1
-                listing.skipped.append(KnowledgeSkipped(path: file.path, reason: .tooLarge))
-                continue
-            }
-            if listing.files.count >= maxFiles {
-                listing.truncated = true
-                return
-            }
-            listing.files.append(file)
         }
+    }
+
+    /// What something in a folder is to the walk.
+    private enum Item {
+        case file(KnowledgeLocalFile)
+        case folder
+        case skipped(KnowledgeSkipped.Reason)
+        /// Hidden, unreadable or no file at all: not even told.
+        case ignored
+    }
+
+    private static func look(at item: URL, in folder: URL, parts: [String]) -> Item {
+        let name = item.lastPathComponent
+        if name.hasPrefix(".") {
+            // Hidden, unless it's the placeholder of an iCloud file not on the device.
+            guard let placeholder = placeholder(item) else { return .ignored }
+            return .file(KnowledgeLocalFile(
+                path: path(parts + [placeholder.name]),
+                url: folder.appending(path: placeholder.name, directoryHint: .notDirectory),
+                size: placeholder.size, mtime: placeholder.mtime, tags: [], downloaded: false))
+        }
+        guard let values = try? item.resourceValues(forKeys: Set(keys)) else { return .ignored }
+        if values.isSymbolicLink == true { return .skipped(.link) }
+        if values.isDirectory == true { return values.isPackage == true ? .skipped(.package) : .folder }
+        guard values.isRegularFile == true else { return .ignored }
+        let status = values.ubiquitousItemDownloadingStatus
+        let downloaded = values.isUbiquitousItem != true || status == nil || status != .notDownloaded
+        return .file(KnowledgeLocalFile(
+            path: path(parts + [name]), url: item, size: Int64(values.fileSize ?? 0),
+            mtime: milliseconds(values.contentModificationDate),
+            tags: downloaded ? KnowledgeTags.cleaned(FinderTags.read(item)) : [], downloaded: downloaded))
+    }
+
+    /// Lists `file`, unless its name or size leaves it out or the listing is full.
+    private static func add(_ file: KnowledgeLocalFile, maxFiles: Int, maxFileSize: Int64,
+                            to listing: inout KnowledgeListing) {
+        guard isValidPath(file.path) else {
+            listing.skipped.append(KnowledgeSkipped(path: file.path, reason: .name))
+            return
+        }
+        guard file.size <= maxFileSize else {
+            listing.tooLarge += 1
+            listing.skipped.append(KnowledgeSkipped(path: file.path, reason: .tooLarge))
+            return
+        }
+        guard listing.files.count < maxFiles else {
+            listing.truncated = true
+            return
+        }
+        listing.files.append(file)
     }
 
     /// The parts as the server's path: "/"-joined, NFC.

@@ -139,11 +139,7 @@ final class KnowledgeSpotlight {
 
     private var synced: State?
     private var marks: [String: KnowledgeSpotlightMark] = [:]
-    private var revisions: [String: Int] = [:]
-    /// Bumped by every sync of another account and emptying: older work that is still loading
-    /// doesn't write.
-    private var generation = 0
-    private var queue: Task<Void, Never>?
+    fileprivate let queue = SpotlightQueue()
 
     /// Every family of another account at once; of the same one, each time the app comes to the front,
     /// those whose files changed (`KnowledgeSpotlightMark`).
@@ -151,10 +147,7 @@ final class KnowledgeSpotlight {
         guard CSSearchableIndex.isIndexingAvailable() else { return }
         let account = state.account
         guard account.server != nil, account.knowledge || app.serverInfo == nil else {
-            guard synced != account else { return }
-            synced = account
-            marks = [:]
-            enqueue { _ in await Self.write(nil, entries: []) }
+            empty(for: account)
             return
         }
         guard state.ready, state.active, account.knowledge, let client = app.client else { return }
@@ -163,51 +156,50 @@ final class KnowledgeSpotlight {
         if isNew { marks = [:] }
         let keepsFiles = FilesDomains.isAvailable(app.serverInfo)
         let families = app.families.map {
-            (
-                api: FamilyAPI(client: client, familyID: $0.id), name: $0.name,
-                files: keepsFiles ? client.files(familyID: $0.id) : nil
-            )
+            Source(api: FamilyAPI(client: client, familyID: $0.id), name: $0.name,
+                   files: keepsFiles ? client.files(familyID: $0.id) : nil)
         }
-        enqueue(supersedes: isNew) { [weak self] isCurrent in
+        queue.enqueue(supersedes: isNew) { [weak self] isCurrent in
             // A family the account left goes; one that doesn't answer keeps what the index has.
             if isNew { await Self.prune(keeping: families.map(\.api.familyID)) }
-            for family in families {
-                let id = family.api.familyID
-                // Before the documents: what changes while they load is noticed the next time.
-                let anchor = try? await family.files?.anchor()
-                guard isCurrent(), KnowledgeSpotlightMark.isDue(self?.marks[id], anchor: anchor) else { continue }
-                guard let entries = await Self.fetch(family.api, name: family.name), isCurrent() else { continue }
-                await Self.write(id, entries: entries)
-                self?.marks[id] = KnowledgeSpotlightMark(anchor: anchor)
-            }
+            for family in families { await self?.index(family, isCurrent: isCurrent) }
         }
+    }
+
+    /// A family as `sync` reads it.
+    private struct Source {
+        let api: FamilyAPI
+        let name: String
+        /// Nil with a server that keeps no files.
+        let files: FilesAPI?
+    }
+
+    /// Nothing for the demo, a signed out account or a server without the knowledge base; once per change.
+    private func empty(for account: State) {
+        guard synced != account else { return }
+        synced = account
+        marks = [:]
+        queue.enqueue { _ in await Self.write(nil, entries: []) }
+    }
+
+    /// Replaces a family's items when its files changed or it's been a while.
+    private func index(_ family: Source, isCurrent: () -> Bool) async {
+        let id = family.api.familyID
+        // Before the documents: what changes while they load is noticed the next time.
+        let anchor = try? await family.files?.anchor()
+        guard isCurrent(), KnowledgeSpotlightMark.isDue(marks[id], anchor: anchor) else { return }
+        guard let entries = await Self.fetch(family.api, name: family.name), isCurrent() else { return }
+        await Self.write(id, entries: entries)
+        marks[id] = KnowledgeSpotlightMark(anchor: anchor)
     }
 
     /// A family's documents changed here: its items are replaced. The first revision seen is only the
     /// starting point (`sync` indexed it).
     func documentsChanged(in family: FamilyContext, revision: Int) {
-        let id = family.family.id
-        let previous = revisions[id]
-        revisions[id] = revision
-        guard let previous, previous != revision, family.knowledgeAvailable, CSSearchableIndex.isIndexingAvailable()
-        else { return }
+        guard queue.isChange(revision, of: family.family.id), family.knowledgeAvailable,
+              CSSearchableIndex.isIndexingAvailable() else { return }
         let api = family.api, name = family.family.name
-        enqueue(supersedes: false) { isCurrent in
-            guard let entries = await Self.fetch(api, name: name), isCurrent() else { return }
-            await Self.write(api.familyID, entries: entries)
-        }
-    }
-
-    fileprivate func hasSeen(_ family: FamilyContext) -> Bool { revisions[family.family.id] != nil }
-
-    private func enqueue(supersedes: Bool = true, _ work: @escaping (_ isCurrent: @escaping () -> Bool) async -> Void) {
-        if supersedes { generation += 1 }
-        let mine = generation
-        let previous = queue
-        queue = Task { [weak self] in
-            await previous?.value
-            await work { self?.generation == mine }
-        }
+        queue.update { await Self.fetch(api, name: name) } write: { await Self.write(api.familyID, entries: $0) }
     }
 
     /// The family's documents, page by page; nil when the server didn't answer.
@@ -284,7 +276,7 @@ struct KnowledgeSpotlightFamilyUpdates: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: family.revision(.knowledge)) {
             let revision = family.revision(.knowledge)
-            if KnowledgeSpotlight.shared.hasSeen(family) {
+            if KnowledgeSpotlight.shared.queue.hasSeen(family.family.id) {
                 try? await Task.sleep(for: .seconds(5))
                 if Task.isCancelled { return }
             }

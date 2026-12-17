@@ -77,4 +77,14 @@ async function sendAll(relayUrl: string, messages: (RelayMessage | RelayFilesMes
   return out;
 }
 
+/** The answers to a message each of `count`, sent by `send`: "error" for all when that fails. */
+export async function answersOf(count: number, send: () => Promise<RelayResult[]>): Promise<RelayResult[]> {
+  try {
+    return await send();
+  } catch (e) {
+    console.warn("[push] relay failed:", e instanceof Error ? e.message : e);
+    return Array.from({ length: count }, () => ({ status: "error" }));
+  }
+}
+
 export const fetchRelay: RelayClient & RelayFilesClient = { send: sendAll, sendFiles: sendAll };

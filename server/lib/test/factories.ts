@@ -36,3 +36,10 @@ export function makeFamily(db: Db, editorId: string, others: { userId: string; r
   }
   return family;
 }
+
+/** A family with an editor and a viewer, and an account that isn't in it. */
+export function makeHousehold(db: Db) {
+  const [editorId, viewerId, outsiderId] = [makeUser(db).id, makeUser(db).id, makeUser(db).id];
+  const familyId = makeFamily(db, editorId, [{ userId: viewerId, role: "viewer" }]).id;
+  return { editorId, viewerId, outsiderId, familyId };
+}

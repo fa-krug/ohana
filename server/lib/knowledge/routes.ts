@@ -227,13 +227,17 @@ function documentFor(ctx: Ctx, familyId: string, id: string, viewer: boolean) {
   return document;
 }
 
+/** The status asked for, null for none; what was left out is only for editors (403). */
+function statusParam(raw: string | null, viewer: boolean): DocumentStatus | null {
+  const status = (raw || null) as DocumentStatus | null;
+  if (status !== null && !STATUSES.includes(status)) throw new HttpError(400, `status must be one of ${STATUSES.join(", ")}`);
+  if (viewer && status === "excluded") throw new HttpError(403, "Only editors see the documents left out");
+  return status;
+}
+
 async function listRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise<Response> {
   const p = ctx.url.searchParams;
-  const status = p.get("status") || null;
-  if (status !== null && !STATUSES.includes(status as DocumentStatus)) {
-    throw new HttpError(400, `status must be one of ${STATUSES.join(", ")}`);
-  }
-  if (viewer && status === "excluded") throw new HttpError(403, "Only editors see the documents left out");
+  const status = statusParam(p.get("status"), viewer);
   const rawLimit = p.get("limit");
   const limit = rawLimit ? Number(rawLimit) : undefined;
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) throw new HttpError(400, "limit must be a whole number ≥ 1");
@@ -245,7 +249,7 @@ async function listRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise<R
       tag: p.get("tag") || null,
       folder: cleanFolderFilter(p.get("folder")),
       person,
-      status: status as DocumentStatus | null,
+      status,
       isNew: p.get("new") === "1" || p.get("new") === "true",
       cursor: p.get("cursor") || null,
       limit,

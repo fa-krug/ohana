@@ -158,17 +158,6 @@ nonisolated struct ImportLedger: Codable, Equatable, Sendable {
         let folder = (path as NSString).deletingLastPathComponent
         if !folder.isEmpty { emptied.insert(folder) }
     }
-
-    static func load(_ file: URL) -> ImportLedger {
-        guard let data = try? Data(contentsOf: file),
-              let ledger = try? JSONDecoder().decode(ImportLedger.self, from: data) else { return ImportLedger() }
-        return ledger
-    }
-
-    func save(to file: URL) throws {
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(self).write(to: file, options: .atomic)
-    }
 }
 
 /// A file that stayed, as the settings list it.

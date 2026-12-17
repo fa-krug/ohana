@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleAccountApp } from "@/lib/auth/app-routes";
 import { createToken, deleteToken } from "@/lib/auth/tokens";
 import type { Db } from "@/lib/db";
-import * as schema from "@/lib/db/schema";
+import { familyMembers, kbFilesState, pushDevices, pushFileDevices, pushFileDomains } from "@/lib/db/schema";
 import { DEFAULT_PUSH_RELAY_URL } from "@/lib/push/config";
 import { registerFileDevice } from "@/lib/push/file-devices";
 import { FilesPushRunner, MAX_WAIT_MS, QUIET_MS, RETRY_MS } from "@/lib/push/files";
 import { fetchRelay, type RelayFilesClient, type RelayFilesMessage, type RelayResult } from "@/lib/push/relay";
 import { createTestDb } from "@/lib/test/db";
-import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { NOW, makeFamily, makeHousehold } from "@/lib/test/factories";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -29,14 +29,11 @@ let familyId: string;
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   db = createTestDb();
-  editorId = makeUser(db).id;
-  viewerId = makeUser(db).id;
-  outsiderId = makeUser(db).id;
-  familyId = makeFamily(db, editorId, [{ userId: viewerId, role: "viewer" }]).id;
+  ({ editorId, viewerId, outsiderId, familyId } = makeHousehold(db));
 });
 
-const devices = () => db.select().from(schema.pushFileDevices).all();
-const domains = () => db.select().from(schema.pushFileDomains).all();
+const devices = () => db.select().from(pushFileDevices).all();
+const domains = () => db.select().from(pushFileDomains).all();
 
 describe("the routes", () => {
   let device: { token: string; row: { id: string } };
@@ -79,7 +76,7 @@ describe("the routes", () => {
 
   it("keeps how far a domain was told, unless it is another one", async () => {
     await call("PUT", { relayToken: "r1.a", domains: { [familyId]: "dom-1" } });
-    db.update(schema.pushFileDomains).set({ pushed: "e.7" }).run();
+    db.update(pushFileDomains).set({ pushed: "e.7" }).run();
     await call("PUT", { relayToken: "r1.b", domains: { [familyId]: "dom-1" } });
     expect(domains()[0].pushed).toBe("e.7");
     await call("PUT", { relayToken: "r1.b", domains: { [familyId]: "dom-2" } });
@@ -105,7 +102,7 @@ describe("the routes", () => {
 
   it("goes with the API token, apart from the notifications", async () => {
     await call("PUT", { relayToken: "r1.a", domains: { [familyId]: "dom-1" } });
-    expect(db.select().from(schema.pushDevices).all()).toHaveLength(0);
+    expect(db.select().from(pushDevices).all()).toHaveLength(0);
     deleteToken(db, device.row.id);
     expect(devices()).toHaveLength(0);
     expect(domains()).toHaveLength(0);
@@ -127,9 +124,9 @@ describe("FilesPushRunner", () => {
   /** Raises (or sets) the family's change counter, as every write to its files does. */
   const change = (n: number, family = familyId, epoch = "e") => {
     const set = { change: n, epoch };
-    db.insert(schema.kbFilesState)
+    db.insert(kbFilesState)
       .values({ familyId: family, ...set })
-      .onConflictDoUpdate({ target: schema.kbFilesState.familyId, set })
+      .onConflictDoUpdate({ target: kbFilesState.familyId, set })
       .run();
   };
   const addDevice = (userId: string, n: number, map: Record<string, string> = { [familyId]: `dom-${n}` }) => {
@@ -209,7 +206,7 @@ describe("FilesPushRunner", () => {
 
   it("no longer tells someone who left the family", async () => {
     addDevice(viewerId, 2);
-    db.delete(schema.familyMembers).where(eq(schema.familyMembers.userId, viewerId)).run();
+    db.delete(familyMembers).where(eq(familyMembers.userId, viewerId)).run();
     change(1);
     await after(0);
     expect(await after(QUIET_MS)).toBe(false);

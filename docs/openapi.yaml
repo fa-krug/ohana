@@ -3529,14 +3529,8 @@ paths:
         Of a folder in the trash: what went there with it.
       x-ohana-role: viewer
       parameters:
-        - name: cursor
-          in: query
-          description: The previous page's `nextCursor`.
-          schema: {type: string}
-        - name: limit
-          in: query
-          description: Larger values count as 1000.
-          schema: {type: integer, minimum: 1, maximum: 1000, default: 200}
+        - $ref: "#/components/parameters/FilePageCursor"
+        - $ref: "#/components/parameters/FilePageLimit"
       responses:
         "200": {$ref: "#/components/responses/FileItemPage"}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -4020,14 +4014,8 @@ paths:
         A folder's contents not one by one (its children list them).
       x-ohana-role: viewer
       parameters:
-        - name: cursor
-          in: query
-          description: The previous page's `nextCursor`.
-          schema: {type: string}
-        - name: limit
-          in: query
-          description: Larger values count as 1000.
-          schema: {type: integer, minimum: 1, maximum: 1000, default: 200}
+        - $ref: "#/components/parameters/FilePageCursor"
+        - $ref: "#/components/parameters/FilePageLimit"
       responses:
         "200": {$ref: "#/components/responses/FileItemPage"}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -4051,14 +4039,8 @@ paths:
           in: query
           description: The version of the app's reader for PDFs and images.
           schema: {type: integer, minimum: 1, default: 1}
-        - name: cursor
-          in: query
-          description: The previous page's `nextCursor`.
-          schema: {type: string}
-        - name: limit
-          in: query
-          description: Larger values count as 1000.
-          schema: {type: integer, minimum: 1, maximum: 1000, default: 200}
+        - $ref: "#/components/parameters/FilePageCursor"
+        - $ref: "#/components/parameters/FilePageLimit"
       responses:
         "200": {$ref: "#/components/responses/FileItemPage"}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -7280,6 +7262,16 @@ components:
       required: true
       description: A folder's or file's id; `root` is the top folder.
       schema: {type: string}
+    FilePageCursor:
+      name: cursor
+      in: query
+      description: The previous page's `nextCursor`.
+      schema: {type: string}
+    FilePageLimit:
+      name: limit
+      in: query
+      description: Larger values count as 1000.
+      schema: {type: integer, minimum: 1, maximum: 1000, default: 200}
     ChatId:
       name: chatId
       in: path
@@ -10473,7 +10465,7 @@ components:
             ops:
               type: array
               maxItems: 10
-              items: {$ref: "#/components/schemas/NoteOp"}
+              items: {$ref: "#/components/schemas/KnowledgeNoteOp"}
             answer:
               oneOf:
                 - type: object
@@ -10897,7 +10889,7 @@ components:
             itemTitle: {type: string}
             list: {type: string, description: "The reminder's list."}
             listTitle: {type: string}
-    NoteOp:
+    KnowledgeNoteOp:
       description: >-
         One change to the family's notes as the assistant asked for it, resolved by the server:
         `path` is relative to the knowledge folder ("/"-separated), `title` its last part. An

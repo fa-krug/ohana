@@ -354,6 +354,21 @@ function storesOf(env: AiEnv, familyId: string) {
   };
 }
 
+/** How a turn gets at the knowledge base: every member's tools read it. Notes (a write tool) are
+ *  written on the server when the family's files are there (or will be: the app knows them and has
+ *  no folder linked), else into the folder by the app, so only into the family's linked on the device. */
+function knowledgeAccess(env: AiEnv, familyId: string, userId: string, context: ChatContext) {
+  if (context.knowledgeFiles && moduleEnabled("knowledge")) rootOf(env.db, familyId); // its first note needs the top folder
+  const knowledge = knowledgeForUser(env.db, familyId, userId);
+  const knowledgeFolder =
+    knowledge && context.knowledgeFolder && getFolder(env.db, familyId)?.id === context.knowledgeFolder
+      ? context.knowledgeFolder
+      : undefined;
+  const knowledgeFiles = knowledge && !!context.knowledgeFiles;
+  const filesOnServer = knowledge && (hasFiles(env.db, familyId) || (knowledgeFiles && !knowledgeFolder));
+  return { knowledge, knowledgeFolder, knowledgeFiles, filesOnServer };
+}
+
 /** A chat turn of the family (in the worker): its model, the instructions for the context, and
  *  the tools. Viewers (and families that switched changes off) get only the tools that read
  *  (the knowledge base's among them). */
@@ -372,17 +387,7 @@ export async function prepareTurn(
   const search = searchOf(row, env);
   const stores = storesOf(env, family.id);
   const writes = row.allow_writes && role === "editor";
-  // The knowledge base: every member's tools read it. Notes (a write tool) are written on the
-  // server when the family's files are there (or will be: the app knows them and has no folder
-  // linked), else into the folder by the app, so only into the family's linked on the device.
-  if (context.knowledgeFiles && moduleEnabled("knowledge")) rootOf(env.db, family.id); // its first note needs the top folder
-  const knowledge = knowledgeForUser(env.db, family.id, chat.user_id);
-  const knowledgeFolder =
-    knowledge && context.knowledgeFolder && getFolder(env.db, family.id)?.id === context.knowledgeFolder
-      ? context.knowledgeFolder
-      : undefined;
-  const knowledgeFiles = knowledge && !!context.knowledgeFiles;
-  const filesOnServer = knowledge && (hasFiles(env.db, family.id) || (knowledgeFiles && !knowledgeFolder));
+  const { knowledge, knowledgeFolder, knowledgeFiles, filesOnServer } = knowledgeAccess(env, family.id, chat.user_id, context);
   const [types, categories, accounts, settings, window] = await Promise.all([
     stores.calendar.listTypes(family.id),
     stores.finance.listCategories(family.id),

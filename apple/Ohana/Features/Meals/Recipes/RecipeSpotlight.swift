@@ -105,11 +105,7 @@ final class RecipeSpotlight {
     }
 
     private var synced: State?
-    /// The recipes revision last seen per family: a change reindexes that family.
-    private var revisions: [String: Int] = [:]
-    /// Bumped by every sync and emptying: older work that is still fetching doesn't write.
-    private var generation = 0
-    private var queue: Task<Void, Never>?
+    fileprivate let queue = SpotlightQueue()
 
     /// Brings the index in line with the account: everything of every family once the account
     /// is loaded (again for another server or other families), nothing in the demo or with Meals
@@ -121,13 +117,13 @@ final class RecipeSpotlight {
             // Only once per change: the demo's refreshes don't delete again.
             if let synced, synced.server == nil || !synced.meals { self.synced = state; return }
             synced = state
-            enqueue { _ in await Self.write(.all, entries: []) }
+            queue.enqueue { _ in await Self.write(.all, entries: []) }
             return
         }
         guard state.ready, let client = app.client else { return }
         synced = state
         let families = app.families.map { (api: FamilyAPI(client: client, familyID: $0.id), name: $0.name) }
-        enqueue { isCurrent in
+        queue.enqueue { isCurrent in
             var entries: [RecipeSpotlightEntry] = []
             var failed: [String] = []
             for family in families {
@@ -152,29 +148,11 @@ final class RecipeSpotlight {
     /// A family's recipes changed (`revision(.recipes)`): its items are replaced. The first
     /// revision seen only counts as the starting point (`sync` indexed it).
     func recipesChanged(in family: FamilyContext, revision: Int, app: AppModel) {
-        let id = family.family.id
-        let previous = revisions[id]
-        revisions[id] = revision
-        guard let previous, previous != revision, !app.isDemo, app.isEnabled(.meals),
+        guard queue.isChange(revision, of: family.family.id), !app.isDemo, app.isEnabled(.meals),
               CSSearchableIndex.isIndexingAvailable() else { return }
         let api = family.api, name = family.family.name
-        enqueue(supersedes: false) { isCurrent in
-            guard let entries = await Self.fetch(api, name: name), isCurrent() else { return }
-            await Self.write(.families([api.familyID]), entries: entries)
-        }
-    }
-
-    /// Runs `work` after the work before it; `isCurrent` says no newer work replaced it meanwhile.
-    /// Work that `supersedes` (a sync of everything, emptying the index) replaces all work
-    /// before it; a family's update replaces nothing (it runs after a sync already queued).
-    private func enqueue(supersedes: Bool = true,
-                         _ work: @escaping (_ isCurrent: @escaping () -> Bool) async -> Void) {
-        if supersedes { generation += 1 }
-        let mine = generation
-        let previous = queue
-        queue = Task { [weak self] in
-            await previous?.value
-            await work { self?.generation == mine }
+        queue.update { await Self.fetch(api, name: name) } write: {
+            await Self.write(.families([api.familyID]), entries: $0)
         }
     }
 
@@ -248,17 +226,13 @@ struct RecipeSpotlightFamilyUpdates: ViewModifier {
         content.task(id: family.revision(.recipes)) {
             let revision = family.revision(.recipes)
             // The first value is the starting point; later ones wait out a burst.
-            if RecipeSpotlight.shared.hasSeen(family) {
+            if RecipeSpotlight.shared.queue.hasSeen(family.family.id) {
                 try? await Task.sleep(for: .seconds(2))
                 if Task.isCancelled { return }
             }
             RecipeSpotlight.shared.recipesChanged(in: family, revision: revision, app: app)
         }
     }
-}
-
-extension RecipeSpotlight {
-    fileprivate func hasSeen(_ family: FamilyContext) -> Bool { revisions[family.family.id] != nil }
 }
 
 // MARK: Opening a result
