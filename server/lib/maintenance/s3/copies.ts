@@ -77,6 +77,8 @@ export interface BetweenCopy {
   path: string;
   /** At least the files of this state are in it. */
   filesState: string;
+  /** When it was begun: everything from before is in it. */
+  madeAt: Date;
   remove: () => void;
 }
 
@@ -93,5 +95,5 @@ export async function makeBetweenCopy(db: Db, dir: string, now: Date): Promise<B
     remove();
     throw err;
   }
-  return { name: betweenName(now), path, filesState, remove };
+  return { name: betweenName(now), path, filesState, madeAt: now, remove };
 }

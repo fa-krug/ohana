@@ -625,8 +625,11 @@ of their own. A file is shared from Finder, Files or Ohana with the system's sha
   Deleting outside the Trash (a Terminal's `rm`) puts a file in the family's trash.
 - **Looking at pages** (`view_knowledge_pages`) needs no linked folder any more; a turn an agent token
   asked for can't change files either.
-- **Settings → Knowledge shows when a backup last went through** (`lastAt`), not how old the newest
-  database copy is (`databaseAt`, in the API). The move's question speaks of the next nightly backup.
+- **Emptying the Trash in Finder or Files deletes nothing on the server:** one person's Trash mustn't end
+  the 30 days for everyone. For good only in *Recently Deleted*, or after the 30 days.
+- **Settings → Knowledge says when an import is safe** (`ImportBackup`): once the backup's files
+  (`lastAt`) and database copy (`databaseAt`) are both from after the last original went to the Trash.
+  Both times say when a run or copy began, so what arrives meanwhile isn't called safe.
 
 **Still to try on real devices before the release**
 

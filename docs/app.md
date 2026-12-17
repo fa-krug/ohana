@@ -295,9 +295,9 @@ Before you start:
 - **Set up the server's backup first** ([how](/self-hosting#backup-to-s3-compatible-storage)).
   From now on the server has the only copy. *Server backup* in Settings → Knowledge must not say
   *Not set up* or *Failed*.
-- **Don't empty the Trash right away.** Wait until the server has backed up its database after the
-  move. It does that within about an hour, and every night. To be safe, look at *Server backup*
-  the next day and open a few documents before you empty the Trash.
+- **Don't empty the Trash right away.** While the import isn't completely in the server's backup, Settings →
+  Knowledge says *Not fully backed up yet: keep the Trash*; that takes about an hour. Once it says
+  *Backed up*, open a few documents, then empty the Trash.
 
 You can **Stop** and **Continue** at any time, and it goes on by itself after a lost connection.
 What can't be moved stays in the folder and is listed with the reason. The empty folder stays
@@ -313,8 +313,8 @@ Files* on a document takes you there.
 - Viewers can open and copy files there, not change them.
 - If two people change the same file at once, nothing is lost: the second version gets a name of
   its own, with the device and the time in it.
-- A deleted file goes to the family's trash. Deleting it from the **Trash** there (or emptying the
-  Trash) deletes it for good, for everyone.
+- A deleted file goes to the family's trash. Emptying the Trash in Finder or
+  Files doesn't delete it for good: it stays in *Recently Deleted* in Ohana for its 30 days.
 - Packages, links and files over 100 MB can't be stored: they stay on your device with a note.
 - The Mac's Spotlight and Finder's search also find documents by what is in them. On iPhone and
   iPad Spotlight knows their names, summaries and search words.

@@ -17,7 +17,7 @@ export const backupObjects = sqliteTable(
   (t) => ({ backupObjectsGoneIdx: index("backup_objects_gone_idx").on(t.goneSince) }),
 );
 
-/** How the backup is doing (one row, id 1): the last complete run, the newest nightly database copy in
+/** How the backup is doing (one row, id 1): when the last complete run began, the newest nightly database copy in
  *  the bucket, what still waits and the last error (null once a run goes through), a sentence for
  *  every member of every family: no path, no id, no address (those are in the worker's log). */
 export const backupState = sqliteTable("backup_state", {
@@ -25,7 +25,7 @@ export const backupState = sqliteTable("backup_state", {
   lastAt: integer("last_at", { mode: "timestamp_ms" }),
   /** The newest database copy in the bucket: ohana-YYYY-MM-DD.db. */
   lastDatabase: text("last_database"),
-  /** When the newest database copy went up: a nightly one, or one between the nights. */
+  /** When the newest database copy in the bucket was made: a nightly one, or one between the nights. */
   databaseAt: integer("database_at", { mode: "timestamp_ms" }),
   /** The state of all families' files (a hash of kb_files_state) the newest copy was made
    *  with: another one by now, and the next is due. */

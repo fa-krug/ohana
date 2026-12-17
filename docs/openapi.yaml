@@ -3072,8 +3072,8 @@ paths:
                     required: [configured, lastAt, databaseAt, pending, error]
                     properties:
                       configured: {type: boolean}
-                      lastAt: {type: [string, "null"], format: date-time, description: When one last went through.}
-                      databaseAt: {type: [string, "null"], format: date-time, description: "When the newest copy of the database went up: every night, and within about an hour after files changed."}
+                      lastAt: {type: [string, "null"], format: date-time, description: When the last one that went through began (what arrived since waits for the next).}
+                      databaseAt: {type: [string, "null"], format: date-time, description: "When the newest copy of the database in the storage was made: every night, and within about an hour after files changed."}
                       pending: {type: integer, description: Files that wait for it.}
                       error: {type: [string, "null"], description: "Why the last one failed, or that documents are missing on the server: a plain sentence (English) without names or addresses, which are in the worker's log; null once all is well."}
         "401": {$ref: "#/components/responses/Unauthorized"}

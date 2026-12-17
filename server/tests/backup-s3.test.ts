@@ -581,6 +581,33 @@ describe("a database copy between the nights", () => {
     return names;
   };
 
+  it("says what is safe by when it began, not when it was done: a file that comes in meanwhile isn't", async () => {
+    document("one", "1.pdf");
+    const begun = now;
+    let arrived: Date | null = null;
+    const fetch: typeof s3.fetch = async (...args) => {
+      if (!arrived && s3.keys().some((k) => k.includes("media/files/"))) {
+        later(5 * 60_000);
+        document("two", "2.pdf");
+        arrived = now;
+        later(5 * 60_000);
+      }
+      return s3.fetch(...args);
+    };
+    const r = new S3BackupRunner(db, {
+      backupDir: backups, keep: 14, config: () => S3_CONFIG, client: { ...client(), fetch }, now: () => now, log: (m) => logs.push(m),
+    });
+    await tick(r);
+    expect(arrived).not.toBeNull();
+    // The app calls an import safe once both are later than it.
+    expect(state()).toMatchObject({ lastAt: begun, databaseAt: begun, pending: 0 });
+    later(61 * 60_000);
+    const next = now;
+    await tick(r);
+    expect(state()).toMatchObject({ lastAt: next, databaseAt: next, pending: 0 });
+    expect(copyOf(copies().at(-1)!)).toEqual(["1.pdf", "2.pdf"]);
+  });
+
   it("goes up within an hour of changed files, at most hourly, after the files it knows", async () => {
     const r = runner();
     document("one", "1.pdf");

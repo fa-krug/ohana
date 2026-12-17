@@ -127,14 +127,22 @@ export async function runBackup(opts: BackupRunOptions): Promise<BackupRun> {
     });
   }
   try {
-    const send = nightlyWaits ? { name: nightly, path: join(opts.backupDir, nightly), filesState: copySignature(join(opts.backupDir, nightly)) } : between;
+    const send = nightlyWaits ? await nightlyCopy(join(opts.backupDir, nightly), nightly, now()) : between;
     return await runWith({ ...opts, now, log }, { objects, state, full, copies, send, nightly, copyError });
   } finally {
     between?.remove();
   }
 }
 
-/** Whether files changed since the newest copy went up, and that is an hour ago. */
+/** The nightly copy to send. When it was made, the disk says: its file was begun then (where a file
+ *  system doesn't know that, when it was last written). */
+async function nightlyCopy(path: string, name: string, now: Date): Promise<NonNullable<Prepared["send"]>> {
+  const { birthtimeMs, mtimeMs } = await stat(path);
+  const madeAt = new Date(Math.min(birthtimeMs > 0 ? birthtimeMs : mtimeMs, mtimeMs, now.getTime()));
+  return { name, path, filesState: copySignature(path), madeAt };
+}
+
+/** Whether files changed since the newest copy in the bucket was made, and that is an hour ago. */
 function betweenIsDue(db: Db, state: typeof backupState.$inferSelect | undefined, now: Date): boolean {
   if (state?.databaseAt && now.getTime() - state.databaseAt.getTime() < BETWEEN_MS) return false;
   const files = filesSignature(db);
@@ -148,7 +156,7 @@ interface Prepared {
   /** The database copies in the bucket, if they were asked for. */
   copies: DatabaseCopy[] | null;
   /** The database copy to send after the files. */
-  send: { name: string; path: string; filesState: string | null } | null;
+  send: { name: string; path: string; filesState: string | null; madeAt: Date } | null;
   /** The newest nightly copy on this server. */
   nightly: string | null;
   /** Why none could be made. */
@@ -220,7 +228,8 @@ async function runWith(opts: BackupRunOptions & { now: () => Date; log: (msg: st
       pending--;
       copies = [...(copies ?? await objects.databases(client)).filter((c) => c.name !== send.name), databaseCopy(send.name, now().getTime())!]
         .sort((a, b) => a.at - b.at);
-      saveState(db, { databaseAt: now(), pending, ...(send.filesState ? { filesState: send.filesState } : {}) }, now());
+      // When it was made, not when it went up: what came in between isn't in it.
+      saveState(db, { databaseAt: send.madeAt, pending, ...(send.filesState ? { filesState: send.filesState } : {}) }, now());
     }
     if (nightly && nightly !== state?.lastDatabase) saveState(db, { lastDatabase: nightly, pending }, now());
     if (copies) run.deleted += await prune(opts, objects, copies, now());
@@ -414,7 +423,8 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
       const changed = done.uploaded || done.deleted || done.database || done.fetched;
       if (done.problem && done.problem !== state?.error) this.log(done.problem);
       if (changed || (state?.error ?? null) !== done.problem || !state?.lastAt || done.problem || now.getTime() - state.lastAt.getTime() >= RENEW_MS) {
-        saveState(this.db, { lastAt: now, pending: 0, error: done.problem }, now);
+        // The run's start: what arrived while it went on waits for the next one.
+        saveState(this.db, { lastAt: started, pending: 0, error: done.problem }, now);
       }
       if (done.uploaded || done.deleted || done.database) {
         this.log(`${files(done.uploaded)}${done.database ? ` and ${done.database}` : ""} uploaded${done.deleted ? `, ${done.deleted} old objects deleted` : ""}`);
