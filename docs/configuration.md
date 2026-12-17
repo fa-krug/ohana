@@ -22,7 +22,7 @@ Only `APP_URL` and `AUTH_SECRET` are required. Developers running from source us
 | `PORT` | `8000` (image), `3000` (source) | The port the server listens on. |
 | `HOST` | `0.0.0.0` | The address the server listens on. |
 | `DATABASE_FILE` | `/app/data/ohana.db` (image), `./data/ohana.db` (source) | The SQLite database. |
-| `MEDIA_ROOT` | `/app/data/media` (image), `./data/media` (source) | Recipe and member photos. |
+| `MEDIA_ROOT` | `/app/data/media` (image), `./data/media` (source) | The families' documents, recipe and member photos. |
 | `TZ` | `Europe/Berlin` (compose) | Time zone of the daily jobs (backups, notifications) and of when chores are due. |
 
 ## Passkeys
@@ -38,9 +38,22 @@ Only `APP_URL` and `AUTH_SECRET` are required. Developers running from source us
 | Variable | Default | |
 | --- | --- | --- |
 | `BACKUP_DIR` | `/app/data/backups` (image) | Where the nightly database copies go. |
-| `BACKUP_KEEP` | `14` | How many to keep. |
+| `BACKUP_KEEP` | `14` | How many to keep (in the S3-compatible storage too). `0`: none are made. |
 | `BACKUP_HOUR` | `3` | From which hour (server time) the night's backup is made. |
 | `WORKER_TICK_SECONDS` | `60` | How often the worker's housekeeping (cleanup, backup, daily notifications) runs. |
+
+The backup to S3-compatible storage, off while none of these is set
+([setup and restore](/self-hosting#backup-to-s3-compatible-storage)):
+
+| Variable | Default | |
+| --- | --- | --- |
+| `BACKUP_S3_ENDPOINT` | none | The service's address, e.g. `https://s3.eu-central-1.amazonaws.com`. |
+| `BACKUP_S3_BUCKET` | none | The bucket. |
+| `BACKUP_S3_REGION` | `us-east-1` | The bucket's region (Cloudflare R2: `auto`). |
+| `BACKUP_S3_PREFIX` | none | A folder in the bucket, e.g. `ohana`. Every server needs its own. |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | none | A key that may list, read, write and delete in the bucket. |
+| `BACKUP_S3_PATH_STYLE` | `true` | `false`: `https://bucket.host/…` instead of `https://host/bucket/…`. |
+| `BACKUP_S3_ENCRYPTION_KEY` | none | Encrypts everything before it leaves the server: 32 random bytes, `openssl rand -base64 32`. **Keep a copy elsewhere**: without it the backup can't be restored. |
 
 ## Notifications
 

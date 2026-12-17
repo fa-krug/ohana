@@ -5,7 +5,8 @@
 // changes as a card (`kind: "notes"`), the app writes the files into the folder once the user
 // says so and answers (POST /ai/chats/{id}/notes), and that answer is the tool's result.
 // Offered only to editors whose app has the family's folder linked (`knowledgeFolder` in the
-// chat's context, ToolContext.knowledgeFolder), with changes allowed.
+// chat's context, ToolContext.knowledgeFolder), with changes allowed, and only while the family's
+// files aren't on the server: there write_knowledge_notes writes them (knowledge-files.ts).
 
 import { and, eq } from "drizzle-orm";
 import { HttpError } from "@/lib/api/http";
@@ -91,7 +92,7 @@ function noteDocument(row: DocumentRow | undefined): NoteDocument | null {
 
 /** The index of the family's folder `folderId`. */
 export function noteIndex(db: Db, familyId: string, folderId: string): NoteIndex {
-  const inFolder = and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.folderId, folderId));
+  const inFolder = and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.folderId, folderId), eq(kbDocuments.trashed, false));
   return {
     byId: (id) => noteDocument(db.select().from(kbDocuments).where(and(inFolder, eq(kbDocuments.id, id))).get()),
     byPath: (path) => noteDocument(db.select().from(kbDocuments).where(and(inFolder, eq(kbDocuments.path, path))).get()),
@@ -268,6 +269,40 @@ export function notesEditSummary(ops: NoteOp[], lang: "en" | "de"): string {
   });
 }
 
+/** The arguments of the notes tools: this one, and write_knowledge_notes for notes on the server
+ *  (knowledge-files.ts). */
+export const NOTE_OPS_SCHEMA = {
+  type: "object",
+  properties: {
+    ops: {
+      type: "array",
+      description: `1 to ${MAX_NOTE_OPS} changes, applied in order.`,
+      items: {
+        type: "object",
+        properties: {
+          op: { type: "string", enum: ["create", "update"] },
+          path: { type: "string", description: 'A path in the knowledge folder, e.g. "Notes/Car.md"' },
+          documentId: { type: "string", description: "The note to change (update)" },
+          content: { type: "string", description: "create: the note's text; update: its whole new text" },
+          append: { type: "string", description: "update: text to add at the end" },
+          replace: {
+            type: "array",
+            description: "update: passages to replace, each occurring exactly once",
+            items: {
+              type: "object",
+              properties: { find: { type: "string" }, with: { type: "string" } },
+              required: ["find", "with"],
+            },
+          },
+          tags: { type: "array", items: { type: "string" }, description: "The file's Finder tags" },
+        },
+        required: ["op"],
+      },
+    },
+  },
+  required: ["ops"],
+};
+
 export const noteTools: Record<string, Tool> = {
   edit_knowledge_notes: {
     write: true,
@@ -277,37 +312,7 @@ export const noteTools: Record<string, Tool> = {
       name: "edit_knowledge_notes",
       description:
         'Creates or changes the family\'s notes: Markdown (or text) files in its knowledge folder. Nothing changes right away: the app shows the changes and the user applies or declines them. The result comes back as this tool\'s result: {"applied": true, "results": [{"ok": true, "id": "<path>"} | {"ok": false, "error": "…"}, …] (one per op, in order)}, {"applied": false} when they declined, or {"skipped": true} when they wrote a new message instead. Put all changes into one call; call no other tools after it in the same step, and don\'t ask a question (ask_user) in the same step. ops, in order: {"op": "create", "path": "Notes/Car.md" (".md" is added when missing), "content": Markdown, "tags"?: Finder tags}; {"op": "update", "documentId" (from search_knowledge / read_knowledge) or "path", then one of "content" (the whole new text), "append" (added at the end) or "replace": [{"find": a passage exactly as in the note, once, "with": its new text}], and/or "tags" (replace the file\'s tags)}. Only .md, .markdown and .txt notes can be changed; read one before you change it.',
-      parameters: {
-        type: "object",
-        properties: {
-          ops: {
-            type: "array",
-            description: `1 to ${MAX_NOTE_OPS} changes, applied in order.`,
-            items: {
-              type: "object",
-              properties: {
-                op: { type: "string", enum: ["create", "update"] },
-                path: { type: "string", description: 'A path in the knowledge folder, e.g. "Notes/Car.md"' },
-                documentId: { type: "string", description: "The note to change (update)" },
-                content: { type: "string", description: "create: the note's text; update: its whole new text" },
-                append: { type: "string", description: "update: text to add at the end" },
-                replace: {
-                  type: "array",
-                  description: "update: passages to replace, each occurring exactly once",
-                  items: {
-                    type: "object",
-                    properties: { find: { type: "string" }, with: { type: "string" } },
-                    required: ["find", "with"],
-                  },
-                },
-                tags: { type: "array", items: { type: "string" }, description: "The file's Finder tags" },
-              },
-              required: ["op"],
-            },
-          },
-        },
-        required: ["ops"],
-      },
+      parameters: NOTE_OPS_SCHEMA,
     },
     run(args, ctx) {
       const folderId = notesFolderOf(ctx);

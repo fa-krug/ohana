@@ -15,6 +15,7 @@ import { eventTools } from "./events";
 import { generalTools } from "./general";
 import { healthTools } from "./health";
 import { knowledgeTools } from "./knowledge";
+import { knowledgeFileTools } from "./knowledge-files";
 import { knowledgePageTools } from "./knowledge-pages";
 import { mealTools } from "./meals";
 import { memoryTools } from "./memory";
@@ -48,6 +49,7 @@ export const TOOLS: Record<string, Tool> = {
   ...choreTools,
   ...healthTools,
   ...knowledgeTools,
+  ...knowledgeFileTools,
   ...knowledgePageTools,
   ...noteTools,
   ...generalTools,
@@ -66,6 +68,7 @@ const TOOL_MODULE: Record<string, ModuleName> = Object.fromEntries([
   ...Object.keys(choreTools).map((n) => [n, "chores"]),
   ...Object.keys(healthTools).map((n) => [n, "health"]),
   ...Object.keys(knowledgeTools).map((n) => [n, "knowledge"]),
+  ...Object.keys(knowledgeFileTools).map((n) => [n, "knowledge"]),
   ...Object.keys(knowledgePageTools).map((n) => [n, "knowledge"]),
   ...Object.keys(noteTools).map((n) => [n, "knowledge"]),
 ]);
@@ -79,8 +82,10 @@ export function toolEnabled(name: string): boolean {
 /** The tools for a chat: without writes if they're off, without search if it isn't set up,
  *  without the Reminders (Apple Calendar) tools unless the app sent the user's Reminders (device
  *  calendars), without the knowledge tools unless the user may use the knowledge base (members, a folder),
- *  without the notes tool unless the app has the family's knowledge folder linked, and without
- *  those of modules the server turned off. */
+ *  without the app's notes tool unless it has the family's knowledge folder linked, without
+ *  looking at pages unless the app can get at the files (that folder, or `knowledgePages`), without
+ *  the tools for files unless they are on the server, and without those of modules the server
+ *  turned off. */
 export function toolsFor(opts: {
   writes: boolean;
   search: boolean;
@@ -88,6 +93,8 @@ export function toolsFor(opts: {
   appleCalendar?: boolean;
   knowledge?: boolean;
   knowledgeNotes?: boolean;
+  knowledgePages?: boolean;
+  filesOnServer?: boolean;
 }): ToolSpec[] {
   return Object.values(TOOLS)
     .filter(
@@ -98,6 +105,8 @@ export function toolsFor(opts: {
         (opts.appleCalendar || !t.needsAppleCalendar) &&
         (opts.knowledge || !t.needsKnowledge) &&
         (opts.knowledgeNotes || !t.needsKnowledgeNotes) &&
+        (opts.knowledgeNotes || opts.knowledgePages || !t.needsKnowledgePages) &&
+        (opts.filesOnServer || !t.needsFilesOnServer) &&
         toolEnabled(t.spec.name),
     )
     .map((t) => ({ type: "function", function: t.spec }));

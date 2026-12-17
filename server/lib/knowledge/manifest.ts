@@ -2,7 +2,7 @@
 // tags). The server compares it with its documents and answers the paths whose text it needs, so
 // two devices never upload the same file twice. All in one transaction.
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { kbDocuments, kbFolders } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
@@ -116,6 +116,8 @@ function changed(row: Row, changes: Changes): Changes {
  *   missing (since then) once a later manifest, `MISSING_GRACE_MS` on, doesn't list it either:
  *   a file iCloud took off the disk for a while is listed again in between, which clears
  *   `missingSince`. An excluded one stays excluded, with `missingSince`.
+ * The documents of files on the server (`nodeId`) aren't the manifest's: it neither finds, moves
+ * nor misses them, and a listed file the server already has that way (by its hash) isn't asked for.
  * Excluded documents are never asked for. A missing document listed again goes back to ready
  * (indexed), failed or pending. Returns the paths to upload, in the manifest's order.
  *
@@ -142,7 +144,19 @@ export function applyManifest(
     (tx) => {
       const aiScans = tx.select({ on: kbFolders.aiScans }).from(kbFolders).where(eq(kbFolders.id, folderId)).get()?.on ?? false;
       const judgeScans = aiScans && scansEnabled(tx, folder.familyId);
-      const rows = tx.select(MANIFEST_COLUMNS).from(kbDocuments).where(eq(kbDocuments.folderId, folderId)).all();
+      const rows = tx
+        .select(MANIFEST_COLUMNS)
+        .from(kbDocuments)
+        .where(and(eq(kbDocuments.folderId, folderId), isNull(kbDocuments.nodeId)))
+        .all();
+      const onServer = new Set(
+        tx
+          .select({ hash: kbDocuments.hash })
+          .from(kbDocuments)
+          .where(and(eq(kbDocuments.familyId, folder.familyId), isNotNull(kbDocuments.nodeId)))
+          .all()
+          .map((r) => r.hash),
+      );
       const byPath = new Map(rows.map((r) => [r.path, r]));
       const listed = new Set(files.map((f) => f.path));
       // Documents whose path is gone, by hash: where a new path may have moved them.
@@ -178,6 +192,7 @@ export function applyManifest(
           save(from, seenAgain(from, f));
           continue;
         }
+        if (onServer.has(f.hash)) continue;
         upload.push(f.path);
       }
 

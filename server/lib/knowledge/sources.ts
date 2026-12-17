@@ -4,7 +4,7 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { kbChunks, kbDocuments } from "@/lib/db/schema";
+import { kbChunks, kbDocuments, kbFilesState } from "@/lib/db/schema";
 import { getRole } from "@/lib/families/roles";
 import { moduleEnabled } from "@/lib/server-info";
 import { type KnowledgeFact, parseJsonArray } from "./documents";
@@ -28,12 +28,18 @@ export interface CitedChunk {
 
 /** Whether `userId`'s assistant may use the family's knowledge base: the module is on, they are
  *  a member (viewers read it too; its tools only read, the notes tool is a write tool), and the
- *  family has a knowledge folder. */
+ *  family has a knowledge folder or files on the server. */
 export function knowledgeForUser(db: Db, familyId: string, userId: string): boolean {
-  return moduleEnabled("knowledge") && !!getRole(db, familyId, userId) && !!getFolder(db, familyId);
+  return moduleEnabled("knowledge") && !!getRole(db, familyId, userId) && (!!getFolder(db, familyId) || hasFilesState(db, familyId));
 }
 
-/** The chunks among `ids` that exist in the family (excluded documents have none), by id. */
+/** Whether an app has opened the family's files on the server (there may be none yet). */
+function hasFilesState(db: Db, familyId: string): boolean {
+  return !!db.select({ id: kbFilesState.familyId }).from(kbFilesState).where(eq(kbFilesState.familyId, familyId)).get();
+}
+
+/** The chunks among `ids` that exist in the family (excluded documents have none, those of files
+ *  in the trash don't count), by id. */
 export function chunkSources(db: Db, familyId: string, ids: readonly number[]): Map<number, CitedChunk> {
   const out = new Map<number, CitedChunk>();
   if (!ids.length) return out;
@@ -49,7 +55,7 @@ export function chunkSources(db: Db, familyId: string, ids: readonly number[]): 
     })
     .from(kbChunks)
     .innerJoin(kbDocuments, eq(kbDocuments.id, kbChunks.documentId))
-    .where(and(eq(kbChunks.familyId, familyId), eq(kbDocuments.familyId, familyId), inArray(kbChunks.id, [...ids])))
+    .where(and(eq(kbChunks.familyId, familyId), eq(kbDocuments.familyId, familyId), eq(kbDocuments.trashed, false), inArray(kbChunks.id, [...ids])))
     .all();
   for (const { facts, ...r } of rows) {
     const own = (parseJsonArray<KnowledgeFact>(facts) ?? [])

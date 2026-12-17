@@ -131,6 +131,10 @@ describe("agent tokens", () => {
       ["DELETE", `${f}/ai/memories/${memory.id}`],
       ["PATCH", `${f}/knowledge/folder`, { aiScans: true }],
       ["PUT", `${f}/knowledge/documents/x/pages/1/scan?hash=x&force=1`],
+      ["PUT", `${f}/knowledge/files/upload?name=x.pdf`],
+      ["POST", `${f}/knowledge/files/folders`, { parentId: "root", name: "x" }],
+      ["POST", `${f}/knowledge/files/items/x/trash`],
+      ["DELETE", `${f}/knowledge/files/items/x`],
     ];
     for (const [method, path, body] of held) {
       const res = await call(token, method, path, body);
@@ -141,6 +145,7 @@ describe("agent tokens", () => {
     // Reading them is fine, and so is the rest of the household (the home address).
     expect((await call(token, "GET", `${f}/household`)).status).toBe(200);
     expect((await call(token, "GET", `${f}/ai/settings`)).status).toBe(200);
+    expect((await call(token, "GET", `${f}/knowledge/files/items/root/children`)).data).toEqual({ items: [], nextCursor: null });
     const memories = await call(token, "GET", `${f}/ai/memories`);
     expect([memories.status, memories.data.memories.map((m: any) => m.text)]).toEqual([200, ["Call us the Krugs."]]);
     expect((await call(token, "PUT", `${f}/household/home`, { address: "Hauptstr. 1, Berlin", lat: 52.52, lng: 13.4 })).status).toBe(200);

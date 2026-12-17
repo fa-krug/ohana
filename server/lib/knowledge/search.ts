@@ -14,7 +14,7 @@ import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { kbChunks, kbDocuments } from "@/lib/db/schema";
 import { normalizeForSearch } from "@/lib/meals/domain/recipes/search";
-import { hasTag, inFolder, parseJsonArray } from "./documents";
+import { hasTag, inFolder, isNewDocument, parseJsonArray } from "./documents";
 
 export const SEARCH_DEFAULT_LIMIT = 10;
 export const SEARCH_MAX_LIMIT = 50;
@@ -46,6 +46,8 @@ export interface SearchOptions {
   tags?: string[];
   /** A subfolder of the folder ("Versicherungen/Auto"). */
   folder?: string | null;
+  /** Only files the inbox brought that no editor has looked at yet. */
+  isNew?: boolean;
 }
 
 const WORD = /[\p{L}\p{N}\p{M}]+/gu;
@@ -90,9 +92,10 @@ export function searchKnowledge(db: Db, familyId: string, query: string, opts: S
   const all = words.map(term).join(" OR ");
   const limit = Math.min(Math.max(opts.limit ?? SEARCH_DEFAULT_LIMIT, 1), SEARCH_MAX_LIMIT);
 
-  const docFilters: SQL[] = [eq(kbDocuments.familyId, familyId), inArray(kbDocuments.status, ["ready", "pending"])];
+  const docFilters: SQL[] = [eq(kbDocuments.familyId, familyId), inArray(kbDocuments.status, ["ready", "pending"]), eq(kbDocuments.trashed, false)];
   for (const tag of opts.tags ?? []) docFilters.push(hasTag(tag.normalize("NFC")));
   if (opts.folder) docFilters.push(inFolder(opts.folder));
+  if (opts.isNew) docFilters.push(isNewDocument());
 
   // The documents that may be found, and what of the query describes each.
   const docs = new Map<string, Described>();

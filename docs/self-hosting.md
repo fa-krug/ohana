@@ -6,8 +6,8 @@ Ohana runs as two containers from one image, sharing one volume:
   the database migrations and loads the shared units and ingredients.
 - **`ohana-worker`** runs the background jobs: assistant answers, appointment searches,
   the daily notifications, cleanup and the nightly backup. It waits until `ohana` has migrated.
-- **`/app/data`** (the volume) holds the SQLite database `ohana.db`, `media/` (recipe photos)
-  and `backups/`.
+- **`/app/data`** (the volume) holds the SQLite database `ohana.db`, `media/` (the families'
+  documents and photos) and `backups/`.
 
 A Raspberry Pi 4 or any small VPS is enough. Images are published for `linux/amd64` and
 `linux/arm64` at `ghcr.io/fa-krug/ohana`.
@@ -216,14 +216,78 @@ over HTTPS, only when someone starts a sync, with the family's bank login (store
 
 The worker writes a consistent copy of the database every night (after `BACKUP_HOUR`, default
 3) to `backups/ohana-YYYY-MM-DD.db` in the volume and keeps the newest `BACKUP_KEEP` (14).
-That protects against mistakes, not against losing the machine: copy the volume's `backups/`
-**and `media/`** (recipe photos) elsewhere, e.g. with restic or rclone on the host
-(`docker volume inspect ohana_ohana-data` shows its path).
+That protects against mistakes, not against losing the machine. The volume also holds the families'
+documents and photos (`media/`), so keep a copy of both elsewhere: with the backup to S3-compatible
+storage below, or by copying the volume's `backups/` **and `media/`** with a tool of your own, e.g.
+restic on the host (`docker volume inspect ohana_ohana-data` shows its path).
 
-To restore: `docker compose stop`, replace `ohana.db` in the volume with a backup (and delete
+To go back to one of these copies: `docker compose stop`, replace `ohana.db` in the volume with a backup (and delete
 `ohana.db-wal` / `ohana.db-shm` next to it), `docker compose start`. A restored database needs
 the same `AUTH_SECRET` / `ENCRYPTION_KEY` it was made with, or the stored AI keys and channel
 tokens have to be entered again.
+
+### Backup to S3-compatible storage
+
+The worker can send everything worth keeping to a bucket at AWS, Cloudflare R2, Backblaze B2,
+Hetzner, your own MinIO or any other service that speaks S3: each document and photo within
+about a minute after it was added, and every night's database copy. Make a **private** bucket and a
+key that may list, read, write and delete in it, then put into `.env`:
+
+```bash
+BACKUP_S3_ENDPOINT=https://s3.eu-central-1.amazonaws.com
+BACKUP_S3_REGION=eu-central-1
+BACKUP_S3_BUCKET=my-family-backup
+BACKUP_S3_PREFIX=ohana
+BACKUP_S3_ACCESS_KEY_ID=…
+BACKUP_S3_SECRET_ACCESS_KEY=…
+BACKUP_S3_ENCRYPTION_KEY=…   # openssl rand -base64 32
+```
+
+| Service | Endpoint | Region |
+| --- | --- | --- |
+| AWS | `https://s3.<region>.amazonaws.com` | e.g. `eu-central-1` |
+| Cloudflare R2 | `https://<account id>.r2.cloudflarestorage.com` | `auto` |
+| Backblaze B2 | `https://s3.<region>.backblazeb2.com` | e.g. `eu-central-003` |
+| Hetzner | `https://<location>.your-objectstorage.com` | e.g. `fsn1` |
+| MinIO | e.g. `http://192.168.1.10:9000` | `us-east-1` |
+
+`docker compose up -d` applies it; `docker compose logs ohana-worker` shows lines beginning with
+`[backup]`, and *Settings → Knowledge* in the app when the last backup went through or why it didn't.
+
+- **The encryption key** is optional but recommended: with it, the storage only holds encrypted
+  objects with meaningless names. It sees how many there are, how large, and the days of the
+  database copies. **Write the key down somewhere that isn't this server** (a password manager),
+  together with `AUTH_SECRET` / `ENCRYPTION_KEY`. If it is lost, the backup is worthless; nobody can
+  recover it. Without encryption, whoever can read the bucket can read every document.
+- **Setting or changing the key later** starts a new backup beside the old one, in a folder of its
+  own. Delete the old one (`media/` and `db/`, or the other `encrypted-…` folder) in the storage once
+  the app says the backup is complete.
+- **How long things stay:** the newest `BACKUP_KEEP` database copies. A document or photo deleted in
+  Ohana stays in the bucket for 30 more days, longer only while one of these copies still needs it.
+- **One bucket folder per server:** two servers with the same `BACKUP_S3_PREFIX` would mix up and
+  delete each other's copies.
+- An upload cut off by a crash can leave invisible parts behind that cost storage: give the bucket a
+  lifecycle rule that removes incomplete multipart uploads after a few days, where the service offers it.
+
+**To restore** onto a new machine, set up `.env` as it was (the same `AUTH_SECRET` /
+`ENCRYPTION_KEY`, the same `BACKUP_S3_*` with the encryption key) and, before the first start:
+
+```bash
+docker compose run --rm ohana restore-s3                      # the newest database copy
+docker compose run --rm ohana restore-s3 --date 2026-11-01    # or the one of a day
+docker compose up -d
+```
+
+It only writes into a volume without a database. On a server that still has one, run `docker compose
+down` and move `ohana.db` (with `ohana.db-wal` and `ohana.db-shm`) out of the volume first. The
+documents and photos come back too, each document checked against its SHA-256, and the command says
+what is missing or damaged and then ends with an error. If the connection breaks off, run it again: it goes
+on where it was. What was entered after the database copy was made is lost. The apps stay signed in if
+they were when the copy was made.
+
+**Try it once**, before you need it: on another machine (or with another volume) with the same
+`BACKUP_S3_*`, run `restore-s3`, then **take the `BACKUP_S3_*` lines out of that `.env`** before
+you start the server there. Otherwise the test server backs up into the same place.
 
 ## Updating
 

@@ -5,6 +5,7 @@ import { deleteExpiredInvites } from "@/lib/families/invites";
 import { pruneDismissals } from "@/lib/digest/digest";
 import { pruneFailedImports } from "@/lib/meals/ai/import-queue";
 import { pruneMissingDocuments } from "@/lib/knowledge/documents";
+import { cleanupFiles } from "@/lib/knowledge/files/cleanup";
 import { pruneScans } from "@/lib/knowledge/scan-files";
 import { moduleEnabled } from "@/lib/server-info";
 import { pruneSyncs } from "@/lib/finance/bank/queue";
@@ -15,7 +16,8 @@ import { pruneChatFiles } from "@/lib/assistant/page-images";
  *  ended over a day ago, knowledge documents whose file has been gone for 30 days (not
  *  while the module is off: its data stays) and the knowledge base's page scans (their pictures
  *  too) older than 7 days (always: they are only on their way to the AI) and the page images of
- *  the assistant's chats that are gone. */
+ *  the assistant's chats that are gone, and what is over in the family's files on the server (the
+ *  trash and earlier versions after 30 days, leftovers: lib/knowledge/files/cleanup.ts). */
 export function cleanup(
   db: Db,
   now: Date,
@@ -29,6 +31,7 @@ export function cleanup(
   documents: number;
   scans: number;
   chatFiles: number;
+  files: number;
 } {
   return {
     tokens: deleteExpiredTokens(db, now),
@@ -40,5 +43,6 @@ export function cleanup(
     documents: moduleEnabled("knowledge") ? pruneMissingDocuments(db, now) : 0,
     scans: pruneScans(db, now),
     chatFiles: pruneChatFiles(db),
+    files: cleanupFiles(db, now),
   };
 }

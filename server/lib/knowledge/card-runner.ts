@@ -148,6 +148,7 @@ export class KnowledgeCardRunner extends JobRunner<Running> {
       const waiting = and(
         eq(kbDocuments.cardStatus, "pending"),
         eq(kbDocuments.status, "ready"),
+        eq(kbDocuments.trashed, false),
         or(isNull(kbDocuments.cardRunUntil), lte(kbDocuments.cardRunUntil, now)),
         // Not while page scans of it wait to be read: its text is about to change.
         sql`not exists (select 1 from ${kbPageScans} where ${kbPageScans.documentId} = ${kbDocuments.id} and ${kbPageScans.status} in ('waiting', 'running'))`,

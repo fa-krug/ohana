@@ -56,6 +56,8 @@ export interface SearchHit {
    *  best part (plain text, "…" where it is cut). */
   page?: number;
   snippet?: string;
+  /** A knowledge document's file on the server; null for one only in a folder linked on a device. */
+  nodeId?: string | null;
 }
 
 export interface SearchResult {
@@ -335,6 +337,7 @@ function knowledgeHits(db: Db, familyId: string, query: string) {
   return db
     .select({
       id: kbDocuments.id,
+      nodeId: kbDocuments.nodeId,
       name: kbDocuments.name,
       path: kbDocuments.path,
       tags: kbDocuments.tags,
@@ -344,7 +347,7 @@ function knowledgeHits(db: Db, familyId: string, query: string) {
       mtime: kbDocuments.mtime,
     })
     .from(kbDocuments)
-    .where(and(eq(kbDocuments.familyId, familyId), ne(kbDocuments.status, "excluded")))
+    .where(and(eq(kbDocuments.familyId, familyId), ne(kbDocuments.status, "excluded"), eq(kbDocuments.trashed, false)))
     .all()
     .map((d) => {
       const tags = parseJsonArray<string>(d.tags) ?? [];
@@ -354,6 +357,7 @@ function knowledgeHits(db: Db, familyId: string, query: string) {
         hit: {
           kind: "knowledge" as const,
           id: d.id,
+          nodeId: d.nodeId,
           title: d.name,
           detail: joined(folder, tags.join(", ")),
           day: d.docDate ?? (d.mtime > 0 ? new Date(d.mtime).toISOString().slice(0, 10) : null),

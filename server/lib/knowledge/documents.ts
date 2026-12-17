@@ -1,10 +1,13 @@
-// The documents of the family's knowledge folder: one row per file (by its path in the folder),
-// with the text the app read from it, the chunks the worker made of that text and the card. The
-// file itself never reaches the server.
+// The documents of the family's knowledge base: one row per file, with the text the app read from
+// it, the chunks the worker made of that text and the card. A document with a `nodeId` is the index
+// entry of a file on the server (lib/knowledge/files/, which keeps its path, name, tags and hash);
+// one without is a file of a folder an older app has linked, known by its path.
 //
 // Status, and what keeps it straight (the manifest relies on it to bring a document back):
 // - pending: text waiting for the worker (`indexedAt` and `error` null); searchable by the chunks
-//   it still has after a reindex (a new upload deletes them, so new text has none yet);
+//   it still has after a reindex (a new upload deletes them, so new text has none yet). With
+//   `reader` 0 (`UNREAD`) no device has read the file yet: there is no text, the worker leaves it
+//   alone and it counts as unread, not as waiting for the worker;
 // - ready: chunked (`indexedAt` set);
 // - failed: the worker gave up (`error` set, `indexedAt` null);
 // - missing: its path is no longer in the folder, since `missingSince` (chunks and card kept;
@@ -13,14 +16,17 @@
 //   `MISSING_GRACE_MS` later (manifest.ts) leaves it out again and makes it missing;
 // - excluded: kept out of the index by an editor (no chunks); stays excluded when its file is
 //   gone (`missingSince` set) and comes back, and is deleted 30 days after it went.
+// `trashed` (its file is in the trash) goes beside the status: such a document isn't listed,
+// counted, found or worked on, and is back with its status, text and card when it is restored.
 
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { kbChunks, kbDocuments, kbPageScans } from "@/lib/db/schema";
+import { kbChunks, kbDocuments, kbNodes, kbPageScans } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import { familyNames } from "@/lib/families/people";
 import { cardsOn } from "./card";
+import { bumpNodes } from "./files/changes";
 import { type FileInfo, nameOf } from "./input";
 import { deleteScanFiles, scanPaths, takeScans } from "./scan-files";
 
@@ -28,6 +34,9 @@ export type DocumentRow = typeof kbDocuments.$inferSelect;
 
 export const STATUSES = ["pending", "ready", "failed", "missing", "excluded"] as const;
 export type DocumentStatus = (typeof STATUSES)[number];
+
+/** `reader` of a document whose file no device has read yet. */
+export const UNREAD = 0;
 
 /** The card's state (card.ts): pending (waiting for the worker, or for the family's AI to be set
  *  up), ready, failed (`cardError`), none (the document has no text to make one of). */
@@ -77,6 +86,13 @@ export interface KnowledgePerson {
 export interface KnowledgeDocumentSummary {
   id: string;
   folderId: string;
+  /** The file on the server it is the index entry of (`/knowledge/files/items/{nodeId}`); null for
+   *  a file that is only in a folder linked on a device. */
+  nodeId: string | null;
+  /** The inbox brought the file and no editor has looked at it yet. */
+  isNew: boolean;
+  /** No device has read the file's text yet (status pending, but not for the worker). */
+  unread: boolean;
   path: string;
   name: string;
   tags: string[];
@@ -93,6 +109,8 @@ export interface KnowledgeDocumentSummary {
   /** Why the card failed (with `cardStatus` failed). */
   cardError: string | null;
   summary: string | null;
+  /** The card's search words; empty without a card (or with one made before them). */
+  keywords: string[];
   docDate: string | null;
   /** Whose it is (the card's), while they are in the family. */
   person: KnowledgePerson | null;
@@ -159,11 +177,33 @@ function peopleOf(db: Db, familyId: string): People {
   return new Map(familyNames(db, familyId).map(({ id, name, account }) => [id, { id, name, account }]));
 }
 
-function summaryDto(row: DocumentRow, people: People): KnowledgeDocumentSummary {
+/** Files the inbox brought that no editor has looked at yet. */
+const NEW_NODE = and(isNotNull(kbNodes.importedAt), isNull(kbNodes.reviewedAt));
+
+/** The documents whose file is *New*. */
+export function isNewDocument(): SQL {
+  return sql`exists (select 1 from ${kbNodes} where ${kbNodes.id} = ${kbDocuments.nodeId} and ${NEW_NODE})`;
+}
+
+/** Which of the rows' files are *New*, by node id. */
+function newNodes(db: Pick<Db, "select">, rows: DocumentRow[]): Set<string> {
+  const ids = rows.flatMap((r) => (r.nodeId ? [r.nodeId] : []));
+  if (!ids.length) return new Set();
+  return new Set(db.select({ id: kbNodes.id }).from(kbNodes).where(and(inArray(kbNodes.id, ids), NEW_NODE)).all().map((n) => n.id));
+}
+
+function documentDto(db: Db, row: DocumentRow): KnowledgeDocumentSummary {
+  return summaryDto(row, peopleOf(db, row.familyId), newNodes(db, [row]));
+}
+
+function summaryDto(row: DocumentRow, people: People, fresh: Set<string>): KnowledgeDocumentSummary {
   const personId = row.personUserId ?? row.personPersonId;
   return {
     id: row.id,
     folderId: row.folderId,
+    nodeId: row.nodeId,
+    isNew: row.nodeId !== null && fresh.has(row.nodeId),
+    unread: row.reader === UNREAD,
     path: row.path,
     name: row.name,
     tags: parseJsonArray<string>(row.tags) ?? [],
@@ -177,6 +217,7 @@ function summaryDto(row: DocumentRow, people: People): KnowledgeDocumentSummary 
     cardStatus: (CARD_STATUSES as readonly string[]).includes(row.cardStatus) ? (row.cardStatus as CardStatus) : "pending",
     cardError: row.cardStatus === "failed" ? row.cardError : null,
     summary: row.summary,
+    keywords: parseJsonArray<string>(row.keywords) ?? [],
     docDate: row.docDate,
     person: (personId && people.get(personId)) || null,
     indexedAt: row.indexedAt?.toISOString() ?? null,
@@ -186,12 +227,13 @@ function summaryDto(row: DocumentRow, people: People): KnowledgeDocumentSummary 
   };
 }
 
+/** A document by id; null for one whose file is in the trash. */
 export function getDocumentRow(db: Pick<Db, "select">, familyId: string, id: string): DocumentRow | null {
   return (
     db
       .select()
       .from(kbDocuments)
-      .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.id, id)))
+      .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.id, id), eq(kbDocuments.trashed, false)))
       .get() ?? null
   );
 }
@@ -218,7 +260,7 @@ export function getDocument(db: Db, familyId: string, id: string): KnowledgeDocu
     .all()
     .map((s) => ({ page: s.page, status: s.status as KnowledgePageScan["status"], error: s.status === "failed" ? s.error : null }));
   return {
-    ...summaryDto(row, peopleOf(db, familyId)),
+    ...documentDto(db, row),
     facts: parseJsonArray<KnowledgeFact>(row.facts),
     values: parseJsonArray<KnowledgeValue>(row.values),
     chunks,
@@ -238,6 +280,8 @@ export interface ListOptions {
   person?: string | null;
   /** One status; without one everything but the excluded. */
   status?: DocumentStatus | null;
+  /** Only those whose file is *New* (the inbox brought it, no editor has looked yet). */
+  isNew?: boolean;
   cursor?: string | null;
   limit?: number;
 }
@@ -284,6 +328,7 @@ export function listDocuments(
   const limit = Math.min(Math.max(opts.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
   const where: (SQL | undefined)[] = [
     eq(kbDocuments.familyId, familyId),
+    eq(kbDocuments.trashed, false),
     opts.status ? eq(kbDocuments.status, opts.status) : ne(kbDocuments.status, "excluded"),
   ];
   const q = opts.q?.normalize("NFC").trim();
@@ -296,6 +341,7 @@ export function listDocuments(
   if (opts.tag) where.push(hasTag(opts.tag.normalize("NFC")));
   if (opts.folder) where.push(inFolder(opts.folder));
   if (opts.person) where.push(or(eq(kbDocuments.personUserId, opts.person), eq(kbDocuments.personPersonId, opts.person)));
+  if (opts.isNew) where.push(isNewDocument());
   if (opts.cursor) {
     const c = decodeCursor(opts.cursor);
     where.push(or(lt(kbDocuments.mtime, c.mtime), and(eq(kbDocuments.mtime, c.mtime), lt(kbDocuments.id, c.id))));
@@ -309,8 +355,9 @@ export function listDocuments(
     .all();
   const page = rows.slice(0, limit);
   const people = peopleOf(db, familyId);
+  const fresh = newNodes(db, page);
   return {
-    documents: page.map((r) => summaryDto(r, people)),
+    documents: page.map((r) => summaryDto(r, people, fresh)),
     nextCursor: rows.length > limit ? encodeCursor(page[page.length - 1]) : null,
   };
 }
@@ -320,7 +367,7 @@ export function listTags(db: Db, familyId: string): { tag: string; count: number
   return db.all<{ tag: string; count: number }>(sql`
     select json_each.value as tag, count(*) as count
     from ${kbDocuments}, json_each(${kbDocuments.tags})
-    where ${kbDocuments.familyId} = ${familyId} and ${kbDocuments.status} != 'excluded'
+    where ${kbDocuments.familyId} = ${familyId} and ${kbDocuments.status} != 'excluded' and ${kbDocuments.trashed} = 0
     group by json_each.value
     order by count desc, tag`);
 }
@@ -331,11 +378,17 @@ export function countDocuments(db: Db, familyId: string): { counts: Record<Docum
   const rows = db
     .select({ status: kbDocuments.status, n: sql<number>`count(*)` })
     .from(kbDocuments)
-    .where(eq(kbDocuments.familyId, familyId))
+    .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.trashed, false)))
     .groupBy(kbDocuments.status)
     .all();
   for (const { status, n } of rows) if (status in counts) counts[status as DocumentStatus] = n;
-  const chunks = db.select({ n: sql<number>`count(*)` }).from(kbChunks).where(eq(kbChunks.familyId, familyId)).get()?.n ?? 0;
+  const chunks =
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(kbChunks)
+      .innerJoin(kbDocuments, eq(kbDocuments.id, kbChunks.documentId))
+      .where(and(eq(kbChunks.familyId, familyId), eq(kbDocuments.trashed, false)))
+      .get()?.n ?? 0;
   return { counts, chunks };
 }
 
@@ -399,7 +452,7 @@ const CARD_REWRITE = {
 
 /** What a document's columns become with new text: waiting for the worker, without the old
  *  text's error, card and lease. */
-function freshText(input: UploadInput) {
+export function freshText(input: UploadInput) {
   return {
     hash: input.hash,
     size: input.size,
@@ -420,16 +473,10 @@ function freshText(input: UploadInput) {
 }
 
 /**
- * Stores the text the app read from a file (PUT /knowledge/documents), by folder + path.
- * The same file again (same hash) changes nothing but its tags, size and time while it is
- * pending, ready or excluded: an upload is idempotent. With the very text stored, a newer
- * `reader` is noted too (the card stays), and `scansChecked` once given stays. A missing one is back (its status as it was, see the
- * top). New text (another hash, a failed document, text for a document stored without any: a
- * device that reads more than the one before, or other text from a newer reader or read again on
- * request, `reread`) replaces the old: the chunks go at once (a changed file must not be found by
- * its old words), the card too, the page scans and the pages the AI transcribed, and the document
- * waits for the worker. An excluded document keeps its status (its new text is there for when it
- * is let back in).
+ * Stores the text the app read from a file of a linked folder (PUT /knowledge/documents), by
+ * folder + path: a new document, or `storeText` into the one there. A file the server has itself
+ * (same hash, a document with a node) is left as it is: its text comes by PUT
+ * /knowledge/files/items/{id}/text, and an older app's upload mustn't make a second document of it.
  */
 export function uploadDocument(
   db: Db,
@@ -445,57 +492,89 @@ export function uploadDocument(
       const row = tx
         .select()
         .from(kbDocuments)
-        .where(and(eq(kbDocuments.folderId, folderId), eq(kbDocuments.path, input.path)))
+        .where(and(eq(kbDocuments.folderId, folderId), eq(kbDocuments.path, input.path), isNull(kbDocuments.nodeId)))
         .get();
       if (!row) {
+        const own = tx
+          .select({ id: kbDocuments.id, status: kbDocuments.status })
+          .from(kbDocuments)
+          .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.hash, input.hash), isNotNull(kbDocuments.nodeId)))
+          .limit(1)
+          .get();
+        if (own) return { id: own.id, status: own.status as DocumentStatus, created: false };
         const id = randomUUID();
         tx.insert(kbDocuments)
           .values({ id, familyId, folderId, path: input.path, name: nameOf(input.path), ...freshText(input), status: "pending", createdAt: now, updatedAt: now })
           .run();
         return { id, status: "pending" as const, created: true };
       }
-      const status = row.status as DocumentStatus;
-      const moreText = hasText(input.pages) && !hasText(parseJsonArray(row.text));
-      const sameFile = row.hash === input.hash && status !== "failed";
-      const sameText = sameFile && samePages(parseJsonArray(row.text), input.pages);
-      const betterText = moreText || input.reader > row.reader || input.reread === true;
-      if (sameFile && (sameText || !betterText)) {
-        const restored = status === "missing" ? restoredColumns(row) : { missingSince: null };
-        const next = "status" in restored ? restored.status : status;
-        // Read again on request with the very text: its card is written anew (the earlier one
-        // shows until then), unless its pages follow as images, whose transcriptions reset it.
-        const rewrite =
-          input.reread === true && sameText && next === "ready" && input.scansChecked !== true &&
-          (row.cardStatus === "ready" || row.cardStatus === "failed") && cardsOn(tx, familyId);
-        tx.update(kbDocuments)
-          .set({
-            ...(rewrite ? CARD_REWRITE : {}),
-            tags: JSON.stringify(input.tags),
-            size: input.size,
-            mtime: input.mtime,
-            ...(sameText ? { reader: Math.max(row.reader, input.reader) } : {}),
-            // Judged once, judged: a device without the AI scans doesn't undo it.
-            scansChecked: row.scansChecked || input.scansChecked === true,
-            ...restored,
-            updatedAt: now,
-          })
-          .where(eq(kbDocuments.id, row.id))
-          .run();
-        return { id: row.id, status: next, created: false };
-      }
-      const next: DocumentStatus = status === "excluded" ? "excluded" : "pending";
-      deleteChunks(tx, row.id);
-      dropped = takeScans(tx, eq(kbPageScans.documentId, row.id));
-      tx.update(kbDocuments)
-        .set({ ...freshText(input), status: next, missingSince: null, updatedAt: now })
-        .where(eq(kbDocuments.id, row.id))
-        .run();
-      return { id: row.id, status: next, created: false };
+      const stored = storeText(tx, row, input, now);
+      dropped = stored.dropped;
+      return { id: row.id, status: stored.status, created: false };
     },
     { behavior: "immediate" },
   );
   deleteScanFiles(dropped);
   return result;
+}
+
+/**
+ * The text a device read from a document's file, put into its row (in an immediate transaction);
+ * `dropped`: page scans whose files the caller deletes after it.
+ * The same file again (same hash) changes nothing but its tags, size and time while it is
+ * pending, ready or excluded: an upload is idempotent. With the very text stored, a newer
+ * `reader` is noted too (the card stays), and `scansChecked` once given stays. A missing one is back (its status as it was, see the
+ * top). New text (another hash, a failed document, text for a document stored without any: a
+ * device that reads more than the one before, or other text from a newer reader or read again on
+ * request, `reread`) replaces the old: the chunks go at once (a changed file must not be found by
+ * its old words), the card too, the page scans and the pages the AI transcribed, and the document
+ * waits for the worker. An excluded document keeps its status (its new text is there for when it
+ * is let back in).
+ */
+export function storeText(tx: Tx, row: DocumentRow, input: UploadInput, now: Date): { status: DocumentStatus; dropped: string[] } {
+  const status = row.status as DocumentStatus;
+  const moreText = hasText(input.pages) && !hasText(parseJsonArray(row.text));
+  const sameFile = row.hash === input.hash && status !== "failed";
+  const sameText = sameFile && samePages(parseJsonArray(row.text), input.pages);
+  const betterText = moreText || input.reader > row.reader || input.reread === true;
+  if (sameFile && (sameText || !betterText)) {
+    const restored = status === "missing" ? restoredColumns(row) : { missingSince: null };
+    const next = "status" in restored ? restored.status : status;
+    // Read again on request with the very text: its card is written anew (the earlier one
+    // shows until then), unless its pages follow as images, whose transcriptions reset it.
+    const rewrite =
+      input.reread === true && sameText && next === "ready" && input.scansChecked !== true &&
+      (row.cardStatus === "ready" || row.cardStatus === "failed") && cardsOn(tx, row.familyId);
+    tx.update(kbDocuments)
+      .set({
+        ...(rewrite ? CARD_REWRITE : {}),
+        tags: JSON.stringify(input.tags),
+        size: input.size,
+        mtime: input.mtime,
+        ...(sameText ? { reader: Math.max(row.reader, input.reader) } : {}),
+        // Judged once, judged: a device without the AI scans doesn't undo it.
+        scansChecked: row.scansChecked || input.scansChecked === true,
+        ...restored,
+        updatedAt: now,
+      })
+      .where(eq(kbDocuments.id, row.id))
+      .run();
+    return { status: next, dropped: [] };
+  }
+  return replaceText(tx, row, input, now);
+}
+
+/** A document's text replaced by `input`'s, whatever it was: its chunks, card and page scans go,
+ *  it waits for the worker (or, with `reader` UNREAD, for a device), or stays excluded. */
+export function replaceText(tx: Tx, row: Pick<DocumentRow, "id" | "status">, input: UploadInput, now: Date): { status: DocumentStatus; dropped: string[] } {
+  const status: DocumentStatus = row.status === "excluded" ? "excluded" : "pending";
+  deleteChunks(tx, row.id);
+  const dropped = takeScans(tx, eq(kbPageScans.documentId, row.id));
+  tx.update(kbDocuments)
+    .set({ ...freshText(input), status, missingSince: null, updatedAt: now })
+    .where(eq(kbDocuments.id, row.id))
+    .run();
+  return { status, dropped };
 }
 
 /** Whether stored pages are exactly these pages. */
@@ -519,7 +598,7 @@ export function reindexDocument(db: Db, familyId: string, id: string, now: Date)
     },
     { behavior: "immediate" },
   );
-  return summaryDto(requireDocument(db, familyId, id), peopleOf(db, familyId));
+  return documentDto(db, requireDocument(db, familyId, id));
 }
 
 /** Keeps a document out of the index (its chunks go) or lets it back in: pending (the worker
@@ -541,10 +620,12 @@ export function setExcluded(db: Db, familyId: string, id: string, excluded: bool
           .where(eq(kbDocuments.id, id))
           .run();
       }
+      // Its file on the server goes from the viewers' view, or is back in it.
+      if (row.nodeId && excluded !== isExcluded) bumpNodes(tx, familyId, [row.nodeId], now);
     },
     { behavior: "immediate" },
   );
-  return summaryDto(requireDocument(db, familyId, id), peopleOf(db, familyId));
+  return documentDto(db, requireDocument(db, familyId, id));
 }
 
 /** Makes a ready document's card again (POST …/{id}/card): emptied, waiting for the worker.
@@ -560,7 +641,7 @@ export function remakeCard(db: Db, familyId: string, id: string, now: Date): Kno
     },
     { behavior: "immediate" },
   );
-  return summaryDto(requireDocument(db, familyId, id), peopleOf(db, familyId));
+  return documentDto(db, requireDocument(db, familyId, id));
 }
 
 /** The family's cards: made (`ready`; `outdated` of them made before cards had keywords or values), waiting
@@ -584,13 +665,14 @@ export function countCards(db: Pick<Db, "select">, familyId: string): CardCounts
       failed: sql<number>`coalesce(sum(${kbDocuments.cardStatus} = 'failed'), 0)`,
     })
     .from(kbDocuments)
-    .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.status, "ready")))
+    .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.status, "ready"), eq(kbDocuments.trashed, false)))
     .get();
   return row ?? { ready: 0, outdated: 0, pending: 0, rewriting: 0, failed: 0 };
 }
 
 /** How many documents the worker still has to finish (GET /knowledge/status `working`, the
- *  settings' one progress bar with the device's own uploads): pending ones (it reads their text),
+ *  settings' one progress bar with the device's own uploads): pending ones with text a device read
+ *  (it reads that),
  *  ready ones with page scans it will transcribe (`scans`: it reads them at all; not forced ones
  *  only while `aiScans`), and, with `cards` (cards are written), ready ones whose card waits. */
 export function countWorking(
@@ -605,10 +687,10 @@ export function countWorking(
   const cardWaits = cards ? sql`${kbDocuments.cardStatus} = 'pending'` : sql`0`;
   const row = db
     .select({
-      n: sql<number>`coalesce(sum(${kbDocuments.status} = 'pending' or (${kbDocuments.status} = 'ready' and (${cardWaits} or ${openScan}))), 0)`,
+      n: sql<number>`coalesce(sum((${kbDocuments.status} = 'pending' and ${kbDocuments.reader} > ${UNREAD}) or (${kbDocuments.status} = 'ready' and (${cardWaits} or ${openScan}))), 0)`,
     })
     .from(kbDocuments)
-    .where(eq(kbDocuments.familyId, familyId))
+    .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.trashed, false)))
     .get();
   return row?.n ?? 0;
 }
@@ -627,7 +709,7 @@ export function rewriteCards(db: Db, familyId: string, { all }: { all: boolean }
   return db
     .update(kbDocuments)
     .set({ ...CARD_REWRITE, updatedAt: now })
-    .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.status, "ready"), which))
+    .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.status, "ready"), eq(kbDocuments.trashed, false), which))
     .run().changes;
 }
 
@@ -640,10 +722,12 @@ export function retryFailedCards(db: Pick<Db, "update">, familyId: string): numb
     .run().changes;
 }
 
-/** Deletes the documents whose file has been gone for MISSING_KEEP_MS (maintenance). */
+/** Deletes the documents whose file has been gone for MISSING_KEEP_MS (maintenance); those of
+ *  files on the server go with the file (lib/knowledge/files/cleanup.ts). */
 export function pruneMissingDocuments(db: Db, now: Date): number {
   const before = new Date(now.getTime() - MISSING_KEEP_MS);
   const gone = and(
+    isNull(kbDocuments.nodeId),
     inArray(kbDocuments.status, ["missing", "excluded"]),
     isNotNull(kbDocuments.missingSince),
     lt(kbDocuments.missingSince, before),

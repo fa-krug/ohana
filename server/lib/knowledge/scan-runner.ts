@@ -152,6 +152,7 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
           and(eq(kbPageScans.status, "running"), lte(kbPageScans.runUntil, now)),
         ),
         notInArray(kbDocuments.status, ["excluded", "missing"]),
+        eq(kbDocuments.trashed, false),
         eq(kbDocuments.hash, kbPageScans.hash),
         or(eq(kbPageScans.forced, true), eq(kbFolders.aiScans, true)),
       );

@@ -7,7 +7,11 @@ import { createApp } from "./app";
 const port = Number(process.env.PORT ?? 3000);
 const hostname = process.env.HOST ?? "0.0.0.0";
 
-const server = serve({ fetch: createApp({ db }).fetch, port, hostname }, (info) => {
+/** How long a request may take to arrive: a file of 100 MB over a slow line takes longer than
+ *  Node's five minutes. (Its headers still have to be there within a minute.) */
+const REQUEST_TIMEOUT_MS = 30 * 60 * 1000;
+
+const server = serve({ fetch: createApp({ db }).fetch, port, hostname, serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS } }, (info) => {
   console.log(`[http] Ohana ${serverVersion()} listening on ${hostname}:${info.port} (modules: ${enabledModules().join(", ")})`);
 });
 

@@ -13,6 +13,15 @@ x-env: &env
   # Passkeys: the domain and origin come from APP_URL.
   WEBAUTHN_RP_NAME: Ohana
   BACKUP_KEEP: ${BACKUP_KEEP:-14}
+  # Optional: the backup to S3-compatible storage (docs/self-hosting.md → Backups).
+  BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+  BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+  BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+  BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-}
+  BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+  BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+  BACKUP_S3_PATH_STYLE: ${BACKUP_S3_PATH_STYLE:-}
+  BACKUP_S3_ENCRYPTION_KEY: ${BACKUP_S3_ENCRYPTION_KEY:-}
   # Optional: allow the family's AI endpoint on the home network (e.g. Ollama).
   AI_ALLOW_PRIVATE_ENDPOINT: ${AI_ALLOW_PRIVATE_ENDPOINT:-}
   TZ: ${TZ:-Europe/Berlin}

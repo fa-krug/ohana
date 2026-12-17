@@ -34,6 +34,9 @@ import { handleChats } from "./chat-routes";
 import type { ChatEnv, RunnerEnv, Turn } from "./chats";
 import { DEFAULT_WINDOW } from "./context";
 import { retryFailedCards } from "@/lib/knowledge/documents";
+import { hasFiles } from "@/lib/knowledge/files/items";
+import { rootOf } from "@/lib/knowledge/files/tree";
+import { moduleEnabled } from "@/lib/server-info";
 import { getFolder } from "@/lib/knowledge/folders";
 import { knowledgeForUser } from "@/lib/knowledge/sources";
 import { letterInput, readLetter } from "./letter";
@@ -369,13 +372,17 @@ export async function prepareTurn(
   const search = searchOf(row, env);
   const stores = storesOf(env, family.id);
   const writes = row.allow_writes && role === "editor";
-  // The knowledge base: every member's tools read it; notes (a write tool) are
-  // written into the folder by the app, so only into the family's folder linked on the device.
+  // The knowledge base: every member's tools read it. Notes (a write tool) are written on the
+  // server when the family's files are there (or will be: the app knows them and has no folder
+  // linked), else into the folder by the app, so only into the family's linked on the device.
+  if (context.knowledgeFiles && moduleEnabled("knowledge")) rootOf(env.db, family.id); // its first note needs the top folder
   const knowledge = knowledgeForUser(env.db, family.id, chat.user_id);
   const knowledgeFolder =
     knowledge && context.knowledgeFolder && getFolder(env.db, family.id)?.id === context.knowledgeFolder
       ? context.knowledgeFolder
       : undefined;
+  const knowledgeFiles = knowledge && !!context.knowledgeFiles;
+  const filesOnServer = knowledge && (hasFiles(env.db, family.id) || (knowledgeFiles && !knowledgeFolder));
   const [types, categories, accounts, settings, window] = await Promise.all([
     stores.calendar.listTypes(family.id),
     stores.finance.listCategories(family.id),
@@ -397,8 +404,9 @@ export async function prepareTurn(
     reminders: !!context.reminders,
     appleCalendar: !!context.appleCalendar,
     knowledge,
-    knowledgeNotes: writes && !!knowledgeFolder,
-    knowledgePages: !!knowledgeFolder,
+    knowledgeNotes: writes && !!knowledgeFolder && !filesOnServer,
+    knowledgePages: !!knowledgeFolder || knowledgeFiles,
+    filesOnServer,
     mealTags: mealTagNames(env.db, family.id, context.lang),
     home: homeAddressOf(env.db, family.id),
     people: familyNames(env.db, family.id),
@@ -420,6 +428,8 @@ export async function prepareTurn(
       appleCalendar: context.appleCalendar,
       knowledge,
       knowledgeFolder,
+      knowledgeFiles,
+      filesOnServer,
       contextWindow: window || DEFAULT_WINDOW,
     },
     modelNet: env.modelNet,

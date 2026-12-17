@@ -26,7 +26,8 @@ info:
       assistant's settings or the assistant's memory (`/household/members|people|invites|notifications…`,
       `/ai/settings|models|test|memories`), read page scans with the AI or rewrite all the
       knowledge base's cards (`PATCH /knowledge/folder`, `PUT …/pages/{page}/scan`,
-      `POST /knowledge/cards`) or delete the family (403); every other route (the account, the administration, invites, other families, new families,
+      `POST /knowledge/cards`), change the family's files (anything but GET under
+      `/knowledge/files`) or delete the family (403); every other route (the account, the administration, invites, other families, new families,
       images) answers 403 "This token only works for the family's API.", and they can't
       create tokens.
     * **Session cookie** (`cookieAuth`): `ohana_session`, set by the server's sign-in pages.
@@ -143,15 +144,28 @@ tags:
       18:00 evening, server time; at most 3 hours late).
   - name: Knowledge base
     description: >-
-      An index of the family's paperwork folder (module `knowledge`): the app sends a manifest of
-      the folder's files and the text of those the server asks for; the worker cuts it into chunks
+      The family's paperwork (module `knowledge`): its files on the server (`/knowledge/files`,
+      with `files` in `GET /api/v1/server`; see *Files*), or a folder on the members' devices,
+      and an index of them. A device reads the text: of files on the server those `GET
+      /knowledge/files/unread` lists; of a linked folder it sends a manifest of the files and the
+      text of those the server asks for. The worker cuts it into chunks
       for the search, then, with the family's AI set up, makes a card per document (a summary,
       the document's date, whose it is, facts each with a verbatim quote checked against the
-      text, and every value it reports: lab results, grades, readings, a statement's figures). The files never reach the server, except, when the family turns it on (`aiScans`) or
-      an editor asks for it, pictures of the pages of PDFs and images, which the worker has
+      text, and every value it reports: lab results, grades, readings, a statement's figures). A linked folder's files never reach the server. When the family turns it on (`aiScans`) or
+      an editor asks for it, the app sends pictures of the pages of PDFs and images, which the worker has
       the family's AI transcribe and deletes once read. Members read it (the GET routes);
       every other knowledge route is the editors' (403 for viewers). Viewers never see excluded
       documents (not listed, `status=excluded` 403, 404 by id).
+  - name: Files
+    description: >-
+      The family's files on the server (module `knowledge`): a tree of folders and files below one
+      top folder (`root` works as its id), read by members, changed by editors. Each file has a
+      document of the knowledge base (`documentId`), whose path, name and tags follow it. Names
+      are NFC, unique in their folder whatever their case, never hidden (no leading `.`). What an
+      editor left out of the knowledge base doesn't exist for viewers: not listed, 404 by id,
+      `deleted` in the changes. A client keeps its copy in step with `GET …/anchor` (first), the
+      folders' children and then `GET …/changes`. The trash and earlier contents are kept for 30
+      days. A 409 about another file carries it as `item`.
   - name: Health
     description: >-
       Check-ups and vaccinations of the family's members (module `health`), worked out from their
@@ -662,6 +676,63 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
         "502": {$ref: "#/components/responses/BadGateway"}
+  /api/v1/me/push/files:
+    description: >-
+      Changed files, told to this device's File Provider extension (the family's files in Finder
+      and the Files app). The app registers the extension's PushKit token with the push relay as
+      `kind: "fileprovider"`, then gives the server the relay's token and its File Provider domain
+      of each family. When a family's files change, the server gathers the changes for some seconds
+      (at most 30) and has the relay send `{"container-identifier":
+      "NSFileProviderWorkingSetContainerItemIdentifier", "domain": "<domainId>"}`, on which the
+      system has the extension ask for the changes. The device that made the change is told as well.
+      Apart from `/api/v1/me/push`: either works without the other. Signing out (deleting the
+      token) removes the registration.
+    put:
+      tags: [Account]
+      operationId: registerPushFiles
+      summary: Register or renew this device for changed files
+      description: >-
+        Replaces all domains registered before. Families the account doesn't belong to are left
+        out; the answer says which were taken. A domain that is new is told once, whether or not
+        something changes.
+      security: [{bearerAuth: []}]
+      x-ohana-role: token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [relayToken, domains]
+              properties:
+                relayToken: {type: string, pattern: "^r1\\.[A-Za-z0-9_-]+$", maxLength: 2000}
+                domains:
+                  type: object
+                  maxProperties: 500
+                  description: Family id → the identifier of this device's domain for it (random, so it says nothing to the relay).
+                  additionalProperties: {type: string, pattern: "^[A-Za-z0-9_-]{1,64}$"}
+      responses:
+        "200":
+          description: Registered.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PushFiles"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      tags: [Account]
+      operationId: deletePushFiles
+      summary: Stop telling this device about changed files
+      security: [{bearerAuth: []}]
+      x-ohana-role: token
+      responses:
+        "200":
+          description: Not registered any more.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PushFiles"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
   /api/v1/me/badge:
     get:
       tags: [Account]
@@ -2886,9 +2957,9 @@ paths:
       summary: The family's knowledge folder, created on first use
       description: >-
         Idempotent (one folder per family). The app writes its id into the folder's marker file.
-        With `replace: true` (the device chose another folder) the old folder is deleted with its
-        documents, chunks and cards, and a new one with a new id is made (201); the old id answers
-        404 from then on.
+        With `replace: true` (the device chose another folder) the old folder is deleted with the
+        documents read from it, their chunks and cards, and a new one with a new id is made (201);
+        the old id answers 404 from then on. The documents of files on the server stay.
       x-ohana-role: editor
       requestBody:
         required: false
@@ -2948,7 +3019,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [folder, counts, chunks, cards, cardCounts, scans, aiScans, working]
+                required: [folder, counts, chunks, cards, cardCounts, scans, aiScans, working, files, backup]
                 properties:
                   folder:
                     oneOf:
@@ -2983,7 +3054,27 @@ paths:
                     description: >-
                       Documents the worker still has to finish: pending ones, ready ones with page
                       scans it will transcribe and, with `cards`, ready ones whose card waits. With
-                      the device's own uploads, the app's one progress bar.
+                      the device's own uploads, the app's one progress bar. Files no device has
+                      read yet (`files.unread`) don't count.
+                  files:
+                    type: object
+                    description: The files on the server (a viewer's without those left out).
+                    required: [count, bytes, trashed, unread, new]
+                    properties:
+                      count: {type: integer, description: Files outside the trash.}
+                      bytes: {type: integer, description: Their size together.}
+                      trashed: {type: integer, description: What was put in the trash (a folder counts once).}
+                      unread: {type: integer, description: Files whose text no device has read yet.}
+                      new: {type: integer, description: "Files the inbox brought that no editor has looked at yet (`isNew`)."}
+                  backup:
+                    type: object
+                    description: The server's backup to S3-compatible storage.
+                    required: [configured, lastAt, pending, error]
+                    properties:
+                      configured: {type: boolean}
+                      lastAt: {type: [string, "null"], format: date-time, description: When one last went through.}
+                      pending: {type: integer, description: Files that wait for it.}
+                      error: {type: [string, "null"], description: Why the last one failed; null once one goes through.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/families/{familyId}/knowledge/cards:
@@ -3042,7 +3133,8 @@ paths:
         counts as present (tags updated, nothing else; never asked for, never moved), an unknown
         one is ignored. A known path with the same hash whose text came from an older `reader`
         than the entry's: its text is needed again. An empty `files`
-        changes nothing (a folder the device can't read must not empty the index). At most 20 000
+        changes nothing (a folder the device can't read must not empty the index). The documents of
+        files on the server aren't touched, and what the server has as a file isn't asked for. At most 20 000
         files (else 413); a path listed twice (after NFC) is a 400.
       x-ohana-role: editor
       requestBody:
@@ -3104,6 +3196,10 @@ paths:
         - name: status
           in: query
           schema: {$ref: "#/components/schemas/KnowledgeStatus"}
+        - name: new
+          in: query
+          description: "`1`: only documents whose file is *New* (`isNew`)."
+          schema: {type: string, enum: ["1", "true"]}
         - name: cursor
           in: query
           description: The previous page's `nextCursor`.
@@ -3137,7 +3233,8 @@ paths:
         text is empty and this one isn't, or the text differs and comes from a newer `reader` or
         with `reread`. New text replaces the old: its chunks, card, page scans and `aiPages` go at
         once and the document waits for the worker (`pending`; an excluded one stays excluded).
-        At most 2000 pages and 2 MB of text (else 413).
+        At most 2000 pages and 2 MB of text (else 413). For a linked folder's files: contents the
+        server has as a file itself answer that file's document, unchanged.
       x-ohana-role: editor
       requestBody:
         required: true
@@ -3360,6 +3457,552 @@ paths:
                       properties:
                         tag: {type: string}
                         count: {type: integer}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  # ------------------------------------------------------------------ files
+  /api/v1/families/{familyId}/knowledge/files/items/{itemId}:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+      - $ref: "#/components/parameters/FileItemId"
+    get:
+      tags: [Files]
+      operationId: getFileItem
+      summary: A folder or file
+      x-ohana-role: viewer
+      responses:
+        "200": {$ref: "#/components/responses/FileItemResult"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [Files]
+      operationId: updateFileItem
+      summary: Rename, move, tag; whether an imported file was looked at
+      description: >-
+        Only the fields given change. With another name or folder the paths of everything below change
+        too. 409 when the name is taken there (`item` has it), a folder would go into itself, or it is in
+        the trash; 400 for the top folder.
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, maxLength: 255}
+                parentId: {type: string, description: "A folder's id, or `root`."}
+                tags: {type: array, maxItems: 50, items: {type: string, maxLength: 100}}
+                mtime: {type: integer, description: "ms since 1970."}
+                reviewed: {type: boolean, description: "true: an imported file isn't *New* any more (also without it once it is renamed or moved); false: it is again."}
+      responses:
+        "200": {$ref: "#/components/responses/FileItemResult"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/FileConflict"}
+    delete:
+      tags: [Files]
+      operationId: purgeFileItem
+      summary: Delete for good, only from the trash
+      description: >-
+        With what went there with it (earlier contents and the documents too); what was put in the trash on
+        its own before stays there. 409 outside the trash.
+      x-ohana-role: editor
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/families/{familyId}/knowledge/files/items/{itemId}/children:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+      - $ref: "#/components/parameters/FileItemId"
+    get:
+      tags: [Files]
+      operationId: listFileChildren
+      summary: A folder's contents, by name
+      description: >-
+        Of a folder in the trash: what went there with it.
+      x-ohana-role: viewer
+      parameters:
+        - name: cursor
+          in: query
+          description: The previous page's `nextCursor`.
+          schema: {type: string}
+        - name: limit
+          in: query
+          description: Larger values count as 1000.
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 200}
+      responses:
+        "200": {$ref: "#/components/responses/FileItemPage"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/files/items/{itemId}/content:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+      - $ref: "#/components/parameters/FileItemId"
+    get:
+      tags: [Files]
+      operationId: getFileContent
+      summary: A file's bytes
+      description: >-
+        Always `application/octet-stream` as an attachment. `ETag` is the hash in quotes; `If-None-Match`
+        answers 304, `Range` (one part; also with `If-Range`) 206 or 416.
+      x-ohana-role: viewer
+      parameters:
+        - name: version
+          in: query
+          description: The hash of earlier contents instead of the current ones.
+          schema: {type: string, pattern: "^[0-9a-fA-F]{64}$"}
+        - name: Range
+          in: header
+          schema: {type: string}
+          example: bytes=0-1048575
+      responses:
+        "200":
+          description: The whole file.
+          headers:
+            ETag: {schema: {type: string}, description: "`\"<hash>\"`"}
+            Accept-Ranges: {schema: {type: string, const: bytes}}
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "206":
+          description: The part asked for (`Content-Range`).
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "304": {description: The client has it already.}
+        "416": {description: "There is no such part (`Content-Range: bytes */<size>`)."}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    put:
+      tags: [Files]
+      operationId: replaceFileContent
+      summary: New contents for a file
+      description: >-
+        The contents it had become an earlier version; its text, card and page scans go until a device has read
+        the new ones. 409 with the file as it is now when its contents aren't `base` any more; the very
+        contents it has are fine. 422 when the bytes don't have `hash`.
+      x-ohana-role: editor
+      parameters:
+        - name: base
+          in: query
+          required: true
+          description: The hash of the contents the change was made to.
+          schema: {type: string, pattern: "^[0-9a-fA-F]{64}$"}
+        - name: hash
+          in: query
+          description: SHA-256 of the bytes sent.
+          schema: {type: string, pattern: "^[0-9a-fA-F]{64}$"}
+        - name: mtime
+          in: query
+          description: "ms since 1970 (default: now)."
+          schema: {type: integer}
+      requestBody:
+        required: true
+        description: The raw bytes, whatever the content type; at most 100 MB (104857600 bytes).
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "200": {$ref: "#/components/responses/FileItemResult"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/FileConflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "422": {$ref: "#/components/responses/FileHashMismatch"}
+  /api/v1/families/{familyId}/knowledge/files/items/{itemId}/text:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+      - $ref: "#/components/parameters/FileItemId"
+    put:
+      tags: [Files]
+      operationId: putFileText
+      summary: The text a device read from a file
+      description: >-
+        As `PUT /knowledge/documents` for the file's document: idempotent; with the same contents only a
+        newer `reader`, more text than none, or `reread` replaces the text there. 409 when the file has
+        other contents than `hash` by now or is in the trash.
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hash, pages]
+              properties:
+                hash: {type: string, description: The contents the text is of.}
+                reader: {type: integer, minimum: 1, default: 1, description: "The version of the app's reader."}
+                pages:
+                  type: array
+                  maxItems: 2000
+                  description: The text by page (none or empty ones when there is none to read).
+                  items: {type: string}
+                reread: {type: boolean, default: false}
+                scansChecked: {type: boolean, default: false}
+      responses:
+        "202":
+          description: Stored (or unchanged).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: {type: string, format: uuid, description: "The document's id (for its page scans)."}
+                  status: {$ref: "#/components/schemas/KnowledgeStatus"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+  /api/v1/families/{familyId}/knowledge/files/items/{itemId}/trash:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+      - $ref: "#/components/parameters/FileItemId"
+    post:
+      tags: [Files]
+      operationId: trashFileItem
+      summary: Put in the trash, a folder with what is in it
+      description: >-
+        Kept for 30 days. Its documents are neither listed nor found meanwhile. In the trash already: unchanged.
+      x-ohana-role: editor
+      responses:
+        "200": {$ref: "#/components/responses/FileItemResult"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/files/items/{itemId}/restore:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+      - $ref: "#/components/parameters/FileItemId"
+    post:
+      tags: [Files]
+      operationId: restoreFileItem
+      summary: Take out of the trash, with what went there with it
+      description: >-
+        Back where it was, or, when that folder is in the trash, into the nearest one above that isn't. A
+        name taken meanwhile gets a number, so this never conflicts. What was put in the trash on its own
+        before stays there. Outside the trash: unchanged.
+      x-ohana-role: editor
+      responses:
+        "200": {$ref: "#/components/responses/FileItemResult"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/files/items/{itemId}/versions:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+      - $ref: "#/components/parameters/FileItemId"
+    get:
+      tags: [Files]
+      operationId: listFileVersions
+      summary: The contents a file had before, the latest first
+      description: >-
+        Without the current ones; kept for 30 days after they were replaced.
+      x-ohana-role: viewer
+      responses:
+        "200":
+          description: The earlier versions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versions]
+                properties:
+                  versions:
+                    type: array
+                    items:
+                      type: object
+                      required: [hash, size, mtime, replacedAt]
+                      properties:
+                        hash: {type: string}
+                        size: {type: integer}
+                        mtime: {type: integer}
+                        replacedAt: {type: string, format: date-time}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/files/items/{itemId}/versions/{hash}/restore:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+      - $ref: "#/components/parameters/FileItemId"
+      - name: hash
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      tags: [Files]
+      operationId: restoreFileVersion
+      summary: Bring earlier contents back
+      description: >-
+        The current ones become an earlier version in turn.
+      x-ohana-role: editor
+      responses:
+        "200": {$ref: "#/components/responses/FileItemResult"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/families/{familyId}/knowledge/files/folders:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    post:
+      tags: [Files]
+      operationId: createFolder
+      summary: A new folder
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parentId, name]
+              properties:
+                parentId: {type: string, description: "A folder's id, or `root`."}
+                name: {type: string, maxLength: 255}
+      responses:
+        "201": {$ref: "#/components/responses/FileItemResult"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/FileConflict"}
+  /api/v1/families/{familyId}/knowledge/files/upload:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    put:
+      tags: [Files]
+      operationId: uploadFile
+      summary: A new file
+      description: >-
+        A document of a linked folder with the same contents becomes the file's (it keeps its id, text,
+        card and tags, and the file isn't *New*); else a device has to read it. 409 when the name is taken
+        without `rename`, or a part of `folder` is a file; 422 when the bytes don't have `hash`.
+      x-ohana-role: editor
+      parameters:
+        - name: name
+          in: query
+          required: true
+          description: The file name.
+          schema: {type: string, maxLength: 255}
+        - name: parentId
+          in: query
+          description: The folder's id.
+          schema: {type: string, default: root}
+        - name: folder
+          in: query
+          description: "A path below that folder, made as needed, e.g. `Versicherungen/Auto`."
+          schema: {type: string}
+        - name: hash
+          in: query
+          description: SHA-256 of the bytes sent (recommended).
+          schema: {type: string, pattern: "^[0-9a-fA-F]{64}$"}
+        - name: mtime
+          in: query
+          description: "ms since 1970 (default: now)."
+          schema: {type: integer}
+        - name: tags
+          in: query
+          description: 'A JSON list of tags, e.g. `["Auto"]`.'
+          schema: {type: string}
+        - name: ifNew
+          in: query
+          description: "`1`: a file outside the trash with the same contents answers instead (`duplicate`)."
+          schema: {type: string, enum: ["1", "true"]}
+        - name: rename
+          in: query
+          description: "`1`: a taken name gets a number (`Scan 2.pdf`)."
+          schema: {type: string, enum: ["1", "true"]}
+        - name: source
+          in: query
+          description: "`inbox`: the file is *New* until an editor has looked at it."
+          schema: {type: string, enum: [inbox]}
+      requestBody:
+        required: true
+        description: The raw bytes, whatever the content type; at most 100 MB (104857600 bytes).
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "201":
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item, duplicate]
+                properties:
+                  item: {$ref: "#/components/schemas/FileItem"}
+                  duplicate: {type: boolean}
+        "200":
+          description: The family has the contents already (`ifNew`).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item, duplicate]
+                properties:
+                  item: {$ref: "#/components/schemas/FileItem"}
+                  duplicate: {type: boolean}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/FileConflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "422": {$ref: "#/components/responses/FileHashMismatch"}
+  /api/v1/families/{familyId}/knowledge/files/lookup:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    get:
+      tags: [Files]
+      operationId: lookupFile
+      summary: The file with these contents, outside the trash
+      description: >-
+        404 when the bytes need sending.
+      x-ohana-role: viewer
+      parameters:
+        - name: hash
+          in: query
+          required: true
+          description: SHA-256 of the contents.
+          schema: {type: string, pattern: "^[0-9a-fA-F]{64}$"}
+      responses:
+        "200": {$ref: "#/components/responses/FileItemResult"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/files/anchor:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    get:
+      tags: [Files]
+      operationId: getFilesAnchor
+      summary: Where the changes are now
+      x-ohana-role: viewer
+      responses:
+        "200":
+          description: The anchor (opaque).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [anchor]
+                properties:
+                  anchor: {type: string}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/files/changes:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    get:
+      tags: [Files]
+      operationId: listFileChanges
+      summary: What changed since an anchor
+      description: >-
+        In the order it did, also what went to the trash (`trashed`); a page at a time while `more`, going on
+        with the answer's `anchor`. Something that changes again meanwhile comes again later. 410 when the
+        client has to read everything anew: an anchor from over 90 days ago with deletions since, of
+        another database, or of another role.
+      x-ohana-role: viewer
+      parameters:
+        - name: since
+          in: query
+          required: true
+          description: An anchor.
+          schema: {type: string}
+        - name: limit
+          in: query
+          description: Items and deletions together.
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 200}
+      responses:
+        "200":
+          description: The changes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, deleted, anchor, more]
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/FileItem"}}
+                  deleted: {type: array, description: "Deleted for good (for a viewer also: left out).", items: {type: string}}
+                  anchor: {type: string, description: Where to go on.}
+                  more: {type: boolean}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "410":
+          description: Read everything anew (`{error}`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /api/v1/families/{familyId}/knowledge/files/trash:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    get:
+      tags: [Files]
+      operationId: listFileTrash
+      summary: What was put in the trash, the latest first
+      description: >-
+        A folder's contents not one by one (its children list them).
+      x-ohana-role: viewer
+      parameters:
+        - name: cursor
+          in: query
+          description: The previous page's `nextCursor`.
+          schema: {type: string}
+        - name: limit
+          in: query
+          description: Larger values count as 1000.
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 200}
+      responses:
+        "200": {$ref: "#/components/responses/FileItemPage"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/files/unread:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    get:
+      tags: [Files]
+      operationId: listUnreadFiles
+      summary: Files a device should read the text of
+      description: >-
+        Those no device has read, PDFs and images (`pdf`, `jpg`, `jpeg`, `png`, `heic`, `heif`, `tif`,
+        `tiff`) an older reader than `reader` read, and, while the assistant reads the knowledge base
+        (`scans` and `aiScans` of the status), those read without `scansChecked` (with `reader` ≥ 2). Never
+        documents left out. A device that can't read one goes on with the next page.
+      x-ohana-role: viewer
+      parameters:
+        - name: reader
+          in: query
+          description: The version of the app's reader for PDFs and images.
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: cursor
+          in: query
+          description: The previous page's `nextCursor`.
+          schema: {type: string}
+        - name: limit
+          in: query
+          description: Larger values count as 1000.
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 200}
+      responses:
+        "200": {$ref: "#/components/responses/FileItemPage"}
+        "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
 
@@ -6572,6 +7215,12 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    FileItemId:
+      name: itemId
+      in: path
+      required: true
+      description: A folder's or file's id; `root` is the top folder.
+      schema: {type: string}
     ChatId:
       name: chatId
       in: path
@@ -6634,8 +7283,44 @@ components:
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
+    FileItemResult:
+      description: The folder or file.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [item]
+            properties:
+              item: {$ref: "#/components/schemas/FileItem"}
+    FileItemPage:
+      description: A page of folders and files.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items, nextCursor]
+            properties:
+              items: {type: array, items: {$ref: "#/components/schemas/FileItem"}}
+              nextCursor: {type: [string, "null"], description: "null on the last page."}
+    FileConflict:
+      description: >-
+        A taken name (`item`: what has it) or contents that changed meanwhile (`item`: the file as
+        it is now); without `item` for something in the trash or a folder into itself.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {type: string}
+              item: {$ref: "#/components/schemas/FileItem"}
+    FileHashMismatch:
+      description: The bytes don't have the hash given (`{error}`); nothing was stored.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
     PayloadTooLarge:
-      description: Too many files or pages, or too much text (`{error}`).
+      description: Too many files or pages, or too much text or data (`{error}`).
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
@@ -7004,7 +7689,7 @@ components:
     # ---------------------------------------------------------------- server / account
     ServerInfo:
       type: object
-      required: [name, version, apiVersion, modules, push, holidays]
+      required: [name, version, apiVersion, modules, push, holidays, files]
       properties:
         name: {type: string, const: Ohana}
         version: {type: string, description: "The server release, e.g. `0.1.0`."}
@@ -7026,6 +7711,9 @@ components:
         holidays:
           type: boolean
           description: Public and school holidays can be imported (`HOLIDAYS_URL` isn't empty).
+        files:
+          type: boolean
+          description: The family's files can be kept on the server (`/knowledge/files`; false with `knowledge` off, missing on an older server).
     PushDevice:
       type: object
       required: [registered, platform, mutedFamilyIds, lastSentAt, lastError]
@@ -7035,6 +7723,15 @@ components:
         mutedFamilyIds: {type: array, items: {type: string}}
         lastSentAt: {type: [string, "null"], format: date-time}
         lastError: {type: [string, "null"], description: "The relay's answer to the last failed push (`limited`, `error`)."}
+    PushFiles:
+      type: object
+      required: [registered, domains]
+      properties:
+        registered: {type: boolean}
+        domains:
+          type: object
+          description: Family id → domain, as registered.
+          additionalProperties: {type: string}
     User:
       type: object
       required: [id, email, name, preferredLanguage, onboardingStep, isAdmin, hasPassword, hasPasskey]
@@ -7789,10 +8486,13 @@ components:
         reader: {$ref: "#/components/schemas/KnowledgeFile/properties/reader"}
     KnowledgeDocumentSummary:
       type: object
-      required: [id, folderId, path, name, tags, size, mtime, hash, pages, aiPages, status, error, cardStatus, cardError, summary, docDate, person, indexedAt, missingSince, createdAt, updatedAt]
+      required: [id, folderId, nodeId, isNew, unread, path, name, tags, size, mtime, hash, pages, aiPages, status, error, cardStatus, cardError, summary, keywords, docDate, person, indexedAt, missingSince, createdAt, updatedAt]
       properties:
         id: {type: string, format: uuid}
         folderId: {type: string}
+        nodeId: {type: [string, "null"], description: "Its file on the server (`/knowledge/files/items/{nodeId}`); null for one only in a folder linked on a device."}
+        isNew: {type: boolean, description: "The inbox brought the file and no editor has looked at it yet."}
+        unread: {type: boolean, description: "No device has read the file's text yet (`status` pending, but it doesn't wait for the worker)."}
         path: {type: string}
         name: {type: string, description: "The path's last part."}
         tags:
@@ -7811,6 +8511,7 @@ components:
         cardStatus: {$ref: "#/components/schemas/KnowledgeCardStatus"}
         cardError: {type: [string, "null"], description: "Why the card failed (only with `cardStatus` failed)."}
         summary: {type: [string, "null"], description: "The card's: 2 to 4 sentences (from the worker, with the AI set up)."}
+        keywords: {type: array, items: {type: string}, description: "The card's search words; empty without a card."}
         docDate: {type: [string, "null"], format: date, description: "The card's: the document's own date."}
         person:
           description: Whose it is (the card's), while they are in the family.
@@ -7821,6 +8522,28 @@ components:
         missingSince: {type: [string, "null"], format: date-time}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+    FileItem:
+      type: object
+      required: [id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedAt, trashedWith, isNew, documentId, excluded, canEdit, version]
+      properties:
+        id: {type: string}
+        parentId: {type: [string, "null"], description: "null for the top folder only."}
+        kind: {type: string, enum: [folder, file]}
+        name: {type: string, description: "NFC; empty for the top folder."}
+        path: {type: string, description: "From the top folder, \"/\"-separated; in the trash where it was."}
+        hash: {type: [string, "null"], description: "SHA-256 of the contents (their version); null for a folder."}
+        size: {type: integer, description: "0 for a folder."}
+        mtime: {type: integer, description: "ms since 1970."}
+        createdAt: {type: string, format: date-time}
+        tags: {type: array, items: {type: string}}
+        trashed: {type: boolean, description: "In the trash, itself or with a folder above it."}
+        trashedAt: {type: [string, "null"], format: date-time, description: "When it was put there itself; null for what only lies in a trashed folder."}
+        trashedWith: {type: [string, "null"], description: "The item whose trashing put it there: its own id, or a folder's above it; null outside the trash. Restoring that item brings back everything with its id here."}
+        isNew: {type: boolean, description: "The inbox brought it and no editor has looked at it yet."}
+        documentId: {type: [string, "null"], description: "Its document in the knowledge base; null for a folder."}
+        excluded: {type: boolean, description: "Left out of the knowledge base (viewers don't get such files)."}
+        canEdit: {type: boolean, description: "The caller is an editor."}
+        version: {type: string, description: "Changes with anything else here."}
     KnowledgeDocument:
       allOf:
         - $ref: "#/components/schemas/KnowledgeDocumentSummary"
@@ -7964,6 +8687,7 @@ components:
         icon: {$ref: "#/components/schemas/SymbolName", description: "A note's icon, when it has one (the title is its comment)."}
         page: {type: integer, description: "A knowledge document found by its text: the page of its best passage (from 1)."}
         snippet: {type: string, description: "A knowledge document found by its text: the best passage's best part, plain text with \"…\" where it is cut."}
+        nodeId: {type: [string, "null"], description: "A knowledge document's file on the server (`/knowledge/files/items/{nodeId}`); null for one only in a folder linked on a device."}
 
     # ---------------------------------------------------------------- overview
     Dashboard:
@@ -9771,7 +10495,8 @@ components:
           description: >-
             Pages of a knowledge document the assistant wants to look at (`view_knowledge_pages`,
             only offered while the request names the family's knowledge folder linked on the
-            device). The turn waits for the client, which has the file: it renders the pages,
+            device or has `knowledgeFiles`). The turn waits for the client, which has the file or
+            loads it by `nodeId`: it renders the pages,
             uploads each (`PUT …/pages`) and answers (`POST …/pages`). With `auto` (the family's
             *Read with the assistant* is on) the app sends them without asking; else it asks the
             user first. A new message instead marks it `skipped`.
@@ -9781,6 +10506,7 @@ components:
             id: {type: string}
             summary: {type: string, example: "Look at pages 1–3 of “Befund.pdf”"}
             documentId: {type: string}
+            nodeId: {type: string, description: "Its file on the server, when it has one."}
             name: {type: string}
             path: {type: string, description: "Relative to the knowledge folder, NFC, \"/\"-separated."}
             hash: {type: string, description: "The document's SHA-256 as indexed."}
@@ -9888,7 +10614,15 @@ components:
           description: >-
             The id of the family's knowledge folder when it is linked on this device (never in the demo). The assistant's `edit_knowledge_notes` is offered only
             when it is the family's current folder and changes are on (so never to viewers);
-            `view_knowledge_pages` whenever it is.
+            `view_knowledge_pages` whenever it is. Once the family has files on the server, the
+            assistant writes notes there itself (`write_knowledge_notes`, undone like its other
+            changes) and `edit_knowledge_notes` is gone.
+        knowledgeFiles:
+          type: boolean
+          description: >-
+            The client loads documents' files from the server (`/knowledge/files/items/{nodeId}/content`):
+            `view_knowledge_pages` is offered without a linked folder, and without one notes are
+            written on the server also while the family has no file there yet.
     AppleCalendarContext:
       type: object
       description: >-
