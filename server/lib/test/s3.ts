@@ -31,6 +31,9 @@ export class FakeS3 {
   readonly uploads = new Map<string, { key: string; parts: Map<number, Buffer> }>();
   readonly requests: FakeRequest[] = [];
   pageSize = 1000;
+  /** The clock objects are stored by. */
+  now: () => Date = () => new Date();
+  readonly stored = new Map<string, Date>();
   /** Answers instead of the bucket (an error to throw: no connection). */
   intercept: (req: FakeRequest) => Response | Error | undefined = () => undefined;
   private nextUpload = 1;
@@ -112,11 +115,13 @@ export class FakeS3 {
       const sizes = parts.map((p) => p?.length);
       if (!parts.length || parts.includes(null) || sizes.slice(0, -1).some((s) => s !== sizes[0])) return xml(200, "<Error><Code>InvalidPart</Code></Error>");
       this.objects.set(key, Buffer.concat(parts as Buffer[]));
+      this.stored.set(key, this.now());
       this.uploads.delete(uploadId);
       return xml(200, "<CompleteMultipartUploadResult/>");
     }
     if (method === "PUT") {
       this.objects.set(key, body);
+      this.stored.set(key, this.now());
       return new Response(null, { status: 200 });
     }
     if (method === "DELETE") {
@@ -134,7 +139,7 @@ export class FakeS3 {
     const keys = [...this.objects.keys()].filter((k) => k.startsWith(query.get("prefix") ?? "") && k > after).sort();
     const page = keys.slice(0, this.pageSize);
     const more = keys.length > page.length;
-    const items = page.map((k) => `<Contents><Key>${escape(k)}</Key><Size>${this.objects.get(k)!.length}</Size></Contents>`).join("");
+    const items = page.map((k) => `<Contents><Key>${escape(k)}</Key><LastModified>${(this.stored.get(k) ?? this.now()).toISOString()}</LastModified><Size>${this.objects.get(k)!.length}</Size></Contents>`).join("");
     return xml(200, `<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>${more}</IsTruncated>${
       more ? `<NextContinuationToken>${escape(page[page.length - 1])}</NextContinuationToken>` : ""}${items}</ListBucketResult>`);
   }

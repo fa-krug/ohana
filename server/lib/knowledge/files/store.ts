@@ -10,7 +10,7 @@ import { kbDocuments, kbFilesState, kbNodes, kbNodeTombstones, kbPageScans, kbVe
 import { HttpError } from "@/lib/api/http";
 import { parseJsonArray } from "../documents";
 import { deleteScanFiles, scanPaths } from "../scan-files";
-import { collectBlobs, discardTemp, diskFull, placeBlob, type TempFile } from "./blobs";
+import { collectBlobs, discardTemp, diskFull, hasBlob, placeBlob, type TempFile } from "./blobs";
 import { bumpNodes, takeChanges, type FilesTx } from "./changes";
 import { addEntry, documentAtPath, dropLeftover, entryContentsChanged, knownDocument, updateEntry } from "./entries";
 import { fileWithHash } from "./items";
@@ -54,7 +54,7 @@ function editable(tx: FilesTx, familyId: string, id: string): NodeRow {
 }
 
 /** The name in this folder: free (409 with what has it otherwise), or with a number. */
-function nameIn(tx: FilesTx, parentId: string, name: string, kind: "folder" | "file", opts: { rename?: boolean; self?: string } = {}): string {
+export function nameIn(tx: FilesTx, parentId: string, name: string, kind: "folder" | "file", opts: { rename?: boolean; self?: string } = {}): string {
   const at = (key: string) => {
     const other = childByKey(tx, parentId, key);
     return other && other.id !== opts.self ? other : null;
@@ -65,7 +65,7 @@ function nameIn(tx: FilesTx, parentId: string, name: string, kind: "folder" | "f
   return name;
 }
 
-interface NewNode {
+export interface NewNode {
   kind: "folder" | "file";
   name: string;
   hash?: string;
@@ -75,7 +75,7 @@ interface NewNode {
   importedAt?: Date | null;
 }
 
-function insertNode(tx: FilesTx, familyId: string, parentId: string, n: NewNode, userId: string | null, now: Date): NodeRow {
+export function insertNode(tx: FilesTx, familyId: string, parentId: string, n: NewNode, userId: string | null, now: Date): NodeRow {
   return tx
     .insert(kbNodes)
     .values({
@@ -168,6 +168,8 @@ export function addReceived(
       const there = joinPath(input.folder ?? "", input.name);
       const same = input.ifNew ? fileWithHash(tx, familyId, temp.hash) : null;
       if (same) {
+        // Also what was there before may be damaged, or gone: from here on it isn't.
+        placeBlob(familyId, temp);
         if (moving) dropped = dropLeftover(tx, familyId, temp.hash, there);
         return { node: same, duplicate: true };
       }
@@ -237,6 +239,7 @@ export function replaceReceived(
       if (node.kind !== "file") throw new HttpError(400, "A folder has no contents");
       const mtime = input.mtime ?? now.getTime();
       if (node.hash === temp.hash) {
+        placeBlob(familyId, temp);
         if (input.mtime === undefined || node.mtime === mtime) return node;
         tx.update(kbNodes).set({ mtime }).where(eq(kbNodes.id, node.id)).run();
         updateEntry(tx, node.id, { mtime }, now);
@@ -264,6 +267,7 @@ export function restoreVersion(db: Db, familyId: string, id: string, hash: strin
       if (node.hash === hash) return node;
       const version = tx.select().from(kbVersions).where(and(eq(kbVersions.nodeId, node.id), eq(kbVersions.hash, hash))).get();
       if (!version) throw new HttpError(404, "Version not found");
+      if (!hasBlob(familyId, hash, version.size)) throw new HttpError(404, "The version's contents are missing on the server");
       dropped = setContents(tx, node, { hash, size: version.size, mtime: version.mtime }, now);
       return reload(tx, node.id);
     },
@@ -339,18 +343,39 @@ export function patchNode(db: Db, familyId: string, id: string, patch: NodePatch
 
 // ---- the trash ----
 
+/** Where something was in the trash before it was restored, to put it back there: the folder and name
+ *  it had, and whether it was there with that folder or on its own. */
+export interface TrashPlace {
+  parentId: string;
+  name: string;
+  withParent: boolean;
+}
+
 /** Puts a node in the trash, a folder with everything in it (what is there already stays there on
- *  its own). Something in the trash stays as it is. */
-export function trashNode(db: Db, familyId: string, id: string, now: Date): NodeRow {
+ *  its own). Something in the trash stays as it is. `place`: the undo of a restore. */
+export function trashNode(db: Db, familyId: string, id: string, now: Date, place?: TrashPlace): NodeRow {
   return db.transaction(
     (tx) => {
       const node = requireNode(tx, familyId, id);
       if (node.parentId === null) throw new HttpError(400, "The top folder can't be changed");
       if (node.trashedWith) return node;
       const ids = subtree(tx, node.id).filter((r) => r.trashedWith === null).map((r) => r.id);
-      setTrashed(tx, ids, node.id, now);
-      tx.update(kbNodes).set({ trashedAt: now }).where(eq(kbNodes.id, node.id)).run();
-      bumpNodes(tx, familyId, ids, now);
+      let above: NodeRow | null = null;
+      if (place) {
+        above = requireNode(tx, familyId, place.parentId);
+        if (above.kind !== "folder") throw new HttpError(400, "The parent isn't a folder");
+        if (above.id === node.id || ancestors(tx, above).some((a) => a.id === node.id)) throw new HttpError(409, "A folder can't be moved into itself");
+        if (place.withParent && !above.trashedWith) throw new HttpError(409, "The folder isn't in the trash any more");
+      }
+      const alone = !place?.withParent;
+      setTrashed(tx, ids, alone ? node.id : above!.trashedWith, now);
+      if (alone) tx.update(kbNodes).set({ trashedAt: now }).where(eq(kbNodes.id, node.id)).run();
+      if (!place) bumpNodes(tx, familyId, ids, now);
+      else {
+        // In the trash names may be taken twice.
+        tx.update(kbNodes).set({ parentId: place.parentId, name: place.name, nameKey: nameKey(place.name) }).where(eq(kbNodes.id, node.id)).run();
+        moved(tx, familyId, reload(tx, node.id), now);
+      }
       return reload(tx, node.id);
     },
     { behavior: "immediate" },

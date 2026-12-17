@@ -73,9 +73,11 @@ function requireFiles(ctx: ToolContext): void {
   if (!ctx.filesOnServer) throw new HttpError(403, "The family's files aren't on the server");
 }
 
-/** Changes are an editor's, checked again as the tool runs. */
+/** Changes are an editor's, checked again as the tool runs, and never an agent token's: it may read
+ *  the family's files, not change them (lib/auth/token-scope.ts). */
 function requireEditor(ctx: ToolContext): void {
   requireFiles(ctx);
+  if (ctx.agent) throw new HttpError(403, "An AI agent can't change the family's files: the user does that in the app");
   if (getRole(ctx.db, ctx.familyId, ctx.userId!) !== "editor") throw new HttpError(403, "The user can only view this family");
 }
 
@@ -162,7 +164,12 @@ function applyOp(db: Db, familyId: string, o: Record<string, unknown>, userId: s
     case "restore": {
       const node = nodeOf(db, familyId, o.item);
       const after = restoreNode(db, familyId, node.id, now);
-      return { node: after, undo: node.trashedWith ? { method: "POST", path: itemPath(node.id, "/trash") } : null };
+      if (!node.trashedWith) return { node: after, undo: null };
+      // Back to its very place, when that isn't where it would go by itself.
+      const alone = node.trashedWith === node.id;
+      const moved = !alone || after.parentId !== node.parentId || after.name !== node.name;
+      const body = { parentId: node.parentId, name: node.name, withParent: !alone };
+      return { node: after, undo: { method: "POST", path: itemPath(node.id, "/trash"), ...(moved ? { body } : {}) } };
     }
     default:
       throw new HttpError(400, "op must be create_folder, rename, move, tag, trash, restore or reviewed");
@@ -256,6 +263,7 @@ export const knowledgeFileTools: Record<string, Tool> = {
 
   change_knowledge_files: {
     write: true,
+    notForAgents: true,
     needsKnowledge: true,
     needsFilesOnServer: true,
     spec: {
@@ -316,6 +324,7 @@ export const knowledgeFileTools: Record<string, Tool> = {
 
   write_knowledge_notes: {
     write: true,
+    notForAgents: true,
     needsKnowledge: true,
     needsFilesOnServer: true,
     spec: {

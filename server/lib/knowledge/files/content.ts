@@ -34,7 +34,7 @@ function matches(header: string | null, etag: string): boolean {
   return !!header && header.split(",").some((t) => t.trim() === "*" || t.trim().replace(/^W\//, "") === etag);
 }
 
-export async function serveContents(req: Request, familyId: string, file: { hash: string; name: string }): Promise<Response> {
+export async function serveContents(req: Request, familyId: string, file: { hash: string; name: string; size: number }): Promise<Response> {
   const etag = `"${file.hash}"`;
   const headers: Record<string, string> = {
     ...CORS,
@@ -55,6 +55,10 @@ export async function serveContents(req: Request, familyId: string, file: { hash
   });
   try {
     const { size } = await handle.stat();
+    if (size !== file.size) {
+      console.error(`[files] the contents ${file.hash} of family ${familyId} are damaged`);
+      throw new HttpError(404, "The file's contents are missing on the server");
+    }
     const ifRange = req.headers.get("if-range");
     const range = ifRange && ifRange.trim() !== etag ? null : parseRange(req.headers.get("range"), size);
     if (range === "none") {

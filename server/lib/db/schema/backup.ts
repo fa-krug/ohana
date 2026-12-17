@@ -17,14 +17,27 @@ export const backupObjects = sqliteTable(
   (t) => ({ backupObjectsGoneIdx: index("backup_objects_gone_idx").on(t.goneSince) }),
 );
 
-/** How the backup is doing (one row, id 1): the last complete run, the newest database copy in the
- *  bucket, what still waits and the last error (null once a run goes through). */
+/** How the backup is doing (one row, id 1): the last complete run, the newest nightly database copy in
+ *  the bucket, what still waits and the last error (null once a run goes through), a sentence for
+ *  every member of every family: no path, no id, no address (those are in the worker's log). */
 export const backupState = sqliteTable("backup_state", {
   id: integer("id").primaryKey(),
   lastAt: integer("last_at", { mode: "timestamp_ms" }),
   /** The newest database copy in the bucket: ohana-YYYY-MM-DD.db. */
   lastDatabase: text("last_database"),
+  /** When the newest database copy went up: a nightly one, or one between the nights. */
+  databaseAt: integer("database_at", { mode: "timestamp_ms" }),
+  /** The state of all families' files (a hash of kb_files_state) the last copy between the nights
+   *  was made with: another one by now, and the next is due. */
+  filesState: text("files_state"),
   pending: integer("pending").notNull().default(0),
   error: text("error"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/** Families deleted whose files under MEDIA_ROOT may still be there: written with the deletion, gone
+ *  once the files are. A server that died in between finishes at the next cleanup. */
+export const deletedFamilies = sqliteTable("deleted_families", {
+  familyId: text("family_id").primaryKey(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }).notNull(),
 });

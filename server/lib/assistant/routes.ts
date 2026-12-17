@@ -430,6 +430,7 @@ export async function prepareTurn(
       knowledgeFolder,
       knowledgeFiles,
       filesOnServer,
+      agent: !!context.agent,
       contextWindow: window || DEFAULT_WINDOW,
     },
     modelNet: env.modelNet,

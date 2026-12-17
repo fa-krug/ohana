@@ -122,6 +122,9 @@ export interface ChatContext {
   knowledgeFolder?: string;
   /** The app loads documents' files from the server (view_knowledge_pages needs no folder then). */
   knowledgeFiles?: boolean;
+  /** The request came with an agent token (lib/auth/token-scope.ts): set by the routes with every
+   *  message, answer and waiting message, never taken from the body. */
+  agent?: boolean;
 }
 
 /** The context the app sent, checked; the server's day (and its year) as a fallback. */
@@ -342,8 +345,9 @@ export function systemPrompt(input: {
   knowledgeNotes?: boolean;
   /** view_knowledge_pages is there (the knowledge folder is linked on the device). */
   knowledgePages?: boolean;
-  /** The tools for the files on the server are there. */
+  /** The tools for the files on the server are there (with an agent token only the reading one). */
   filesOnServer?: boolean;
+  agent?: boolean;
   /** The assistant's memory (lib/assistant/memories.ts memoriesForPrompt): modules on this
    *  server only. */
   memories?: { module: string; items: { id: string; text: string }[] }[];
@@ -449,7 +453,7 @@ for one member or nobody, at a time or in a part of the day (morning, day, eveni
 starts is the family's: get_chores' dayParts, changed with set_day_parts). They live in Ohana, not
 in Reminders. set_chore_done ticks off a single chore, or one day of a repeating one
 (day). Whoever subscribed to a chore gets a notification when it is due (the one who adds it).
-${moduleEnabled("health") ? HEALTH_TEXT : ""}${input.knowledge ? knowledgeText(!!input.knowledgeNotes, !!input.knowledgePages, input.readOnly === "viewer", input.filesOnServer ? (input.writes ? "write" : "read") : null) : ""}${memoryText(input.memories ?? [], input.writes)}
+${moduleEnabled("health") ? HEALTH_TEXT : ""}${input.knowledge ? knowledgeText(!!input.knowledgeNotes, !!input.knowledgePages, input.readOnly === "viewer", input.filesOnServer ? (input.writes && !input.agent ? "write" : "read") : null) : ""}${memoryText(input.memories ?? [], input.writes)}
 ## Reminders
 ${
     input.reminders
@@ -697,6 +701,7 @@ export async function runChat(opts: {
     knowledgeNotes: !!ctx.knowledgeFolder && !ctx.filesOnServer,
     knowledgePages: !!ctx.knowledgeFolder || !!ctx.knowledgeFiles,
     filesOnServer: !!ctx.filesOnServer,
+    agent: !!ctx.agent,
   });
   const allowed = new Set(tools.map((t) => t.function.name));
   const messages: ChatMessage[] = [{ role: "system", content: opts.system }, ...opts.history];

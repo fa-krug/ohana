@@ -125,11 +125,13 @@ describe("the client", () => {
   it("lists every page", async () => {
     const s3 = new FakeS3();
     s3.pageSize = 3;
+    const at = new Date("2026-11-01T03:04:05Z");
+    s3.now = () => at;
     for (let i = 0; i < 8; i++) s3.objects.set(`ohana/db/${i}&<`, Buffer.alloc(i));
     s3.objects.set("ohana/media/x", Buffer.alloc(1));
     const found = [];
     for await (const object of make(s3).list("db/")) found.push(object);
-    expect(found).toEqual([...Array(8).keys()].map((i) => ({ key: `db/${i}&<`, size: i })));
+    expect(found).toEqual([...Array(8).keys()].map((i) => ({ key: `db/${i}&<`, size: i, modified: at.getTime() })));
     expect(s3.count("GET")).toBe(3);
     s3.intercept = () => new Response("<html>Sign in to the Wi-Fi</html>");
     await expect(make(s3).list("db/").next()).rejects.toThrow("isn't a list");

@@ -4,7 +4,8 @@
 //
 // The database gets its name last, so a restore that broke off (no connection) left none and can
 // simply be started again; files already there and whole aren't fetched twice. Every document's
-// SHA-256 is checked, and whether all contents the database refers to are there.
+// SHA-256 is checked, and whether all contents the database refers to are there. Contents it doesn't
+// know (added after the copy) become files in a folder "Recovered" (lib/knowledge/files/recover.ts).
 
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
@@ -12,9 +13,10 @@ import { mkdir, open, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "@/lib/db/schema";
 import { renewFilesEpochs } from "@/lib/knowledge/files/changes";
-import { BACKUP_NAME } from "@/lib/maintenance/backup";
+import { recoverContents } from "@/lib/knowledge/files/recover";
 import { S3Client, S3Error, type S3Object } from "./client";
 import type { BackupS3Config } from "./config";
 import { decrypt, DecryptError } from "./crypto";
@@ -30,7 +32,8 @@ export interface RestoreOptions {
   client: S3Client;
   databaseFile: string;
   mediaRoot: string;
-  /** "YYYY-MM-DD": that day's copy; default: the newest. */
+  /** "YYYY-MM-DD": that night's copy (without one, the day's last); "YYYY-MM-DDTHHMM": one between the
+   *  nights. Default: the newest of all. */
   date?: string;
   log?: (msg: string) => void;
 }
@@ -45,6 +48,10 @@ export interface RestoreResult {
   damaged: string[];
   /** Documents the database refers to whose contents aren't there: files/<family>/<2>/<hash>. */
   missing: string[];
+  /** Files added after the copy was made: now in "Recovered", by number. */
+  recovered: number;
+  /** Contents of families the copy doesn't know; on the disk, but nobody's. */
+  unknown: string[];
 }
 
 /** Why a restore can't start; nothing was changed. */
@@ -67,8 +74,9 @@ export async function restoreBackup(opts: RestoreOptions): Promise<RestoreResult
     const result = await fetchMedia(opts, objects, log);
     const missing = [];
     for (const path of referred) if (!existsSync(join(mediaRoot, path))) missing.push(path);
+    const extra = recover(unfinished, mediaRoot);
     await rename(unfinished, databaseFile);
-    return { database: name, ...result, documents: referred.length, missing };
+    return { database: name, ...result, documents: referred.length, missing, ...extra };
   } finally {
     for (const end of ["", "-wal", "-shm", "-journal"]) await rm(`${unfinished}${end}`, { force: true });
   }
@@ -91,12 +99,24 @@ async function pickCopy({ client, config, date }: RestoreOptions, objects: Backu
         : "The backup in the bucket is encrypted: set the BACKUP_S3_ENCRYPTION_KEY it was made with",
     );
   }
-  if (date === undefined) return copies[copies.length - 1];
-  const wanted = copies.find((c) => BACKUP_NAME.exec(c)?.[1] === date);
-  if (!wanted) {
-    throw new RestoreError(`There is no copy of ${date}. There are: ${copies.map((c) => BACKUP_NAME.exec(c)?.[1]).join(", ")}`);
+  if (date === undefined) return copies[copies.length - 1].name;
+  const wanted = copies.find((c) => c.label === date) ?? copies.findLast((c) => c.label.startsWith(`${date}T`));
+  if (!wanted) throw new RestoreError(`There is no copy of ${date}. There are: ${copies.map((c) => c.label).join(", ")}`);
+  return wanted.name;
+}
+
+/** Makes files of the contents the copy doesn't know. It may be from before an update: then it gets
+ *  the migrations the server would apply at its start. */
+function recover(file: string, mediaRoot: string): { recovered: number; unknown: string[] } {
+  const sqlite = new Database(file);
+  try {
+    sqlite.pragma("foreign_keys = ON");
+    const db = drizzle(sqlite, { schema });
+    migrate(db, { migrationsFolder: "./drizzle" });
+    return recoverContents(db, mediaRoot, new Date());
+  } finally {
+    sqlite.close();
   }
-  return wanted;
 }
 
 /** Writes a stream to `file` by way of a temporary one beside it: there whole, or not at all. */

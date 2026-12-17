@@ -702,6 +702,7 @@ export class Runner {
             id: data.id,
             summary: data.summary,
             documentId: data.documentId,
+            ...(data.nodeId ? { nodeId: data.nodeId } : {}),
             name: data.name,
             path: data.path,
             hash: data.hash,

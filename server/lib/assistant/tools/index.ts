@@ -84,7 +84,8 @@ export function toolEnabled(name: string): boolean {
  *  calendars), without the knowledge tools unless the user may use the knowledge base (members, a folder),
  *  without the app's notes tool unless it has the family's knowledge folder linked, without
  *  looking at pages unless the app can get at the files (that folder, or `knowledgePages`), without
- *  the tools for files unless they are on the server, and without those of modules the server
+ *  the tools for files unless they are on the server, without those an agent token's turn may not
+ *  use (`agent`), and without those of modules the server
  *  turned off. */
 export function toolsFor(opts: {
   writes: boolean;
@@ -95,6 +96,7 @@ export function toolsFor(opts: {
   knowledgeNotes?: boolean;
   knowledgePages?: boolean;
   filesOnServer?: boolean;
+  agent?: boolean;
 }): ToolSpec[] {
   return Object.values(TOOLS)
     .filter(
@@ -107,6 +109,7 @@ export function toolsFor(opts: {
         (opts.knowledgeNotes || !t.needsKnowledgeNotes) &&
         (opts.knowledgeNotes || opts.knowledgePages || !t.needsKnowledgePages) &&
         (opts.filesOnServer || !t.needsFilesOnServer) &&
+        (!opts.agent || !t.notForAgents) &&
         toolEnabled(t.spec.name),
     )
     .map((t) => ({ type: "function", function: t.spec }));

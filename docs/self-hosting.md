@@ -226,11 +226,19 @@ To go back to one of these copies: `docker compose stop`, replace `ohana.db` in 
 the same `AUTH_SECRET` / `ENCRYPTION_KEY` it was made with, or the stored AI keys and channel
 tokens have to be entered again.
 
+The server notices at its start that the database is an older one (it keeps a small
+`files-state.json` beside it, leave that where it is): the apps then read the family's files anew.
+Files added after the copy was made are still in `media/`, but the old database doesn't know their
+names; they turn up in the folder **Recovered** at the top of the family's files, marked *New* and
+named by the beginning of their SHA-256. Rename and file them, or put them in the trash.
+
 ### Backup to S3-compatible storage
 
 The worker can send everything worth keeping to a bucket at AWS, Cloudflare R2, Backblaze B2,
 Hetzner, your own MinIO or any other service that speaks S3: each document and photo within
-about a minute after it was added, and every night's database copy. Make a **private** bucket and a
+about a minute after it was added, every night's database copy, and one in between within about an
+hour after documents changed (at most one an hour), so that a lost server doesn't take the names
+and folders of the day's documents with it. Make a **private** bucket and a
 key that may list, read, write and delete in it, then put into `.env`:
 
 ```bash
@@ -252,17 +260,28 @@ BACKUP_S3_ENCRYPTION_KEY=…   # openssl rand -base64 32
 | MinIO | e.g. `http://192.168.1.10:9000` | `us-east-1` |
 
 `docker compose up -d` applies it; `docker compose logs ohana-worker` shows lines beginning with
-`[backup]`, and *Settings → Knowledge* in the app when the last backup went through or why it didn't.
+`[backup]`, and *Settings → Knowledge* in the app when the last backup went through or that it didn't.
+The app shows that to every member of every family, so it names no file and no address: the log does.
+
+**When a document is missing on the server** although the database has it (a damaged disk, a folder
+deleted by hand), the worker fetches it back from the bucket and checks its SHA-256. While it can't,
+the app says "1 document is missing on the server" and the copy in the bucket stays, however long.
+Importing the same file again puts it back too. If *all* documents are gone and only an empty folder
+`media/files` is left, that looks like a disk that isn't mounted and nothing is fetched: mount it, or
+delete the empty folder to have the documents fetched. If the whole `media/` folder was lost while the
+database is fine: `docker compose down`, move `ohana.db` (with `-wal` and `-shm`) out of the volume, run
+`restore-s3` as below, then put your own `ohana.db` back in place of the restored one.
 
 - **The encryption key** is optional but recommended: with it, the storage only holds encrypted
-  objects with meaningless names. It sees how many there are, how large, and the days of the
-  database copies. **Write the key down somewhere that isn't this server** (a password manager),
+  objects with meaningless names. It sees how many there are, how large, and the days (and times)
+  of the database copies. **Write the key down somewhere that isn't this server** (a password manager),
   together with `AUTH_SECRET` / `ENCRYPTION_KEY`. If it is lost, the backup is worthless; nobody can
   recover it. Without encryption, whoever can read the bucket can read every document.
 - **Setting or changing the key later** starts a new backup beside the old one, in a folder of its
   own. Delete the old one (`media/` and `db/`, or the other `encrypted-…` folder) in the storage once
   the app says the backup is complete.
-- **How long things stay:** the newest `BACKUP_KEEP` database copies. A document or photo deleted in
+- **How long things stay:** the newest `BACKUP_KEEP` nightly database copies and the newest five of
+  those in between. A document or photo deleted in
   Ohana stays in the bucket for 30 more days, longer only while one of these copies still needs it.
 - **One bucket folder per server:** two servers with the same `BACKUP_S3_PREFIX` would mix up and
   delete each other's copies.
@@ -274,15 +293,17 @@ BACKUP_S3_ENCRYPTION_KEY=…   # openssl rand -base64 32
 
 ```bash
 docker compose run --rm ohana restore-s3                      # the newest database copy
-docker compose run --rm ohana restore-s3 --date 2026-11-01    # or the one of a day
+docker compose run --rm ohana restore-s3 --date 2026-11-01    # or the one of a night
 docker compose up -d
 ```
 
 It only writes into a volume without a database. On a server that still has one, run `docker compose
 down` and move `ohana.db` (with `ohana.db-wal` and `ohana.db-shm`) out of the volume first. The
 documents and photos come back too, each document checked against its SHA-256, and the command says
-what is missing or damaged and then ends with an error. If the connection breaks off, run it again: it goes
-on where it was. What was entered after the database copy was made is lost. The apps stay signed in if
+what is missing or damaged and then ends with an error. Documents added after the copy was made are
+in the folder **Recovered**, as described above; the command says how many. (`--date
+2026-11-01T1430` takes a copy from between the nights; a date that doesn't exist lists them all.) If the connection breaks off, run it again: it goes
+on where it was. What else was entered after the database copy was made is lost. The apps stay signed in if
 they were when the copy was made.
 
 **Try it once**, before you need it: on another machine (or with another volume) with the same

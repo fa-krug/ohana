@@ -1,14 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { backupObjects, backupState, kbFilesState, kbNodes, kbVersions } from "@/lib/db/schema";
+import { bumpNodes } from "@/lib/knowledge/files/changes";
+import { rootOf } from "@/lib/knowledge/files/tree";
 import { backupDatabase } from "@/lib/maintenance/backup";
 import { S3BackupRunner } from "@/lib/maintenance/s3/backup";
 import { S3Client } from "@/lib/maintenance/s3/client";
@@ -16,6 +18,9 @@ import type { BackupS3Config } from "@/lib/maintenance/s3/config";
 import { restoreBackup, type RestoreOptions } from "@/lib/maintenance/s3/restore";
 import { makeFamily, makeUser } from "@/lib/test/factories";
 import { FakeS3, S3_CONFIG, s3Error } from "@/lib/test/s3";
+
+// Real databases, copied many times: slow on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 const DAY = 24 * 60 * 60_000;
 const START = new Date("2026-11-01T04:00:00Z");
@@ -43,8 +48,10 @@ beforeEach(() => {
   db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: "./drizzle" });
   s3 = new FakeS3();
+  s3.now = () => now;
   now = START;
   logs = [];
+  family = null;
 });
 
 afterEach(() => {
@@ -65,6 +72,22 @@ function blob(bytes: Buffer, family = "family-aaaa"): string {
   const path = `files/${family}/${hash.slice(0, 2)}/${hash}`;
   put(path, bytes);
   return path;
+}
+let family: string | null = null;
+/** A document of the family: a file the database knows, with its contents on the disk; its path. */
+function document(bytes: Buffer | string, name = "a.pdf"): string {
+  family ??= makeFamily(db, makeUser(db).id).id;
+  const path = blob(Buffer.from(bytes), family);
+  addNode(path, name, Buffer.byteLength(bytes));
+  return path;
+}
+function addNode(path: string, name: string, size: number): void {
+  const [, familyId] = path.split("/");
+  const root = rootOf(db, familyId);
+  bumpNodes(db, familyId, [root.id], now);
+  db.insert(kbNodes).values({
+    id: name, familyId, parentId: root.id, kind: "file", name, nameKey: name, hash: path.slice(-64), size, change: 1, createdAt: now, updatedAt: now,
+  }).run();
 }
 const nightly = (keep = 14) => backupDatabase(sqlite, backups, now, keep);
 const later = (ms: number) => (now = new Date(now.getTime() + ms));
@@ -137,7 +160,8 @@ describe("a run", () => {
       },
     });
     expect(await tick(half)).toBe(false);
-    expect(state()).toMatchObject({ error: "The backup isn't set up completely: BACKUP_S3_BUCKET missing", lastAt: null });
+    expect(state()).toMatchObject({ error: "The backup isn't set up correctly: the server's log says why", lastAt: null });
+    expect(logs.join("\n")).toContain("BACKUP_S3_BUCKET missing");
   });
 
   it("runs one at a time and ends when the worker stops, to go on later", async () => {
@@ -178,8 +202,9 @@ describe("failures", () => {
     s3.intercept = (q) => (q.key.endsWith("/2.webp") ? s3Error(403, "AccessDenied", "Not yours") : undefined);
     await tick(r);
     expect(s3.keys().filter((k) => k.startsWith("db/"))).toEqual([]);
-    expect(state()).toMatchObject({ error: "The storage refused PUT: 403 AccessDenied: Not yours", lastAt: null, lastDatabase: null });
+    expect(state()).toMatchObject({ error: "The backup storage refused it (403)", lastAt: null, lastDatabase: null });
     expect(state()!.pending).toBeGreaterThanOrEqual(2); // the file and the copy
+    expect(logs.join("\n")).toContain("The storage refused PUT: 403 AccessDenied: Not yours");
     expect(logs.join("\n")).not.toContain(S3_CONFIG.secretAccessKey);
 
     later(59_000);
@@ -205,7 +230,8 @@ describe("failures", () => {
     expect(s3.keys()).toEqual(["db/ohana-2026-11-01.db", "media/recipes/1.webp"]);
     expect(s3.uploads.size).toBe(0);
     expect(state()).toMatchObject({ lastAt: null, pending: 1, lastDatabase: "ohana-2026-11-01.db" });
-    expect(state()!.error).toBe(`1 file couldn't be backed up: ${doc}: The contents don't have their SHA-256: the file is damaged`);
+    expect(state()!.error).toBe("1 file couldn't be backed up");
+    expect(logs.join("\n")).toContain(`${doc}: The contents don't have their SHA-256: the file is damaged`);
   });
 
   it("notice a media folder that isn't mounted, without counting anything as gone", async () => {
@@ -217,7 +243,7 @@ describe("failures", () => {
       if (there) mkdirSync(media); // the empty mount point
       later(DAY);
       await tick(r);
-      expect(state()!.error).toBe("The media folder is empty although files were backed up: is its disk mounted?");
+      expect(state()!.error).toBe("The media folder is empty: is its disk mounted?");
       expect(row("recipes/1.webp")!.goneSince).toBeNull();
     }
     rmSync(media, { recursive: true });
@@ -296,6 +322,296 @@ describe("what is gone", () => {
     await tick(runner(S3_CONFIG, 0));
     expect(s3.keys().filter((k) => k.startsWith("db/"))).toHaveLength(3);
     expect(s3.keys()).toContain("media/recipes/2.webp");
+  });
+});
+
+describe("documents the database knows", () => {
+  const HOUR = 60 * 60_000;
+  const onDisk = (path: string) => (existsSync(join(media, path)) ? readFileSync(join(media, path)).toString() : null);
+
+  it.each([["not encrypted", S3_CONFIG], ["encrypted", ENCRYPTED]])("come back from the bucket when they vanish from the disk (%s)", async (_, config) => {
+    const doc = document("contract");
+    put("recipes/1.webp", "soup");
+    const r = runner(config);
+    await tick(r);
+    remove(doc);
+    later(60_000);
+    await tick(r);
+    expect(onDisk(doc)).toBe("contract");
+    expect(row(doc)).toMatchObject({ size: 8, goneSince: null });
+    expect(state()).toMatchObject({ error: null, lastAt: now });
+    expect(logs.join("\n")).toContain(doc);
+  });
+
+  it("are never deleted from the bucket, and said to be missing, while they can't be fetched", async () => {
+    const doc = document("contract");
+    const other = document("letter", "b.pdf");
+    const r = runner(S3_CONFIG, 0);
+    await tick(r);
+    remove(doc);
+    s3.intercept = (q) => (q.method === "GET" && q.key.endsWith(doc.slice(-64)) ? s3Error(403, "AccessDenied") : undefined);
+    later(60_000);
+    await tick(r);
+    expect(state()).toMatchObject({ error: "1 document is missing on the server", lastAt: now, pending: 0 });
+    // It doesn't hold up the rest: no waiting, nothing asked for again every minute.
+    s3.forget();
+    put("recipes/1.webp", "soup");
+    later(60_000);
+    await tick(r);
+    expect(s3.keys()).toContain("media/recipes/1.webp");
+    expect(s3.count("GET")).toBe(0);
+    for (let day = 0; day < 40; day++) {
+      later(DAY);
+      await tick(r);
+    }
+    expect(s3.keys()).toContain(`media/${doc}`);
+    expect(row(doc)!.goneSince).toBeNull();
+    expect(onDisk(other)).toBe("letter");
+    s3.intercept = () => undefined;
+    later(2 * HOUR);
+    await tick(r);
+    expect(onDisk(doc)).toBe("contract");
+    expect(state()!.error).toBeNull();
+  });
+
+  it("aren't taken from a damaged copy, and one cut off on the disk is replaced", async () => {
+    const doc = document("contract");
+    const r = runner();
+    await tick(r);
+    put(doc, "cont");
+    later(DAY); // looked at once a day
+    await tick(r);
+    expect(onDisk(doc)).toBe("contract");
+    remove(doc);
+    s3.objects.set(`ohana/media/${doc}`, Buffer.from("c0ntract"));
+    later(60_000);
+    await tick(r);
+    expect(onDisk(doc)).toBeNull();
+    expect(state()!.error).toBe("1 document is missing on the server");
+  });
+
+  it("are taken back when they were marked as gone, also in the middle of deleting", async () => {
+    const a = document("contract");
+    const b = blob(Buffer.from("letter"), family!);
+    const c = blob(Buffer.from("trash"), family!);
+    const r = runner(S3_CONFIG, 0);
+    await tick(r);
+    for (const path of [a, b, c]) remove(path);
+    db.update(backupObjects).set({ goneSince: new Date(now.getTime() - 31 * DAY) }).run();
+    // While the first that is really gone is deleted, another one is added again.
+    let first: string | null = null;
+    s3.intercept = (q) => {
+      if (q.method === "DELETE" && !first) {
+        first = q.key.slice("ohana/media/".length);
+        const added = first === b ? c : b;
+        addNode(added, "new.txt", 5);
+      }
+      return q.method === "GET" ? s3Error(403, "AccessDenied") : undefined;
+    };
+    const full = runner(S3_CONFIG, 0);
+    s3.intercept = ((before) => (q) => (q.query.has("list-type") ? undefined : before(q)))(s3.intercept);
+    await tick(full);
+    expect(row(a)!.goneSince).toBeNull();
+    expect(first).not.toBeNull();
+    const added = first === b ? c : b;
+    expect(s3.keys().filter((k) => k.startsWith("media/"))).toEqual([`media/${a}`, `media/${added}`].sort());
+  });
+
+  it("stay when the database can't be asked", async () => {
+    const doc = document("contract");
+    const r = runner(S3_CONFIG, 0);
+    await tick(r);
+    remove(doc);
+    put("recipes/1.webp", "soup");
+    db.update(backupObjects).set({ goneSince: new Date(now.getTime() - 60 * DAY) }).run();
+    sqlite.exec("alter table kb_versions rename to kb_versions_away");
+    later(DAY);
+    await tick(r);
+    expect(s3.keys()).toContain(`media/${doc}`);
+    expect(state()!.error).toBe("The backup failed: the server's log says why");
+  });
+
+  it("aren't fetched into the empty mount point of a disk that isn't mounted", async () => {
+    const doc = document("contract");
+    put("recipes/1.webp", "soup");
+    const r = runner(S3_CONFIG, 0);
+    await tick(r);
+    renameSync(join(media, "files"), join(dir, "away"));
+    mkdirSync(join(media, "files"));
+    s3.forget();
+    later(60_000);
+    await tick(r);
+    expect(s3.count("GET")).toBe(0);
+    expect(state()!.error).toBe("1 document is missing on the server: its folder is empty, is its disk mounted?");
+    expect(row(doc)!.goneSince).toBeNull();
+    // The folder itself gone is no mount point.
+    rmSync(join(media, "files"), { recursive: true });
+    later(DAY);
+    await tick(r);
+    expect(onDisk(doc)).toBe("contract");
+  });
+});
+
+describe("a database copy between the nights", () => {
+  const HOUR = 60 * 60_000;
+  const copies = () => s3.keys().filter((k) => k.startsWith("db/")).map((k) => k.slice(3));
+  const copyOf = (name: string) => {
+    const file = join(dir, "look.db");
+    writeFileSync(file, s3.objects.get(`ohana/db/${name}`)!);
+    const copy = new Database(file);
+    const names = copy.prepare("select name from kb_nodes where kind = 'file' order by name").pluck().all();
+    copy.close();
+    return names;
+  };
+
+  it("goes up within an hour of changed files, at most hourly, after the files it knows", async () => {
+    const r = runner();
+    document("one", "1.pdf");
+    await nightly();
+    await tick(r);
+    expect(copies()).toEqual(["ohana-2026-11-01.db"]);
+    expect(state()).toMatchObject({ databaseAt: now, lastDatabase: "ohana-2026-11-01.db" });
+    later(10 * 60_000);
+    const doc = document("two", "2.pdf");
+    await tick(r);
+    expect(copies()).toHaveLength(1);
+    expect(s3.keys()).toContain(`media/${doc}`);
+    later(51 * 60_000); // 05:01
+    s3.forget();
+    const third = document("three", "3.pdf");
+    await tick(r);
+    expect(copies()).toEqual(["ohana-2026-11-01.db", "ohana-2026-11-01T0501.db"]);
+    const puts = s3.requests.filter((q) => q.method !== "GET").map((q) => q.key);
+    expect(puts.indexOf(`ohana/media/${third}`)).toBeLessThan(puts.findIndex((k) => k.includes("/db/")));
+    expect(copyOf("ohana-2026-11-01T0501.db")).toEqual(["1.pdf", "2.pdf", "3.pdf"]);
+    expect(state()).toMatchObject({ databaseAt: now, lastDatabase: "ohana-2026-11-01.db", pending: 0 });
+    // Nothing is left beside the nightly copies here.
+    expect(readdirSync(backups)).toEqual(["ohana-2026-11-01.db"]);
+    // No files changed: no copy, however long.
+    for (let i = 0; i < 5; i++) {
+      later(2 * HOUR);
+      makeUser(db);
+      await tick(r);
+    }
+    expect(copies()).toHaveLength(2);
+  });
+
+  it("keeps the newest few, and never replaces or pushes out a nightly one", async () => {
+    const r = runner(S3_CONFIG, 2);
+    document("0", "0.pdf");
+    await nightly();
+    await tick(r);
+    const night = s3.objects.get("ohana/db/ohana-2026-11-01.db");
+    for (let i = 1; i < 8; i++) {
+      later(2 * HOUR);
+      document(String(i), `${i}.pdf`);
+      await tick(r);
+    }
+    expect(copies()).toEqual(["ohana-2026-11-01.db", "ohana-2026-11-01T1000.db", "ohana-2026-11-01T1200.db", "ohana-2026-11-01T1400.db", "ohana-2026-11-01T1600.db", "ohana-2026-11-01T1800.db"]);
+    expect(s3.objects.get("ohana/db/ohana-2026-11-01.db")).toBe(night);
+    // Without database copies (BACKUP_KEEP=0) there are none of these either.
+    s3.objects.clear();
+    document("x", "x.pdf");
+    later(2 * HOUR);
+    await tick(runner(S3_CONFIG, 0));
+    expect(copies()).toEqual([]);
+  });
+
+  it("is what a restore takes, when it is the newest; a day still means that day's", async () => {
+    const r = runner();
+    document("one", "1.pdf");
+    now = new Date("2026-11-01T00:10:00Z");
+    document("two", "2.pdf");
+    await tick(r); // 00:10, before the night's copy of that day
+    later(3 * HOUR);
+    document("three", "3.pdf");
+    await nightly();
+    await tick(r);
+    expect(copies()).toEqual(["ohana-2026-11-01.db", "ohana-2026-11-01T0010.db"]);
+    const into = (name: string) => ({ databaseFile: join(dir, name, "ohana.db"), mediaRoot: join(dir, name, "media") });
+    expect((await restore(into("r1"))).database).toBe("ohana-2026-11-01.db");
+    later(2 * HOUR);
+    document("four", "4.pdf");
+    await tick(r);
+    expect((await restore(into("r2"))).database).toBe("ohana-2026-11-01T0510.db");
+    expect((await restore({ ...into("r3"), date: "2026-11-01" })).database).toBe("ohana-2026-11-01.db");
+    expect((await restore({ ...into("r4"), date: "2026-11-01T0010" })).database).toBe("ohana-2026-11-01T0010.db");
+    later(20 * HOUR); // the 2nd: no night's copy of it yet
+    document("five", "5.pdf");
+    await tick(r);
+    expect((await restore({ ...into("r5"), date: "2026-11-02" })).database).toBe("ohana-2026-11-02T0110.db");
+  });
+
+  it("isn't left behind when the storage fails", async () => {
+    const r = runner();
+    document("one", "1.pdf");
+    s3.intercept = (q) => (q.key.includes("/db/") ? s3Error(403, "AccessDenied") : undefined);
+    await tick(r);
+    expect(existsSync(backups) ? readdirSync(backups) : []).toEqual([]);
+    expect(state()!.databaseAt).toBeNull();
+    s3.intercept = () => undefined;
+    later(5 * 60_000);
+    await tick(r);
+    expect(copies()).toHaveLength(1);
+  });
+});
+
+describe("contents the restored database doesn't know", () => {
+  it("become files in a folder of their own, none of those deleted on purpose", async () => {
+    document("one", "1.pdf");
+    const trashed = blob(Buffer.from("deleted for good"), family!);
+    const r = runner();
+    await nightly();
+    await tick(r);
+    remove(trashed);
+    later(60_000);
+    await tick(r); // the bucket keeps it for 30 days, and knows it's gone
+    later(DAY);
+    await nightly();
+    await tick(r);
+    // Added after the last copy, all within the hour.
+    const late: [string, string][] = [
+      ["%PDF-1.7 x", ".pdf"],
+      ["\x89PNG\r\n\x1a\n x", ".png"],
+      ["\xff\xd8\xff\xe0 x", ".jpg"],
+      ["\0\0\0\x18ftypheic x", ".heic"],
+      ["PK\x03\x04 [Content_Types].xml word/document.xml", ".docx"],
+      ["PK\x03\x04 [Content_Types].xml xl/workbook.xml", ".xlsx"],
+      ["PK\x03\x04 something", ".zip"],
+      ["anything", ".bin"],
+    ];
+    const paths = late.map(([text]) => blob(Buffer.from(text, "latin1"), family!));
+    const unknown = blob(Buffer.from("a new family's"), "11111111-2222-3333-4444-555555555555");
+    later(60_000);
+    await tick(r);
+    const result = await restore();
+    expect(result).toMatchObject({ database: "ohana-2026-11-02.db", missing: [], recovered: late.length, unknown: [unknown] });
+    const file = join(dir, "restored", "ohana.db");
+    const copy = new Database(file);
+    const names = copy.prepare("select n.name from kb_nodes n join kb_nodes p on p.id = n.parent_id where p.name = 'Recovered' order by n.name").pluck().all();
+    expect(names).toEqual(late.map(([, ext], i) => `${paths[i].slice(-64).slice(0, 12)}${ext}`).sort());
+    expect(copy.prepare("select count(*) from kb_documents where node_id is not null").pluck().get()).toBe(late.length);
+    expect(copy.prepare("select count(*) from kb_nodes where hash = ?").pluck().get(trashed.slice(-64))).toBe(0);
+    copy.close();
+  });
+});
+
+describe("what members are told", () => {
+  it("is a plain sentence: no path, no family, no address; the log has the rest", async () => {
+    const doc = document("contract");
+    put(doc, "damaged!");
+    await tick(runner());
+    expect(state()!.error).toBe("1 file couldn't be backed up");
+    expect(logs.join("\n")).toContain(doc);
+    const told = async (failure: Response | Error) => {
+      later(2 * 60 * 60_000);
+      s3.intercept = () => failure;
+      await tick(runner());
+      return state()!.error;
+    };
+    expect(await told(s3Error(403, "AccessDenied", "arn:aws:iam::1234:user/anna on family-backup"))).toBe("The backup storage refused it (403)");
+    expect(logs.join("\n")).toContain("arn:aws:iam::1234");
+    expect(await told(new TypeError("fetch failed"))).toBe("The backup storage can't be reached");
   });
 });
 
@@ -396,7 +712,7 @@ describe("the restore", () => {
     s3.pageSize = 2;
     const result = await restore({}, config);
     expect(result).toEqual({
-      database: "ohana-2026-11-01.db", files: 3, bytes: 3000 + earlier.length + 4, documents: 2, damaged: [], missing: [],
+      database: "ohana-2026-11-01.db", files: 3, bytes: 3000 + earlier.length + 4, documents: 2, damaged: [], missing: [], recovered: 0, unknown: [],
     });
     expect(restored(paths[0])).toEqual(current);
     expect(restored(paths[1])).toEqual(earlier);

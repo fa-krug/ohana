@@ -199,6 +199,11 @@ class ChatRoutes {
     this.store = env.store;
   }
 
+  /** The context the app sent, and whether an agent token did (its turn then changes no files). */
+  private contextOf(body: Record<string, unknown>): ChatContext {
+    return { ...cleanContext(body), ...(this.ctx.scopedTo ? { agent: true } : {}) };
+  }
+
   /** The user's chat in the family. */
   private async ownChat(id: string) {
     const { family } = await this.ctx.load("view");
@@ -294,7 +299,7 @@ class ChatRoutes {
     const store = this.store;
     const body = await readBody(this.ctx.req);
     const message = userMessage(body);
-    const context = cleanContext(body);
+    const context = this.contextOf(body);
     const token = randomToken(32);
     let chat: ChatRow;
     if (id === null) {
@@ -354,7 +359,7 @@ class ChatRoutes {
       id: crypto.randomUUID(),
       item: message.item as UserItem,
       content: message.content,
-      context: onPage(chat, cleanContext(body)),
+      context: onPage(chat, this.contextOf(body)),
     };
     let row = await store.queueChatMessage(id, entry as unknown as Record<string, unknown>);
     if (!row) throw new HttpError(404, "Chat not found");
@@ -410,7 +415,7 @@ class ChatRoutes {
           },
         ],
         items: [{ seq: shown.indexOf(q), item: { ...q, answer } }],
-        context: onPage(chat, cleanContext(body)),
+        context: onPage(chat, this.contextOf(body)),
       });
     } catch (err) {
       await this.letGo(id, token);
@@ -472,7 +477,7 @@ class ChatRoutes {
       return await this.begin(chat, token, {
         messages: [{ role: "tool", tool_call_id: edit.id, content: JSON.stringify(result) }],
         items: [{ seq: shown.indexOf(edit), item: { ...edit, answer } }],
-        context: onPage(chat, cleanContext(body)),
+        context: onPage(chat, this.contextOf(body)),
       });
     } catch (err) {
       await this.letGo(id, token);
@@ -559,7 +564,7 @@ class ChatRoutes {
       return await this.begin(chat, token, {
         messages: [{ role: "tool", tool_call_id: q.id, content: JSON.stringify(result) }, ...add],
         items: [{ seq: shown.indexOf(q), item: { ...q, answer } }],
-        context: onPage(chat, cleanContext(body)),
+        context: onPage(chat, this.contextOf(body)),
       });
     } catch (err) {
       await this.letGo(id, token);

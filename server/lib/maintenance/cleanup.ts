@@ -1,6 +1,7 @@
 import type { Db } from "@/lib/db";
 import { deleteOldRateLimits } from "@/lib/auth/rate-limit";
 import { deleteExpiredTokens } from "@/lib/auth/tokens";
+import { finishFamilyDeletions } from "@/lib/families/manage";
 import { deleteExpiredInvites } from "@/lib/families/invites";
 import { pruneDismissals } from "@/lib/digest/digest";
 import { pruneFailedImports } from "@/lib/meals/ai/import-queue";
@@ -17,7 +18,8 @@ import { pruneChatFiles } from "@/lib/assistant/page-images";
  *  while the module is off: its data stays) and the knowledge base's page scans (their pictures
  *  too) older than 7 days (always: they are only on their way to the AI) and the page images of
  *  the assistant's chats that are gone, and what is over in the family's files on the server (the
- *  trash and earlier versions after 30 days, leftovers: lib/knowledge/files/cleanup.ts). */
+ *  trash and earlier versions after 30 days, leftovers: lib/knowledge/files/cleanup.ts). Finishes
+ *  deleting families whose files are still there. */
 export function cleanup(
   db: Db,
   now: Date,
@@ -33,6 +35,7 @@ export function cleanup(
   chatFiles: number;
   files: number;
 } {
+  finishFamilyDeletions(db, now);
   return {
     tokens: deleteExpiredTokens(db, now),
     invites: deleteExpiredInvites(db, now),

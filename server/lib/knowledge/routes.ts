@@ -6,7 +6,7 @@
 // POST  /knowledge/folder                      {replace?} → {folder} (201 when this made it; replace: a new one, the old one's documents gone)
 // PATCH /knowledge/folder                      {aiScans} → {folder} (404 without one; off: the waiting scans not asked for go)
 // GET  /knowledge/status                       {folder | null, counts: {pending, ready, failed, missing, excluded}, chunks, cards, cardCounts, scans, aiScans, working,
-//                                                files: {count, bytes, trashed, unread, new}, backup: {configured, lastAt, pending, error}}
+//                                                files: {count, bytes, trashed, unread, new}, backup: {configured, lastAt, databaseAt, pending, error}}
 // POST /knowledge/cards                        {all?} → 202 {queued, cardCounts} (cards written again: the older ones and failed, or all; 409 while none are made: without the family's AI or with `aiScans` off)
 // POST /knowledge/manifest                     {folderId, device?, files: [{path, size, mtime, hash | null, tags, reader?}]} → {upload: [path]}
 // PUT  /knowledge/documents                    {folderId, path, hash, size, mtime, tags, reader?, reread?, scansChecked?, pages: [text]} → 202 {id, status}
@@ -173,12 +173,14 @@ async function statusRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise
 }
 
 /** The server's backup to S3-compatible storage: whether it is set up, when one last went through,
- *  how many files wait for it and the last error (null once one goes through). */
+ *  when the newest database copy went up, how many files wait for it and the last error (null once one
+ *  goes through; a sentence without a path or an address: lib/maintenance/s3/problem.ts). */
 function backupStatus(db: Db) {
   const row = db.select().from(backupState).where(eq(backupState.id, 1)).get();
   return {
     configured: backupConfigured(),
     lastAt: row?.lastAt?.toISOString() ?? null,
+    databaseAt: row?.databaseAt?.toISOString() ?? null,
     pending: row?.pending ?? 0,
     error: row?.error ?? null,
   };

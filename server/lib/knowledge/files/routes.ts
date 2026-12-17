@@ -14,7 +14,7 @@
 // GET    /lookup?hash=                        {item} | 404
 // PUT    /items/{id}/content?base=&hash=&mtime=   (bytes) → {item}
 // PATCH  /items/{id}                          {name?, parentId?, tags?, mtime?, reviewed?} → {item}
-// POST   /items/{id}/trash | restore          {item}
+// POST   /items/{id}/trash | restore          {item} (trash {parentId, name, withParent}: back to its place in the trash)
 // DELETE /items/{id}                          {ok} (only from the trash)
 // GET    /trash?cursor=&limit=                {items, nextCursor} (the latest first)
 // GET    /items/{id}/versions                 {versions: [{hash, size, mtime, replacedAt}]}
@@ -37,7 +37,7 @@ import { serveContents } from "./content";
 import { folderMoved, storeFileText } from "./entries";
 import { DEFAULT_PAGE, MAX_PAGE, type Viewer, anchorOf, changesSince, childrenOf, itemOf, lookup, trashOf, unreadOf, versionsOf, visibleNode } from "./items";
 import { cleanNodeName } from "./names";
-import { FileConflict, addFile, createFolder, patchNode, purgeNode, replaceContents, restoreNode, restoreVersion, trashNode } from "./store";
+import { FileConflict, type TrashPlace, addFile, createFolder, patchNode, purgeNode, replaceContents, restoreNode, restoreVersion, trashNode } from "./store";
 import { ROOT, type NodeRow, requireFolderNode, requireNode } from "./tree";
 
 /** A text upload's body (2 MB of text as JSON). */
@@ -134,7 +134,7 @@ async function route(ctx: Ctx, familyId: string, viewer: Viewer): Promise<Respon
       return method === "GET" ? downloadRoute(ctx, familyId, id, viewer) : contentRoute(ctx, familyId, id, viewer);
     case "trash":
       only("POST");
-      return answer(trashNode(db, familyId, id, now));
+      return answer(trashNode(db, familyId, id, now, cleanPlace(await readLimitedBody(ctx.req, 10_000))));
     case "restore":
       only("POST");
       return answer(restoreNode(db, familyId, id, now));
@@ -201,6 +201,16 @@ function cleanPatch(body: Record<string, unknown>) {
   };
 }
 
+/** The body of …/trash: empty, or where a restored item was in the trash (the undo of a restore). */
+function cleanPlace(body: Record<string, unknown>): TrashPlace | undefined {
+  if (body.parentId === undefined) return undefined;
+  return {
+    parentId: cleanId(body.parentId, "parentId"),
+    name: cleanNodeName(body.name),
+    withParent: cleanBoolean(body.withParent, "withParent") ?? false,
+  };
+}
+
 // ---- the bytes ----
 
 /** Everything that can be checked is, before the bytes come; a taken name only with them there
@@ -243,15 +253,17 @@ async function downloadRoute(ctx: Ctx, familyId: string, id: string, viewer: Vie
   if (node.kind !== "file") throw new HttpError(400, "A folder has no contents");
   const asked = ctx.url.searchParams.get("version");
   const hash = asked ? cleanHash(asked, "version") : node.hash!;
+  let size = node.size;
   if (hash !== node.hash) {
     const version = ctx.db
-      .select({ hash: kbVersions.hash })
+      .select({ size: kbVersions.size })
       .from(kbVersions)
       .where(and(eq(kbVersions.nodeId, node.id), eq(kbVersions.hash, hash)))
       .get();
     if (!version) throw new HttpError(404, "Version not found");
+    size = version.size;
   }
-  return serveContents(ctx.req, familyId, { hash, name: node.name });
+  return serveContents(ctx.req, familyId, { hash, name: node.name, size });
 }
 
 async function textRoute(ctx: Ctx, familyId: string, id: string): Promise<Response> {

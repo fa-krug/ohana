@@ -1,6 +1,7 @@
 // The backup to S3-compatible storage (BACKUP_S3_*), run by the worker. Incremental: one run
 // uploads the files of MEDIA_ROOT the bucket doesn't have yet and then the newest nightly database
-// copy. That copy is chosen before the files are listed and goes up after them, so whatever a
+// copy, or, when files changed since the last copy and an hour has gone by, one made now (copies.ts).
+// That copy is chosen (made) before the files are listed and goes up after them, so whatever a
 // database copy in the bucket refers to is there too.
 //
 // `backup_objects` remembers what was uploaded, so a run without anything new costs a look at the
@@ -10,7 +11,10 @@
 //
 // Nothing is deleted in a hurry: a file that is gone here stays in the bucket for GONE_DAYS, and
 // longer while a database copy there may still refer to it. A media folder that is suddenly empty (a
-// disk that isn't mounted) is an error, not thousands of files gone.
+// disk that isn't mounted) is an error, not thousands of files gone. A document the database has is
+// never gone, whatever the disk says: its copy stays, and is fetched back (missing.ts).
+//
+// What members get to see of a problem is problem.ts; the rest is in the log.
 
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -18,13 +22,17 @@ import { join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { backupObjects, backupState } from "@/lib/db/schema";
-import { BACKUP_NAME, newestBackup } from "@/lib/maintenance/backup";
+import { newestBackup } from "@/lib/maintenance/backup";
+import { FILES_DIR, neededContents } from "@/lib/knowledge/files/blobs";
 import { mediaRoot } from "@/lib/meals/images/config";
 import { JobRunner } from "@/lib/settle";
 import { type S3ClientOptions, S3Client, S3Error } from "./client";
 import { type BackupS3Config, backupConfig, configWarnings } from "./config";
+import { BETWEEN_KEEP, BETWEEN_MS, type BetweenCopy, type DatabaseCopy, databaseCopy, filesSignature, makeBetweenCopy } from "./copies";
+import { fetchBack, isReferred, lackingContents, looksUnmounted } from "./missing";
 import { isMarkedMediaRoot, listMedia, markMediaRoot, type MediaFile } from "./media";
 import { BackupObjects, blobHash, checked } from "./objects";
+import { BackupProblem, NOT_SET_UP, logMessage, publicMessage } from "./problem";
 
 /** How long what is gone here stays in the bucket. */
 export const GONE_DAYS = 30;
@@ -36,7 +44,6 @@ const RENEW_MS = 60 * 60_000;
 /** The state is written at most this often while files go up. */
 const PROGRESS_MS = 5000;
 const READ_BYTES = 1024 * 1024;
-const MAX_ERROR = 300;
 /** Rows per statement (SQLite's limit on bound variables). */
 const BATCH = 400;
 
@@ -48,6 +55,10 @@ export interface BackupRun {
   database: string | null;
   /** Objects deleted: files gone for long, and old database copies. */
   deleted: number;
+  /** Documents that were missing here and came back from the bucket. */
+  fetched: number;
+  /** What isn't as it should be although the run went through: documents missing on the server. */
+  problem: string | null;
 }
 
 export interface BackupRunOptions {
@@ -60,6 +71,8 @@ export interface BackupRunOptions {
   keep: number;
   /** Compare with what the bucket holds, and delete what is due. */
   full: boolean;
+  /** Documents asked for in vain, and when; kept between the runs. */
+  tried?: Map<string, number>;
   now?: () => Date;
   log?: (msg: string) => void;
 }
@@ -72,6 +85,7 @@ export function saveState(db: Db, values: Partial<typeof backupState.$inferInser
     .run();
 }
 
+const documents = (n: number) => `${n} ${n === 1 ? "document is" : "documents are"} missing on the server`;
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
 const readState = (db: Db) => db.select().from(backupState).where(eq(backupState.id, 1)).get();
@@ -83,36 +97,80 @@ export async function runBackup(opts: BackupRunOptions): Promise<BackupRun> {
   const now = opts.now ?? (() => new Date());
   const log = opts.log ?? (() => {});
   const objects = new BackupObjects(config);
-  const run: BackupRun = { uploaded: 0, database: null, deleted: 0 };
   const state = readState(db);
 
   // Chosen first: the files it refers to are on the disk by now, so they're in the list below.
-  const copy = keep > 0 ? newestBackup(opts.backupDir) : null;
-  const full = opts.full || (copy !== null && copy !== state?.lastDatabase);
+  const nightly = keep > 0 ? newestBackup(opts.backupDir) : null;
+  const full = opts.full || (nightly !== null && nightly !== state?.lastDatabase);
+  const copies = full ? await objects.databases(client) : null;
+  // A copy of that name in the bucket is never replaced: on the day of a restore it is the good one.
+  const nightlyWaits = nightly !== null && copies !== null && !copies.some((c) => c.name === nightly);
+
+  let between: BetweenCopy | null = null;
+  let copyError: unknown = null;
+  if (keep > 0 && !nightlyWaits && betweenIsDue(db, state, now())) {
+    // Without it the files still go up.
+    between = await makeBetweenCopy(db, opts.backupDir, now()).catch((err) => {
+      copyError = err;
+      return null;
+    });
+  }
+  try {
+    const send = nightlyWaits ? { name: nightly, path: join(opts.backupDir, nightly), filesState: null } : between;
+    return await runWith({ ...opts, now, log }, { objects, state, full, copies, send, nightly, copyError });
+  } finally {
+    between?.remove();
+  }
+}
+
+/** Whether files changed since the newest copy went up, and that is an hour ago. */
+function betweenIsDue(db: Db, state: typeof backupState.$inferSelect | undefined, now: Date): boolean {
+  if (state?.databaseAt && now.getTime() - state.databaseAt.getTime() < BETWEEN_MS) return false;
+  const files = filesSignature(db);
+  return files !== "" && files !== state?.filesState;
+}
+
+interface Prepared {
+  objects: BackupObjects;
+  state: typeof backupState.$inferSelect | undefined;
+  full: boolean;
+  /** The database copies in the bucket, if they were asked for. */
+  copies: DatabaseCopy[] | null;
+  /** The database copy to send after the files. */
+  send: { name: string; path: string; filesState: string | null } | null;
+  /** The newest nightly copy on this server. */
+  nightly: string | null;
+  /** Why none could be made. */
+  copyError: unknown;
+}
+
+async function runWith(opts: BackupRunOptions & { now: () => Date; log: (msg: string) => void }, prepared: Prepared): Promise<BackupRun> {
+  const { db, client, config, now, log } = opts;
+  const { objects, state, full, send, nightly } = prepared;
+  let { copies } = prepared;
+  const run: BackupRun = { uploaded: 0, database: null, deleted: 0, fetched: 0, problem: null };
 
   const rows = new Map<string, Row>(db.select().from(backupObjects).all().map((r) => [r.path, r]));
   const onDisk = await listMedia(opts.mediaRoot, (path) => rows.get(path));
   if (onDisk.length) await markMediaRoot(opts.mediaRoot);
   else if ([...rows.values()].some((r) => !r.goneSince) && !(await isMarkedMediaRoot(opts.mediaRoot))) {
-    throw new Error("The media folder is empty although files were backed up: is its disk mounted?");
+    throw new BackupProblem("The media folder is empty: is its disk mounted?", "files were backed up from it before");
   }
+  if (onDisk.some((f) => blobHash(f.path))) await markMediaRoot(join(opts.mediaRoot, FILES_DIR));
 
-  let copies: string[] | null = null;
-  if (full) {
-    await compare(opts, objects, rows, onDisk, now(), log);
-    copies = await objects.databases(client);
-  }
+  if (full) await compare(opts, objects, rows, onDisk, now(), log);
 
   const here = new Map(onDisk.map((f) => [f.path, f]));
-  markGone(db, rows, here, now());
+  // Fails the run when the database can't say: then nothing counts as gone, and nothing is deleted.
+  const needed = neededContents(db);
+  const lacking = await lackingContents(opts.mediaRoot, needed, here, full);
+  markGone(db, rows, (path) => here.has(path) || needed.has(path), now());
   const waiting = onDisk.filter((f) => {
     const row = rows.get(f.path);
     return !row || row.size !== f.size || (row.mtime !== f.mtime && !blobHash(f.path));
   });
 
-  // A copy of that name in the bucket is never replaced: on the day of a restore it is the good one.
-  const copyWaits = copy !== null && (copies ? !copies.includes(copy) : false);
-  let pending = waiting.length + (copyWaits ? 1 : 0);
+  let pending = waiting.length + (send ? 1 : 0);
   let told = state?.pending ?? 0;
   let toldAt = 0;
   const progress = (force = false) => {
@@ -133,29 +191,40 @@ export async function runBackup(opts: BackupRunOptions): Promise<BackupRun> {
         // The storage (or the worker stopping) ends the run; one bad file only itself.
         if (err instanceof S3Error || !(err instanceof Error)) throw err;
         log(`${file.path}: ${err.message}`);
-        unreadable.push(`${file.path}: ${err.message}`);
+        unreadable.push(file.path);
       }
       progress();
     }
 
-    if (copy && copyWaits) {
-      const path = join(opts.backupDir, copy);
-      const { size } = await stat(path);
-      await objects.put(client, `db/${copy}`, createReadStream(path, { highWaterMark: READ_BYTES }), size);
-      run.database = copy;
+    if (send) {
+      const { size } = await stat(send.path);
+      const bytes = createReadStream(send.path, { highWaterMark: READ_BYTES });
+      bytes.on("error", () => undefined); // whoever reads it hears of it; else it's gone with a failed run
+      try {
+        await objects.put(client, `db/${send.name}`, bytes, size);
+      } finally {
+        bytes.destroy();
+      }
+      run.database = send.name;
       pending--;
-      copies = [...(copies ?? []), copy].sort();
+      copies = [...(copies ?? await objects.databases(client)).filter((c) => c.name !== send.name), databaseCopy(send.name, now().getTime())!]
+        .sort((a, b) => a.at - b.at);
+      saveState(db, { databaseAt: now(), pending, ...(send.filesState ? { filesState: send.filesState } : {}) }, now());
     }
-    if (copy && copy !== state?.lastDatabase) saveState(db, { lastDatabase: copy, pending }, now());
+    if (nightly && nightly !== state?.lastDatabase) saveState(db, { lastDatabase: nightly, pending }, now());
     if (copies) run.deleted += await prune(opts, objects, copies, now());
+
+    if (lacking.length) {
+      const unmounted = await looksUnmounted(opts.mediaRoot);
+      const missing = unmounted ? lacking : await fetchBack({ db, client, config, objects, now, log, tried: opts.tried ?? new Map() }, lacking);
+      run.fetched = lacking.length - missing.length;
+      if (missing.length) run.problem = `${documents(missing.length)}${unmounted ? ": its folder is empty, is its disk mounted?" : ""}`;
+    }
   } finally {
     progress(true);
   }
-  if (unreadable.length) {
-    throw new Error(
-      `${files(unreadable.length)} couldn't be backed up: ${unreadable[0]}`,
-    );
-  }
+  if (unreadable.length) throw new BackupProblem(`${files(unreadable.length)} couldn't be backed up`, unreadable[0]);
+  if (prepared.copyError) throw prepared.copyError;
   return run;
 }
 
@@ -177,10 +246,11 @@ async function upload(opts: BackupRunOptions, objects: BackupObjects, file: Medi
   return true;
 }
 
-/** Notes which files aren't here any more, and which are back. */
-function markGone(db: Db, rows: Map<string, Row>, here: Map<string, MediaFile>, now: Date): void {
-  const gone = [...rows.values()].filter((r) => !r.goneSince && !here.has(r.path));
-  const back = [...rows.values()].filter((r) => r.goneSince && here.has(r.path));
+/** Notes which files aren't here any more, and which are back. `stays`: on the disk, or a document the
+ *  database has (then the bucket's copy may be the last one). */
+function markGone(db: Db, rows: Map<string, Row>, stays: (path: string) => boolean, now: Date): void {
+  const gone = [...rows.values()].filter((r) => !r.goneSince && !stays(r.path));
+  const back = [...rows.values()].filter((r) => r.goneSince && stays(r.path));
   const set = (list: Row[], goneSince: Date | null) => {
     for (let i = 0; i < list.length; i += BATCH) {
       const paths = list.slice(i, i + BATCH).map((r) => r.path);
@@ -226,24 +296,35 @@ async function compare(
   }
 }
 
-/** Deletes the database copies beyond the newest `keep`, then the files gone for GONE_DAYS that no
- *  remaining copy can refer to. Returns how many objects went. */
-async function prune(opts: BackupRunOptions, objects: BackupObjects, copies: string[], now: Date): Promise<number> {
+/** Deletes the nightly database copies beyond the newest `keep` and those between the nights beyond
+ *  BETWEEN_KEEP, then the files gone for GONE_DAYS that no remaining copy can refer to. Returns how
+ *  many objects went. */
+async function prune(opts: BackupRunOptions, objects: BackupObjects, copies: DatabaseCopy[], now: Date): Promise<number> {
   const { db, client, keep } = opts;
   let deleted = 0;
   let before = now.getTime() - GONE_DAYS * DAY_MS;
   if (keep > 0) {
-    for (const name of copies.slice(0, -keep)) {
+    const nightly = copies.filter((c) => c.nightly);
+    const between = copies.filter((c) => !c.nightly);
+    const old = new Set([...nightly.slice(0, -keep), ...between.slice(0, -BETWEEN_KEEP)]);
+    for (const { name } of old) {
       await client.delete(objects.key(`db/${name}`));
       deleted++;
     }
-    const oldest = BACKUP_NAME.exec(copies.slice(-keep)[0] ?? "")?.[1];
-    // Gone before that day began: the copy made on it doesn't know the file any more.
-    if (oldest) before = Math.min(before, Date.parse(oldest) - 1);
+    for (const copy of copies) {
+      // Gone before that day (or minute) began: the copy made then doesn't know the file any more.
+      if (!old.has(copy)) before = Math.min(before, (copy.nightly ? Date.parse(copy.label) : copy.at) - 1);
+    }
   }
   const due = db.select().from(backupObjects).all().filter((r) => r.goneSince && r.goneSince.getTime() <= before);
   for (const row of due) {
+    // Asked again for each: a file may have been added with these contents since the list was made.
+    if (isReferred(db, row.path)) {
+      db.update(backupObjects).set({ goneSince: null }).where(eq(backupObjects.path, row.path)).run();
+      continue;
+    }
     await client.delete(objects.key(`media/${row.path}`));
+    // Added in this very moment it is on the disk, and goes up again: nothing remembers it as sent.
     db.delete(backupObjects).where(eq(backupObjects.path, row.path)).run();
     deleted++;
   }
@@ -270,6 +351,7 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
   private failures = 0;
   private notBefore = 0;
   private lastFull = 0;
+  private readonly tried = new Map<string, number>();
 
   constructor(private readonly db: Db, private readonly opts: S3BackupRunnerOptions) {
     super();
@@ -283,7 +365,7 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
         if (opts.keep <= 0) this.log("warning: without database copies (BACKUP_KEEP=0) only the files are backed up, and can't be restored to a working server");
       }
     } catch (err) {
-      this.fail(err);
+      this.fail(new BackupProblem(NOT_SET_UP, logMessage(err)));
     }
   }
 
@@ -305,18 +387,19 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
       const full = started.getTime() - this.lastFull >= DAY_MS;
       const done = await runBackup({
         db: this.db, config, full, client: new S3Client(config, { ...this.opts.client, signal, now: this.now }),
-        mediaRoot: mediaRoot(), backupDir: this.opts.backupDir, keep: this.opts.keep, now: this.now, log: this.log,
+        mediaRoot: mediaRoot(), backupDir: this.opts.backupDir, keep: this.opts.keep, now: this.now, log: this.log, tried: this.tried,
       });
       if (full) this.lastFull = started.getTime();
       this.failures = 0;
       this.notBefore = 0;
       const now = this.now();
       const state = readState(this.db);
-      const changed = done.uploaded || done.deleted || done.database;
-      if (changed || state?.error || !state?.lastAt || now.getTime() - state.lastAt.getTime() >= RENEW_MS) {
-        saveState(this.db, { lastAt: now, pending: 0, error: null }, now);
+      const changed = done.uploaded || done.deleted || done.database || done.fetched;
+      if (done.problem && done.problem !== state?.error) this.log(done.problem);
+      if (changed || (state?.error ?? null) !== done.problem || !state?.lastAt || done.problem || now.getTime() - state.lastAt.getTime() >= RENEW_MS) {
+        saveState(this.db, { lastAt: now, pending: 0, error: done.problem }, now);
       }
-      if (changed) {
+      if (done.uploaded || done.deleted || done.database) {
         this.log(`${files(done.uploaded)}${done.database ? ` and ${done.database}` : ""} uploaded${done.deleted ? `, ${done.deleted} old objects deleted` : ""}`);
       }
     } catch (err) {
@@ -328,10 +411,9 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
   }
 
   private fail(err: unknown): void {
-    const message = err instanceof Error && err.message ? err.message : "The backup failed";
-    this.log(`failed: ${message}`);
+    this.log(`failed: ${logMessage(err)}`);
     try {
-      saveState(this.db, { error: message.length > MAX_ERROR ? `${message.slice(0, MAX_ERROR - 1)}…` : message }, this.now());
+      saveState(this.db, { error: publicMessage(err) }, this.now());
     } catch (e) {
       this.log(`couldn't record it: ${e instanceof Error ? e.message : String(e)}`);
     }

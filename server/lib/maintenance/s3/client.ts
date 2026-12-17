@@ -34,6 +34,8 @@ export interface S3Object {
   /** Without the configured prefix. */
   key: string;
   size: number;
+  /** When it was stored, ms; null when the service doesn't say. */
+  modified: number | null;
 }
 
 export interface S3ClientOptions {
@@ -236,7 +238,7 @@ export class S3Client {
       if (!/<ListBucketResult[\s>]/.test(xml)) throw new S3Error("The storage's answer isn't a list of objects", 200);
       for (const [, item] of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
         const key = tag(item, "Key");
-        if (key) yield { key: key.slice(strip), size: Number(tag(item, "Size")) };
+        if (key) yield { key: key.slice(strip), size: Number(tag(item, "Size")), modified: Date.parse(tag(item, "LastModified") ?? "") || null };
       }
       const more = tag(xml, "IsTruncated") === "true";
       token = more ? tag(xml, "NextContinuationToken") : null;

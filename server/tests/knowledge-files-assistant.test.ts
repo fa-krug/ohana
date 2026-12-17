@@ -189,6 +189,36 @@ describe("change_knowledge_files", () => {
     expect((await change([{ op: "trash", item: "Viel" }], { confirmed: true })).ok).toBe(true);
   });
 
+  it("undoes a restore to the very place in the trash", async () => {
+    const dir = (await edit("POST", `${F}/folders`, { parentId: "root", name: "Auto" })).data.item;
+    const a = await upload("a.pdf", "a", { folder: "Auto" });
+    const b = await upload("b.pdf", "b", { folder: "Auto" });
+    const c = await upload("c.pdf", "c", { folder: "Auto" });
+    await edit("POST", `${F}/items/${b.id}/trash`);
+    await edit("POST", `${F}/items/${dir.id}/trash`);
+    await upload("a.pdf", "another");
+    const before = tree();
+    // One that went with the folder, one that was there on its own: both come out beside it.
+    for (const item of [a, b]) {
+      const back = await change([{ op: "restore", item: item.id }]);
+      expect(back.result.files[0].path).toBe(item === a ? "a 2.pdf" : "b.pdf");
+      await undo(back);
+      expect(tree()).toEqual(before);
+      expect(doc(item.id)).toMatchObject({ path: `Auto/${item.name}`, trashed: true });
+    }
+    const folder = await change([{ op: "restore", item: dir.id }]);
+    expect((await edit("GET", `${F}/items/${c.id}`)).data.item).toMatchObject({ path: "Auto/c.pdf", trashed: false });
+    await undo(folder);
+    expect(tree()).toEqual(before);
+    // Only into a folder that is in the trash, never into itself.
+    await edit("POST", `${F}/items/${dir.id}/restore`);
+    const place = (id: string, body: object) => edit("POST", `${F}/items/${id}/trash`, { name: "x", withParent: true, ...body });
+    expect((await place(c.id, { parentId: dir.id })).status).toBe(409);
+    expect((await place(dir.id, { parentId: dir.id })).status).toBe(409);
+    expect((await place(c.id, { parentId: "nope" })).status).toBe(404);
+    expect((await place(c.id, { parentId: dir.id, name: "../x" })).status).toBe(400);
+  });
+
   it("is an editor's, checked again as it runs", async () => {
     await upload("a.pdf", "a");
     const viewer = ctx({ userId: t.viewer.id });
@@ -312,6 +342,22 @@ describe("files: which tools a chat gets", () => {
     expect(viewer.tools).toEqual(sorted("list_knowledge_files", "view_knowledge_pages"));
     expect(viewer.system).toContain("list_knowledge_files");
     expect(viewer.system).not.toContain("write_knowledge_notes");
+  });
+
+  it("the chat's request for pages says where the file is", async () => {
+    await configure(t);
+    const a = await upload("Befund.pdf", "pdf");
+    const chat = await t.call("POST", `${t.ai}/chats`, { text: `look at ${a.documentId}`, ...CONTEXT, knowledgeFiles: true });
+    const id = chat.data[0].data.id;
+    for (;;) {
+      const { data } = await t.call("GET", `${t.ai}/chats/${id}`);
+      const pages = data.items.find((i: { kind: string }) => i.kind === "pages");
+      if (data.chat.status === "idle" && pages) {
+        expect(pages).toMatchObject({ documentId: a.documentId, nodeId: a.id });
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 10));
+    }
   });
 
   it("looks at pages of a file on the server without a linked folder", async () => {

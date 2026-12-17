@@ -1,7 +1,7 @@
 // Where things are in the bucket, below BACKUP_S3_PREFIX:
 //
 //   not encrypted     media/<path below MEDIA_ROOT>          e.g. media/recipes/12_1700000000000.webp
-//                     db/ohana-YYYY-MM-DD.db
+//                     db/ohana-YYYY-MM-DD.db, db/ohana-YYYY-MM-DDTHHMM.db (copies.ts)
 //   encrypted         encrypted-<key id>/media/<HMAC of "media/<path>">
 //                     encrypted-<key id>/db/ohana-YYYY-MM-DD.db
 //
@@ -10,9 +10,9 @@
 // copies keep their day: the restore picks one by it, and it tells nothing.
 
 import { createHash } from "node:crypto";
-import { BACKUP_NAME } from "@/lib/maintenance/backup";
 import type { S3Client } from "./client";
 import type { BackupS3Config } from "./config";
+import { type DatabaseCopy, databaseCopy } from "./copies";
 import { encrypt, encryptedSize, keyId, nameHider } from "./crypto";
 
 /** Folders of MEDIA_ROOT that only hold pictures on their way to the AI. */
@@ -68,13 +68,13 @@ export class BackupObjects {
   }
 
   /** The database copies in the bucket, oldest first. */
-  async databases(client: S3Client): Promise<string[]> {
-    const names: string[] = [];
-    for await (const { key } of client.list(this.databasePrefix)) {
-      const name = key.slice(this.databasePrefix.length);
-      if (BACKUP_NAME.test(name)) names.push(name);
+  async databases(client: S3Client): Promise<DatabaseCopy[]> {
+    const copies: DatabaseCopy[] = [];
+    for await (const { key, modified } of client.list(this.databasePrefix)) {
+      const copy = databaseCopy(key.slice(this.databasePrefix.length), modified);
+      if (copy) copies.push(copy);
     }
-    return names.sort();
+    return copies.sort((a, b) => a.at - b.at || Number(a.nightly) - Number(b.nightly));
   }
 }
 

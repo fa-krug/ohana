@@ -96,6 +96,9 @@ export interface ToolContext {
   /** The family's knowledge folder, when the app has it linked on this device (and the user may
    *  use the knowledge base): notes can be written into it; else edit_knowledge_notes is off. */
   knowledgeFolder?: string;
+  /** The turn was asked for with an agent token (ChatContext.agent): what such a token may not do
+   *  itself, its turns can't either. */
+  agent?: boolean;
   /** The family's files are on the server (lib/knowledge/files/): the assistant lists and files
    *  them and writes notes there itself, instead of edit_knowledge_notes. */
   filesOnServer?: boolean;
@@ -131,6 +134,8 @@ export interface Tool {
   needsKnowledgePages?: boolean;
   /** Offered only when the family's files are on the server (ToolContext.filesOnServer). */
   needsFilesOnServer?: boolean;
+  /** Never for a turn an agent token asked for (ToolContext.agent). */
+  notForAgents?: boolean;
   /** It ends the step and waits for the app (never run beside other calls). */
   waits?: boolean;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;

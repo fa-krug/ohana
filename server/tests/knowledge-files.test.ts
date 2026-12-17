@@ -798,8 +798,8 @@ describe("files: their documents", () => {
   });
 
   it("reports the backup", async () => {
-    db.insert(backupState).values({ id: 1, lastAt: NOW, pending: 3, error: "refused", updatedAt: NOW }).run();
-    expect((await view("GET", "/knowledge/status")).data.backup).toEqual({ configured: false, lastAt: NOW.toISOString(), pending: 3, error: "refused" });
+    db.insert(backupState).values({ id: 1, lastAt: NOW, databaseAt: NOW, pending: 3, error: "refused", updatedAt: NOW }).run();
+    expect((await view("GET", "/knowledge/status")).data.backup).toEqual({ configured: false, lastAt: NOW.toISOString(), databaseAt: NOW.toISOString(), pending: 3, error: "refused" });
   });
 
   it("the family search gives the file of a document, none left out or trashed", async () => {

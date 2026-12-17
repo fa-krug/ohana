@@ -7,6 +7,7 @@ import type { Db } from "@/lib/db";
 import { kbDocuments, kbFilesState, kbNodes, kbNodeTombstones, kbVersions } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import { parseJsonArray, UNREAD } from "../documents";
+import { hasBlob } from "./blobs";
 import { entriesOf, entryOf, unreadFiles } from "./entries";
 import { nameKey } from "./names";
 import { type NodeRow, pathsOf, requireNode, rootOf } from "./tree";
@@ -223,9 +224,11 @@ export function findFiles(
   return { items: itemsOf(db, familyId, rows, viewer), total: db.select({ n: count() }).from(kbNodes).where(where).get()?.n ?? 0 };
 }
 
+/** The file with these contents; 404 also when they aren't whole on the disk (any more): then they
+ *  need sending, which puts them back. */
 export function lookup(db: Db, familyId: string, hash: string, viewer: Viewer): FileItem {
   const node = fileWithHash(db, familyId, hash, visible(db, viewer));
-  if (!node) throw new HttpError(404, "File not found");
+  if (!node || !hasBlob(familyId, hash, node.size)) throw new HttpError(404, "File not found");
   return itemOf(db, node, viewer);
 }
 
