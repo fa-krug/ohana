@@ -69,7 +69,8 @@ export type LimitsConfig = {
   register: Rule[];
   /** Messages per IP across /v1/send requests. */
   sendPerIp: Rule[];
-  /** Messages per device (keyed on the APNs token). */
+  /** Messages per device (keyed on the APNs token); its alerts and its file changes count
+   *  apart, each against these rules. */
   perDevice: Rule[];
 };
 

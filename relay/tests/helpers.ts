@@ -55,9 +55,15 @@ export function setup(options: Partial<AppOptions> = {}) {
     if (res.status !== 200) throw new Error(`register: ${res.status}`);
     return ((await res.json()) as { relayToken: string }).relayToken;
   };
+  /** A token of the app's File Provider extension (PushKit's). */
+  const registerFiles = async (apnsToken = TOKEN_A, environment = "production", platform = "ios") => {
+    const res = await post("/v1/register", { apnsToken, environment, platform, kind: "fileprovider" });
+    if (res.status !== 200) throw new Error(`register: ${res.status}`);
+    return ((await res.json()) as { relayToken: string }).relayToken;
+  };
   const send = async (messages: unknown[], ip?: string) => {
     const res = await post("/v1/send", { messages }, ip);
     return { res, json: (await res.json()) as any };
   };
-  return { app, apns, secrets, clock, logs, post, register, send };
+  return { app, apns, secrets, clock, logs, post, register, registerFiles, send };
 }

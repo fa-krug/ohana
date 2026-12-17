@@ -2,7 +2,13 @@ import { createCipheriv, randomBytes } from "node:crypto";
 import { openToken, sealToken, type Device } from "../src/token";
 import { newSecrets } from "./helpers";
 
-const device: Device = { apnsToken: "ab".repeat(32), environment: "sandbox", platform: "macos", issuedAt: 1_790_000_000 };
+const device: Device = {
+  apnsToken: "ab".repeat(32),
+  environment: "sandbox",
+  platform: "macos",
+  kind: "alert",
+  issuedAt: 1_790_000_000,
+};
 
 /** Seals arbitrary plaintext the way sealToken does. */
 function sealRaw(key: Buffer, plain: string): string {
@@ -23,10 +29,18 @@ describe("relay tokens", () => {
   it("hold the documented JSON: 12-byte IV, ciphertext, 16-byte tag", () => {
     const secrets = newSecrets();
     const bytes = Buffer.from(sealToken(secrets, device).slice(3), "base64url");
-    const plain = JSON.stringify({ t: device.apnsToken, e: "sandbox", p: "macos", iat: device.issuedAt });
+    const plain = JSON.stringify({ t: device.apnsToken, e: "sandbox", p: "macos", k: "alert", iat: device.issuedAt });
     expect(bytes.length).toBe(12 + Buffer.byteLength(plain) + 16);
     // Anyone with the secret can build one (e.g. the server's tests): same format opens.
     expect(openToken(secrets, sealRaw(secrets.current, plain))).toEqual(device);
+  });
+
+  it("keep their kind; one sealed before there were kinds is for alerts", () => {
+    const secrets = newSecrets();
+    const files: Device = { ...device, kind: "fileprovider" };
+    expect(openToken(secrets, sealToken(secrets, files))).toEqual(files);
+    const old = JSON.stringify({ t: device.apnsToken, e: "sandbox", p: "macos", iat: device.issuedAt });
+    expect(openToken(secrets, sealRaw(secrets.current, old))).toEqual(device);
   });
 
   it("use a fresh IV every time", () => {
@@ -75,6 +89,7 @@ describe("relay tokens", () => {
       JSON.stringify({ t: "a".repeat(64), e: "staging", p: "ios", iat: 1 }),
       JSON.stringify({ t: "a".repeat(64), e: "production", p: "android", iat: 1 }),
       JSON.stringify({ t: "a".repeat(64), e: "production", p: "ios" }),
+      JSON.stringify({ t: "a".repeat(64), e: "production", p: "ios", k: "voip", iat: 1 }),
     ];
     for (const plain of bad) expect(openToken(secrets, sealRaw(secrets.current, plain))).toBeNull();
   });

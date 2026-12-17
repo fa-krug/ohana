@@ -20,12 +20,18 @@ shown only when the extension can't decrypt.
                                                     the extension decrypts and shows it ◀──┘
 ```
 
+**Changed files** go a second way: the app's File Provider extension (the family's files in Finder
+and Files) has a push token of its own, registered as `kind: "fileprovider"`. A push to it shows
+nothing and says nothing but a domain id, random per device and family: the system then has the
+extension ask its server what changed. The relay builds that request too, and never takes the one
+kind of message for the other kind of token.
+
 It is **stateless**: no database, only its secrets and rate limits in memory (one instance;
 limits don't need to survive a restart). It logs no tokens and no payloads, only APNs errors
 (status and reason) and hourly counters. License: AGPL-3.0, like the server.
 
 fa-krug's relay runs at `https://ohana-push.fa-krug.de`. The plan behind it is in
-[docs/plan.md](../docs/plan.md) (phase 9).
+[docs/plan.md](../docs/plan.md) (phase 9; changed files: phase 14).
 
 ## Protocol
 
@@ -34,15 +40,19 @@ All bodies are JSON. Errors are `{ "error": "…" }`. Bodies over 64 KB get 413.
 ### `POST /v1/register` (from the app)
 
 ```json
-{ "apnsToken": "<hex, 64–200 characters, any case>", "environment": "production" | "sandbox", "platform": "ios" | "macos" }
+{ "apnsToken": "<hex, 64–200 characters, any case>", "environment": "production" | "sandbox", "platform": "ios" | "macos", "kind": "alert" | "fileprovider" }
 ```
+
+`kind` (optional, default `alert`) says what the token is for: `alert` the app's notifications
+(`registerForRemoteNotifications`), `fileprovider` changed files (PushKit's `.fileProvider` token).
 
 → 200 `{ "relayToken": "r1.<base64url>" }`, 400 on bad input, 429 (with `Retry-After`) after
 30 a minute from one IP (an IPv6 address counts by its /64).
 
 The relay token is `r1.` + base64url (no padding) of 12-byte IV ‖ AES-256-GCM ciphertext ‖
 16-byte tag, sealed with `RELAY_SECRET`, of
-`{"t":"<APNs token, lowercase hex>","e":"production|sandbox","p":"ios|macos","iat":<unix seconds>}`.
+`{"t":"<APNs token, lowercase hex>","e":"production|sandbox","p":"ios|macos","k":"alert|fileprovider","iat":<unix seconds>}`
+(without `k`, as before there were kinds: `alert`).
 A fresh IV every time, so registering again gives another token for the same device. Servers
 never see the APNs token, and the relay only takes tokens it sealed itself.
 
@@ -52,6 +62,12 @@ never see the APNs token, and the relay only takes tokens it sealed itself.
 { "messages": [ { "relayToken": "r1.…", "payload": "<standard base64, at most 4000 characters>", "collapseId": "<optional, 1–64 bytes>", "ttl": 3600 } ] }
 ```
 
+A message for a `fileprovider` token has a `domain` instead of `payload` and `collapseId`:
+
+```json
+{ "relayToken": "r1.…", "domain": "<the NSFileProviderDomain's identifier, 1–64 of A–Z a–z 0–9 _ ->", "ttl": 3600 }
+```
+
 1 to 100 messages → 200 `{ "results": [ { "status": "…", "retryAfter": 60 } ] }`, one result per
 message in the same order:
 
@@ -59,12 +75,12 @@ message in the same order:
 | ------ | ----- | ---------- |
 | `ok` | APNs took it | |
 | `gone` | APNs 410, or 400 `BadDeviceToken` / `DeviceTokenNotForTopic` / `Unregistered` | forgets the device |
-| `invalid` | a token the relay can't open (not one of its own, tampered, sealed with a retired secret), a payload that isn't base64 or is too long, a collapse id too long (or not printable ASCII), a `ttl` outside 0–86 400 | forgets the device or fixes the message |
-| `limited` | the device's limit (30 a minute, 500 a day, counted on the APNs token, so registering again doesn't reset it) or APNs 429; `retryAfter` in seconds | tries later |
+| `invalid` | a token the relay can't open (not one of its own, tampered, sealed with a retired secret), a payload that isn't base64 or is too long, a collapse id too long (or not printable ASCII), a bad domain, a `ttl` outside 0–86 400, a message of the other kind than its token (a payload for `fileprovider`, a domain for `alert`, or both) | forgets the device or fixes the message |
+| `limited` | the device's limit (30 a minute, 500 a day, counted on the APNs token, so registering again doesn't reset it; alerts and changed files count apart) or APNs 429; `retryAfter` in seconds | tries later |
 | `error` | APNs failed (auth problems, 5xx, timeouts) | counts it as a failed send |
 
 `ttl` is in seconds, 0–86 400, default 86 400 (APNs keeps trying that long; 0: now or never).
-A body that isn't this shape at all, or holds more than 100 messages, gets 400. More than
+A body that isn't this shape at all (a message with neither payload nor domain, say), or holds more than 100 messages, gets 400. More than
 1 000 messages a minute from one IP get 429 for the whole request (with `Retry-After`).
 
 The relay sends each message to APNs (`https://api.push.apple.com`, or
@@ -82,6 +98,21 @@ authorization: bearer <ES256 JWT, renewed every 50 minutes>
 
 {"aps":{"alert":{"loc-key":"PUSH_FALLBACK"},"mutable-content":1,"sound":"default"},"o":"<payload>"}
 ```
+
+and one for a `fileprovider` token as
+
+```
+apns-push-type: fileprovider
+apns-priority: 5
+apns-topic: <APNS_TOPIC>.pushkit.fileprovider
+apns-expiration: <now + ttl, or 0 when ttl is 0>
+
+{"container-identifier":"NSFileProviderWorkingSetContainerItemIdentifier","domain":"<domain>"}
+```
+
+(the literal value of `NSFileProviderItemIdentifier.workingSet`; a replicated extension is signalled
+for nothing else. See Apple's [Using push notifications to signal
+changes](https://developer.apple.com/documentation/fileprovider/using-push-notifications-to-signal-changes).)
 
 ### `GET /health`, `GET /v1`
 
