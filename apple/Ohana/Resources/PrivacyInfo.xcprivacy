@@ -22,6 +22,17 @@
 				<string>CA92.1</string>
 			</array>
 		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<!-- The app's own copies and caches (Application Support, Caches, temporary files). -->
+				<string>C617.1</string>
+				<!-- Size and date of the files in the folders the user chose (knowledge, inbox). -->
+				<string>3B52.1</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

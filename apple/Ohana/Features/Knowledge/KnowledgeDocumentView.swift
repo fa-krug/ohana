@@ -27,6 +27,11 @@ struct KnowledgeDocumentView: View {
     /// The pages whose text is open.
     @State private var expanded: Set<Int> = []
     @State private var leavingOut = false
+    /// The inbox brought it: how to file it is offered as long as the page is open (opening it counts
+    /// as having looked).
+    @State private var filesNew = false
+    /// What an editor does to the file on the server, with its alerts and sheets.
+    @State private var fileActions = KnowledgeFileActions()
 
     var body: some View {
         LoadStateView(state: state, retry: load) { detail in
@@ -43,12 +48,17 @@ struct KnowledgeDocumentView: View {
         .task(id: family.revision(.knowledge)) { await load() }
         .onAppear { if let page = target.page { expanded.insert(page) } }
         .knowledgeOriginal(opener)
+        .knowledgeFileActions(fileActions)
         .alert(Text("Leave “\(state.value?.document.name ?? "")” out of the knowledge base?"),
                isPresented: $leavingOut) {
             Button("Leave Out", role: .destructive) { setExcluded(true) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its text leaves the index; the file stays in the folder.")
+            if state.value?.document.nodeId != nil {
+                Text("Its text leaves the index and viewers no longer see it; the file stays.")
+            } else {
+                Text("Its text leaves the index; the file stays in the folder.")
+            }
         }
     }
 
@@ -63,6 +73,16 @@ struct KnowledgeDocumentView: View {
             readsScans = status.readsScans
         }
         if let found = await found { members = found }
+        await looked()
+    }
+
+    /// An editor opened a file the inbox brought: it's no longer *New*.
+    private func looked() async {
+        guard case let .loaded(detail) = state, detail.document.isNew, let node = detail.document.nodeId,
+              let server = family.knowledgeFiles else { return }
+        filesNew = true
+        guard (try? await server.files.update(node, FilesPatch(reviewed: true))) != nil else { return }
+        family.didChange(.knowledge)
     }
 
     /// The index's status: the copy on the device, else the server's.
@@ -83,6 +103,9 @@ struct KnowledgeDocumentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     header(detail.document)
+                    if let server = family.knowledgeFiles, filesNew || detail.document.isNew {
+                        KnowledgeNewNote(detail: detail, server: server)
+                    }
                     statusNote(detail.document)
                     rereadStatus
                     scansNote(detail)
@@ -148,6 +171,10 @@ struct KnowledgeDocumentView: View {
         case .failed:
             Label(document.error ?? String(localized: "Its text couldn’t be indexed."), systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
+                .contentCard()
+        case .pending where document.unread:
+            Label("A device of the family’s editors reads its text next.", systemImage: "clock")
+                .foregroundStyle(.secondary)
                 .contentCard()
         case .pending:
             Label("Waiting to be read", systemImage: "clock")
@@ -264,7 +291,7 @@ struct KnowledgeDocumentView: View {
 
     private func factRow(_ fact: KnowledgeFact, document: KnowledgeDocumentSummary) -> some View {
         Button {
-            opener.open(document, page: fact.page, quote: fact.quote, folder: family.knowledge.folder)
+            opener.open(family.original(of: document), name: document.name, page: fact.page, quote: fact.quote)
         } label: {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -334,7 +361,7 @@ struct KnowledgeDocumentView: View {
 
     private func valueRow(_ value: KnowledgeValue, document: KnowledgeDocumentSummary) -> some View {
         Button {
-            opener.open(document, page: value.page, quote: value.name, folder: family.knowledge.folder)
+            opener.open(family.original(of: document), name: document.name, page: value.page, quote: value.name)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -428,7 +455,7 @@ struct KnowledgeDocumentView: View {
     private func toolbar(_ document: KnowledgeDocumentSummary) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button("Open Original", systemImage: "arrow.up.forward.square") {
-                opener.open(document, page: target.page, quote: target.quote, folder: family.knowledge.folder)
+                opener.open(family.original(of: document), name: document.name, page: target.page, quote: target.quote)
             }
             .disabled(opener.loading)
         }
@@ -446,15 +473,22 @@ struct KnowledgeDocumentView: View {
         #if os(macOS)
         true
         #else
-        family.knowledgeEditable
+        family.knowledgeEditable || state.value?.document.nodeId != nil
         #endif
     }
 
     @ViewBuilder
     private func moreItems(_ document: KnowledgeDocumentSummary) -> some View {
-        #if os(macOS)
-        Button("Show in Finder", systemImage: "folder") { showInFinder(document) }
-        #endif
+        if family.files != nil, document.nodeId != nil {
+            Button("Share", systemImage: "square.and.arrow.up") {
+                opener.share(family.original(of: document), name: document.name)
+            }
+            KnowledgeFileMenu(document: document, actions: fileActions)
+        } else {
+            #if os(macOS)
+            Button("Show in Finder", systemImage: "folder") { showInFinder(document) }
+            #endif
+        }
         if family.knowledgeEditable {
             if document.status != .excluded, document.status != .missing {
                 Button("Read Again", systemImage: "arrow.clockwise") { reread(document, assistant: false) }
@@ -500,7 +534,7 @@ struct KnowledgeDocumentView: View {
         Task {
             defer { rereading = false }
             do {
-                switch try await family.knowledge.reread(path: document.path, assistant: assistant) {
+                switch try await readAgain(document, assistant: assistant) {
                 case .sent:
                     rereadNote = assistant ? String(localized: "Read again. The assistant reads its pages next.")
                         : String(localized: "Read again on this device.")
@@ -516,6 +550,15 @@ struct KnowledgeDocumentView: View {
                 ErrorBanner.shared.show(error)
             }
         }
+    }
+
+    /// From the server where the file is there, else from the folder linked here.
+    private func readAgain(_ document: KnowledgeDocumentSummary,
+                           assistant: Bool) async throws -> KnowledgeIndexer.RereadOutcome {
+        if let node = document.nodeId, let server = family.knowledgeFiles {
+            return try await server.reader.reread(node, assistant: assistant)
+        }
+        return try await family.knowledge.reread(path: document.path, assistant: assistant)
     }
 
     /// The card written again (the server's 409, e.g. without the assistant, goes to the banner).

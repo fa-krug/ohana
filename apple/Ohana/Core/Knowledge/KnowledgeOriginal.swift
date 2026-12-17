@@ -7,7 +7,15 @@ import AppKit
 // *Open original*: a document's file in the family's knowledge folder on this device (its
 // bookmark + the document's path), loaded from iCloud when it isn't on the device, and copied out
 // of the folder for the viewer, so the folder's security scope ends at once (the copy goes when the
-// viewer closes). The server never has the file.
+// viewer closes). A file on the server is downloaded instead (`FilesCache` keeps it for the next time).
+
+/// Where a document's original is.
+nonisolated enum KnowledgeOriginalSource: Sendable {
+    /// In the knowledge folder linked on this device, at `path`.
+    case folder(KnowledgeFolder, path: String)
+    /// Among the family's files on the server; `hash`: its contents as last known.
+    case server(FilesAPI, id: String, hash: String)
+}
 
 /// Why the original can't be opened.
 nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
@@ -25,6 +33,10 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
     case offline
     /// Loading it from iCloud took too long.
     case timedOut
+    /// The file is on the server, which can't be reached, and not kept on this device.
+    case notLoaded
+    /// The file isn't on the server any more.
+    case gone
 
     var errorDescription: String? {
         switch self {
@@ -42,6 +54,10 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
             String(localized: "The file isn’t on this device, and without a connection iCloud can’t load it.")
         case .timedOut:
             String(localized: "Loading the file from iCloud took too long. Try again later.")
+        case .notLoaded:
+            String(localized: "The file isn’t on this device, and the server can’t be reached.")
+        case .gone:
+            String(localized: "This file isn’t on the server any more.")
         }
     }
 
@@ -49,7 +65,7 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
     var offersSettings: Bool {
         switch self {
         case .noFolder, .folderMissing, .folderReplaced: true
-        case .notFound, .unreadable, .offline, .timedOut: false
+        case .notFound, .unreadable, .offline, .timedOut, .notLoaded, .gone: false
         }
     }
 }

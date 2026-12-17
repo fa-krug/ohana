@@ -98,6 +98,9 @@ struct AppShell: View {
             }
             // The family's recipes in Spotlight, again after they change.
             .modifier(RecipeSpotlightFamilyUpdates())
+            #if os(iOS)
+            .modifier(KnowledgeSpotlightFamilyUpdates())
+            #endif
             // The shopping list in Reminders: at becoming active, on showing the family, after changes.
             .modifier(ShoppingRemindersUpdates())
             .environment(context)

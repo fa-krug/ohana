@@ -65,7 +65,8 @@ Ohana/
                   DevicePairing, ServerAccountPage, ServerInfo (version, modules), DemoServer
                   (the demo), account models, Day / Money helpers, Widgets (WidgetFeed: the
                   widgets' snapshot and store, shared with the extension), Reminders (EventKit,
-                  the shopping list's sync)
+                  the shopping list's sync), Files (the families' places in Finder and Files:
+                  FilesDomains, FilesPush)
   DesignSystem/   Content surfaces (contentCard, CardSection, chip, TintedIcon), OhanaBackground,
                   LoadState / LoadStateView, ErrorBanner, CancelButton / discardGuard, RemoteImage,
                   Tints (Color.ohana, ModuleTint; shared with the widgets)
@@ -77,7 +78,11 @@ Ohana/
 Shared/           Compiled into the apps and their extensions: Keychain, SharedConnection (the
                   app's server, token and family for the share extensions; the recipe import
                   request), SharedPage (what the share sheet hands over), CookTimerAttributes
-                  (the cook timers' Live Activity, iOS)
+                  (the cook timers' Live Activity, iOS), FilesAPI (the client of the family's
+                  files), FilesDomainMap (which family a place in Finder shows), FinderTags
+OhanaFiles/       The family's files in Finder and the Files app: a File Provider extension
+                  (OhanaFiles for iOS, OhanaFiles-macOS, embedded in the apps); Logic/ is what it
+                  does, compiled into the app too so that the tests reach it
 ShareExtension/   "Save to Ohana" in the share sheet (targets OhanaShare for iOS and
                   OhanaShare-macOS, embedded in the apps): a web page's recipe, imported by the
                   server in the background; Preprocess.js reads the page in Safari on iOS
@@ -127,6 +132,55 @@ OhanaTests/       Swift Testing unit tests
   Spotlight once the account has loaded and again for a family a few seconds after its recipes
   change (`revision(.recipes)`). In the demo, after signing out and with Meals off the index is
   emptied. A result opens the recipe in its family (`ohana://f/{familyId}/meals/recipes/{id}`).
+
+## The family's files in Finder and Files
+
+With a server that keeps the family's files (`GET /api/v1/server` `files`) and the knowledge base
+on, every family of the account is a place in Finder's sidebar and the Files app
+(`Core/Files/FilesDomains.swift`; not in the demo). The File Provider extension (`OhanaFiles/`, an
+`NSFileProviderReplicatedExtension`) shows the server's tree, loads contents when they are opened
+and sends changes: `FilesExtension.swift` adapts the system's calls, `Logic/FilesProvider.swift`
+does the work and is tested against a server in memory (`OhanaTests/FilesTests.swift`).
+
+- **Nothing is lost.** Changed on both sides, the server's contents stay and the device's become
+  "Name (Conflict Device Date)". An edit wins over the trash: it brings the file back, and one of a
+  file deleted for good is uploaded as a new one. Packages, symbolic links and files over 100 MB stay
+  on the device with an error; hidden and lock files stay without one (`FilesRules.swift`).
+- **Deleting** puts a file in the family's trash on the server. Emptying the Trash in Finder or Files
+  only takes it out of sight on that device (`FilesDismissed`): the extension never deletes for good.
+- **Which family:** a place's id is random (the push relay sees it); what it stands for is in the
+  Keychain (`FilesDomainMap`), so there is no App Group.
+- **When it looks for changes:** on a push (`FilesPush`: PushKit's `.fileProvider` token, registered
+  with the relay and the server), when the app becomes active, after the app's own changes and every
+  15 minutes while it runs.
+- **Waiting changes** (the server away, full, the device signed out) go on by themselves after the
+  next call that works; a server that can't be reached is asked now and then (`FilesRecovery`).
+- **A place goes only** when the user signs out or someone else signs in (`FilesPlaces`). Signing out
+  gives uploads 8 seconds; where that would delete changes (iOS) it asks first, the Mac keeps them in
+  a folder and says where. A revoked token or the module turned off only makes it wait: paired again
+  with the same account, it goes on.
+- **On iOS a new place is off** until the user opens it in Files (Browse → Ohana) and turns it on.
+- **Finding:** names through the system; on the Mac Spotlight and Finder also ask the server
+  (`NSFileProviderSearching`); on iOS the app gives Spotlight the summaries and keywords
+  (`Features/Knowledge/KnowledgeSpotlight.swift`).
+
+Without Finder or Files, the app itself works with the files on an editor's device
+(`Core/Knowledge/Server/KnowledgeServerFiles.swift`, one per family, one thing at a time; with an older
+server everything stays with the linked folder, `KnowledgeIndexer`):
+
+- **The inbox** (`Core/Knowledge/Inbox/`, Settings → Knowledge): everything in a folder the user picks is
+  imported, then put in the Trash. `FileImporter` is the only code that takes an original away: after the
+  server confirmed the same SHA-256 and while the file is still the one that was hashed. What can't be
+  taken stays, is listed with the reason and isn't tried again until it changes. The Mac watches the
+  folder (`InboxWatcher`); iOS looks when the app is active and in the badge's background refresh.
+- **Move to the Server** (`FolderMove`): the linked folder through the same steps, once. Its marker says
+  `moving`, so that no other device reads the emptying folder into the index (`FolderMoved`).
+- **Reading** (`FilesReader`): the texts of files no device has read yet. **Scans** (`ScanOutbox`) are
+  kept on the device until the server has them, even past a sign-out. **Originals** (`FilesCache`) are
+  downloaded and kept by their hash, up to 500 MB, until the sign-out.
+
+To try it, build and run the app signed with the team (Xcode): the extension reads the connection
+from the team's Keychain group, so an unsigned build can't show the files.
 
 ## Widgets
 
@@ -201,6 +255,7 @@ identifier is used by the iOS and the macOS target alike:
 | `de.fa-krug.Ohana` | the apps | Push Notifications, Time Sensitive Notifications (finished timers come through a Focus) |
 | `de.fa-krug.Ohana.Widgets` | the widget extension (on iOS also the cook timers' Live Activity) | – |
 | `de.fa-krug.Ohana.Share` | the share extensions | – |
+| `de.fa-krug.Ohana.Files` | the File Provider extensions (the family's files in Finder and Files) | – |
 | `de.fa-krug.Ohana.NotificationService` | the notification service extensions (decrypt pushes) | – |
 
 All of them share the app's keychain group (`keychain-access-groups`), which needs no capability.

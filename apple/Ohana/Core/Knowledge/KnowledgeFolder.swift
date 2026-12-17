@@ -59,6 +59,9 @@ nonisolated struct KnowledgeMarker: Codable, Equatable, Sendable {
     var server: String
     var familyId: String
     var folderId: String
+    /// The folder's files are moving to the server (*Move to the Server*): no device reads it into the
+    /// index any more. Older apps leave it out.
+    var moving: Bool?
 
     /// The server as markers name it: scheme, host (lowercased) and port, and a path the server
     /// may be under, without a "/" at the end; two devices connected with the same address agree.
@@ -237,6 +240,7 @@ nonisolated struct KnowledgeFolder: @unchecked Sendable {
         var bookmark: Data
         var folderId: String
         var replaced: Bool?
+        var moved: Bool?
     }
 
     private var saved: Saved? {
@@ -258,7 +262,9 @@ nonisolated struct KnowledgeFolder: @unchecked Sendable {
         guard let saved else { return .none }
         if saved.replaced == true { return .replaced }
         guard let resolved = FolderBookmark.resolve(saved.bookmark) else { return .missing }
-        if let renewed = resolved.renewed { self.saved = Saved(bookmark: renewed, folderId: saved.folderId) }
+        if let renewed = resolved.renewed {
+            self.saved = Saved(bookmark: renewed, folderId: saved.folderId, moved: saved.moved)
+        }
         return .linked(url: resolved.url, folderID: saved.folderId)
     }
 
@@ -306,6 +312,21 @@ nonisolated struct KnowledgeFolder: @unchecked Sendable {
         guard var current = saved else { return }
         current.replaced = true
         saved = current
+    }
+
+    /// The family's files are on the server, or on their way: the folder isn't read into the index any
+    /// more (`FolderMoved`). What is left in it can still be moved.
+    var isMoved: Bool { saved?.moved == true }
+
+    func markMoved() {
+        guard var current = saved, current.moved != true else { return }
+        current.moved = true
+        saved = current
+    }
+
+    /// The folder's bookmark in what is kept of a family (the inbox stays out of these folders).
+    static func bookmark(in kept: Data) -> Data? {
+        (try? JSONDecoder().decode(Saved.self, from: kept))?.bookmark
     }
 
     /// Forgets the folder on this device (the server keeps its index; the folder keeps its marker).

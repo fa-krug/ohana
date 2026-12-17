@@ -7,8 +7,9 @@ import UniformTypeIdentifiers
 // Filing a scan (a letter, a receipt): a searchable PDF (the page images with the recognized text
 // invisible on top, like a scanner's OCR) under a cleaned-up name, in the folder the user picked
 // last (a bookmark, device-wide and shared by letters and receipts), with Finder / Files tags.
-// All on the device: nothing of it goes to the server, unless the family's knowledge folder is
-// linked here: then that is the folder, and the scan's text goes into the knowledge base.
+// All on the device: nothing of it goes to the server, unless the server keeps the family's files
+// (then the PDF goes there, `ScanOutbox`) or the family's knowledge folder is linked here: then that
+// is the folder, and the scan's text goes into the knowledge base.
 
 /// What kind of paper: "Save as PDF" is remembered for each.
 nonisolated enum ScanKind: String, Sendable {
@@ -153,11 +154,13 @@ nonisolated enum ScanFolder: Equatable, Sendable {
     case missing
     case folder(URL)
     case knowledge(URL)
+    /// The family's files on the server.
+    case server
 
     var url: URL? {
         switch self {
         case let .folder(url), let .knowledge(url): url
-        case .none, .missing: nil
+        case .none, .missing, .server: nil
         }
     }
 }
@@ -208,47 +211,6 @@ nonisolated enum ScanFileName {
     static func taken(_ file: URL) -> Bool {
         let placeholder = file.deletingLastPathComponent().appendingPathComponent(".\(file.lastPathComponent).icloud")
         return FileManager.default.fileExists(atPath: file.path) || FileManager.default.fileExists(atPath: placeholder.path)
-    }
-}
-
-/// Finder and Files tags: the extended attribute `com.apple.metadata:_kMDItemUserTags`, a binary
-/// property list of the tag names.
-nonisolated enum FinderTags {
-    static let attribute = "com.apple.metadata:_kMDItemUserTags"
-
-    static func encode(_ tags: [String]) throws -> Data {
-        try PropertyListSerialization.data(fromPropertyList: tags, format: .binary, options: 0)
-    }
-
-    /// The names in an attribute's value (a tag's colour, "\n6" after its name, left out).
-    static func decode(_ data: Data) -> [String] {
-        let list = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String] ?? []
-        return list.map { $0.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? $0 }
-    }
-
-    /// Sets the file's tags (none: removes the attribute).
-    static func write(_ tags: [String], to url: URL) throws {
-        try url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { throw CocoaError(.fileWriteUnknown) }
-            if tags.isEmpty {
-                if removexattr(path, attribute, 0) != 0, errno != ENOATTR { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-                return
-            }
-            let data = try encode(tags)
-            let result = data.withUnsafeBytes { setxattr(path, attribute, $0.baseAddress, data.count, 0, 0) }
-            if result != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        }
-    }
-
-    static func read(_ url: URL) -> [String] {
-        url.withUnsafeFileSystemRepresentation { path -> [String] in
-            guard let path else { return [] }
-            let size = getxattr(path, attribute, nil, 0, 0, 0)
-            guard size > 0 else { return [] }
-            var data = Data(count: size)
-            let read = data.withUnsafeMutableBytes { getxattr(path, attribute, $0.baseAddress, size, 0, 0) }
-            return read == size ? decode(data) : []
-        }
     }
 }
 

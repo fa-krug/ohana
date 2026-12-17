@@ -10,7 +10,7 @@ enum AssistantChangeAreas {
     }
 
     /// The areas a change kind names (entries | notes | types | events | categories |
-    /// transactions | benchmark | recipes | plan | appointments).
+    /// transactions | benchmark | recipes | plan | appointments | health | knowledge).
     static func areas(kind: String) -> [DataArea] {
         switch kind {
         case "entries", "notes", "types": [.calendar]
@@ -20,6 +20,7 @@ enum AssistantChangeAreas {
         case "plan": [.mealPlan, .meals]
         case "appointments": [.appointments]
         case "health": [.health]
+        case "knowledge": [.knowledge]
         default: []
         }
     }
@@ -36,6 +37,7 @@ enum AssistantChangeAreas {
         case "appointments": return [.appointments]
         case "chores": return [.chores]
         case "health": return [.health]
+        case "knowledge": return [.knowledge]
         case "recipes": return [.recipes, .meals]
         case "meals":
             switch parts.dropFirst().first {
@@ -59,6 +61,7 @@ enum AssistantChangeAreas {
         case "create_appointment_search", "change_appointment_search", "run_appointment_search": [.appointments]
         case "book_appointment_slot": [.appointments, .events, .calendar]
         case "record_health", "remove_health_record": [.health]
+        case "change_knowledge_files", "write_knowledge_notes": [.knowledge]
         default: []
         }
     }

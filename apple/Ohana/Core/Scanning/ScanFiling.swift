@@ -78,6 +78,9 @@ final class ScanFiling {
     /// the hidden ones.
     func existingTags() async -> [String] {
         let saved = settings.knownTags
+        if folder == .server {
+            return ScanTags.cleaned(settings.suggestable(saved + (await knowledgeTags())), limit: .max)
+        }
         guard let folderURL = folder.url else { return saved }
         async let server = knowledgeTags()
         let inFolder = await Task.detached(priority: .userInitiated) { FolderTags.read(folderURL) }.value
@@ -85,7 +88,7 @@ final class ScanFiling {
     }
 
     private func knowledgeTags() async -> [String] {
-        guard case .knowledge = folder, let knowledge else { return [] }
+        guard inKnowledge, let knowledge else { return [] }
         return await knowledge.tags()
     }
 
@@ -102,13 +105,17 @@ final class ScanFiling {
         folder.url.map { FileManager.default.displayName(atPath: $0.path) }
     }
 
-    /// The scans go into the knowledge folder: no folder to choose.
+    /// The scans go into the knowledge base (its folder, or the family's files on the server): no
+    /// folder to choose.
     var inKnowledge: Bool {
-        if case .knowledge = folder { true } else { false }
+        switch folder {
+        case .knowledge, .server: true
+        case .none, .missing, .folder: false
+        }
     }
 
     /// Saving needs a folder first.
-    var needsFolder: Bool { savesPDF && savedFile == nil && folder.url == nil }
+    var needsFolder: Bool { savesPDF && savedFile == nil && folder.url == nil && folder != .server }
 
     /// Shows the folder picker; `then` runs once a folder is chosen.
     func chooseFolder(then: (() -> Void)? = nil) {
@@ -137,11 +144,11 @@ final class ScanFiling {
     @discardableResult
     func save(_ pages: [ScanPage]) async throws -> String? {
         guard savesPDF, savedFile == nil else { return nil }
+        let title = fileTitle
+        if folder == .server { return try await send(pages, title: title) }
         guard let folderURL = folder.url else {
             throw folder == .missing ? ScanFilingError.folderMissing : ScanFilingError.noFolder
         }
-        var title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if title.lowercased().hasSuffix(".pdf") { title = String(title.dropLast(4)) }
         let tags = tags, pdfTitle = title
         saving = true
         defer { saving = false }
@@ -158,6 +165,29 @@ final class ScanFiling {
             folder = .missing
             throw ScanFilingError.folderMissing
         }
+    }
+
+    /// The name without ".pdf".
+    private var fileTitle: String {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.lowercased().hasSuffix(".pdf") ? String(title.dropLast(4)) : title
+    }
+
+    /// Into the family's files: kept on the device with the text read already, then sent by itself, so
+    /// it works offline too.
+    private func send(_ pages: [ScanPage], title: String) async throws -> String {
+        guard let knowledge, let send = knowledge.send else { throw ScanFilingError.noFolder }
+        let tags = tags
+        saving = true
+        defer { saving = false }
+        let pdf = await Task.detached(priority: .userInitiated) {
+            ScanPDF.make(pages: pages, title: title, tags: tags)
+        }.value
+        let name = ScanFileName.sanitized(title) + ".pdf"
+        try await send(ScanToSend(pdf: pdf, name: name, tags: tags, pages: ScanKnowledge.texts(pages)))
+        settings.remember(tags: tags)
+        savedFile = name
+        return name
     }
 
     /// Saves (asking for a folder first when there's none), then runs `done`; errors go to the
@@ -178,6 +208,16 @@ final class ScanFiling {
     }
 }
 
+/// A scan for the family's files on the server (`ScanOutbox`).
+nonisolated struct ScanToSend: Sendable {
+    var pdf: Data
+    /// With ".pdf".
+    var name: String
+    var tags: [String]
+    /// The text of each page.
+    var pages: [String]
+}
+
 /// The family's knowledge folder as scans see it (`FamilyContext.scanKnowledge`): while it's linked
 /// on this device, scans are saved in its root (no folder picker) and queued for the index with
 /// the text read already (no second OCR); the family's tags there are suggested too.
@@ -188,13 +228,17 @@ struct ScanKnowledge {
     var enqueue: (_ file: URL, _ pages: [String]) async throws -> Void
     /// The tags of the family's documents on the server, best effort (`serverTags`).
     var tags: () async -> [String] = { [] }
+    /// Keeps a scan for the family's files on the server and sends it; nil: scans go into the folder.
+    var send: ((ScanToSend) async throws -> Void)?
     /// Tells the user what went wrong (the tests keep it).
     var report: (any Error) -> Void = { ErrorBanner.shared.show($0) }
 
     /// Where scans go: the knowledge folder's root while it's linked here; nil when it isn't
-    /// (none chosen on this device, missing, replaced by another device's): the scan folder.
+    /// (none chosen on this device, missing, replaced by another device's): the scan folder. With files
+    /// on the server: there.
     var folder: ScanFolder? {
-        if case let .linked(url, _) = state() { .knowledge(url) } else { nil }
+        if send != nil { return .server }
+        return if case let .linked(url, _) = state() { .knowledge(url) } else { nil }
     }
 
     /// Queues `file` with the text of `pages`; a scan without any text isn't (the indexer reads
@@ -309,7 +353,9 @@ struct ScanFilingSection: View {
             Toggle("Save as PDF", isOn: $filing.savesPDF)
         } footer: {
             if filing.savesPDF {
-                if filing.inKnowledge {
+                if filing.folder == .server {
+                    Text("A searchable PDF in the family’s files on your server.")
+                } else if filing.inKnowledge {
                     Text("A searchable PDF in the knowledge folder. Its text goes into the family’s knowledge base on your server.")
                 } else {
                     Text("A searchable PDF in the folder you choose. It stays with you: it never goes to the server.")
@@ -405,7 +451,9 @@ struct ScanFilingSection: View {
 
     /// "Folder  X ›": opens the picker. The knowledge folder's root isn't chosen here.
     @ViewBuilder private var folderRow: some View {
-        if case .knowledge = filing.folder {
+        if filing.folder == .server {
+            EmptyView()
+        } else if case .knowledge = filing.folder {
             Label("Knowledge › \(filing.folderName ?? "")", systemImage: "books.vertical")
                 .lineLimit(1)
         } else {

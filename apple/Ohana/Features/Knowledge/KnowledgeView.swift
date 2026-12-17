@@ -7,7 +7,9 @@ import SwiftUI
 /// `tagColumnFrom`, else a menu in the bar), the left-out ones on request. (Searching them is
 /// the search page's: its `knowledge` hits.) A row opens the document
 /// (`KnowledgeDocumentView`). Every member, not the demo (`FamilyContext.knowledgeAvailable`);
-/// viewers read only (no left-out ones, no *Read Now*); inside the shell's navigation stack.
+/// viewers read only (no left-out ones, no *Read Now*); inside the shell's navigation stack. With the
+/// family's files on the server: what the inbox brought (*New*, a badge and a filter) and *Recently
+/// Deleted*.
 struct KnowledgeView: View {
     @Environment(FamilyContext.self) private var family
 
@@ -73,6 +75,7 @@ private struct KnowledgeList: View {
     @State private var seenPaths: Set<String> = []
     @State private var folder: KnowledgeFolder.State = .none
     @State private var pushed: KnowledgeDocumentTarget?
+    @State private var showsTrash = false
 
     private var documents: [KnowledgeDocumentSummary] { state.value?.documents ?? [] }
 
@@ -90,7 +93,7 @@ private struct KnowledgeList: View {
     /// made; one written again keeps showing its earlier card, so it's no reason to poll).
     private var waiting: Bool {
         documents.contains {
-            $0.status == .pending
+            ($0.status == .pending && !$0.unread)
                 || ($0.status == .ready && $0.cardStatus == .pending && $0.summary == nil && status?.makesCards == true)
         }
     }
@@ -113,6 +116,9 @@ private struct KnowledgeList: View {
     private var showsFilters: Bool {
         state.value != nil && (!documents.isEmpty || query.isFiltered)
     }
+
+    /// Files the inbox brought that no editor has looked at yet.
+    private var newFiles: Int { family.knowledgeEditable ? status?.files?.new ?? 0 : 0 }
 
     private var hasTags: Bool { !tags.isEmpty || query.tag != nil }
 
@@ -179,6 +185,7 @@ private struct KnowledgeList: View {
         }
         // `.id`: another route replaces the pushed page with a fresh one.
         .navigationDestination(item: $pushed) { KnowledgeDocumentView(target: $0).id($0).shellPageItems() }
+        .navigationDestination(isPresented: $showsTrash) { KnowledgeTrashView().shellPageItems() }
     }
 
     // MARK: Loading
@@ -319,21 +326,40 @@ private struct KnowledgeList: View {
     private func documentLink(_ document: KnowledgeDocumentSummary) -> some View {
         let target = KnowledgeDocumentTarget(id: document.id)
         #if os(macOS)
-        Button { pushed = target } label: {
-            KnowledgeDocumentRow(document: document, members: members)
-        }
-        .buttonStyle(.plain)
+        Button { pushed = target } label: { row(document) }
+            .buttonStyle(.plain)
+            .contextMenu { reviewedButton(document) }
         #else
-        NavigationLink(value: target) {
-            KnowledgeDocumentRow(document: document, members: members)
-        }
+        NavigationLink(value: target) { row(document) }
+            .contextMenu { reviewedButton(document) }
+            .swipeActions(edge: .leading) { reviewedButton(document) }
         #endif
+    }
+
+    private func row(_ document: KnowledgeDocumentSummary) -> some View {
+        KnowledgeDocumentRow(document: document, members: members, marksNew: family.knowledgeEditable)
+    }
+
+    /// *Mark as Reviewed* on what the inbox brought.
+    @ViewBuilder
+    private func reviewedButton(_ document: KnowledgeDocumentSummary) -> some View {
+        if document.isNew, let node = document.nodeId, let server = family.knowledgeFiles {
+            Button("Mark as Reviewed", systemImage: "checkmark.circle") {
+                perform {
+                    try await server.files.update(node, FilesPatch(reviewed: true))
+                    family.didChange(.knowledge)
+                }
+            }
+            .tint(ModuleTint.knowledge)
+        }
     }
 
     @ViewBuilder
     private var emptyState: some View {
         if query.isFiltered {
             ContentUnavailableView("No documents", systemImage: "doc.text.magnifyingglass")
+        } else if family.files != nil, folder.url == nil {
+            KnowledgeNoFiles()
         } else if status?.folder == nil, !family.knowledgeEditable {
             ContentUnavailableView {
                 Label("Nothing read yet", systemImage: "books.vertical")
@@ -375,6 +401,7 @@ private struct KnowledgeList: View {
     private var filterBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                if newFiles > 0 || query.new { newChip }
                 folderMenu
                 if !members.isEmpty { personMenu }
                 if hasTags, !showsTagColumn { tagMenu }
@@ -387,6 +414,23 @@ private struct KnowledgeList: View {
         // As wide as the list below, not the window.
         .frame(maxWidth: Self.columnWidth)
         .frame(maxWidth: .infinity)
+    }
+
+    /// What the inbox brought, on and off.
+    private var newChip: some View {
+        Button {
+            query.new.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "tray.and.arrow.down")
+                if newFiles > 0 { Text("New: \(newFiles)") } else { Text("New") }
+            }
+            .font(.subheadline)
+            .foregroundStyle(query.new ? ModuleTint.knowledge : .primary)
+            .chip(tint: query.new ? ModuleTint.knowledge : nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(query.new ? .isSelected : [])
     }
 
     private var folderMenu: some View {
@@ -528,6 +572,34 @@ private struct KnowledgeList: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if family.files != nil {
+            ToolbarItem(placement: .primaryAction) {
+                Menu { moreItems } label: { Label("More", systemImage: "ellipsis") }
+            }
+        } else {
+            folderToolbar
+        }
+    }
+
+    /// With the family's files on the server: the page's More menu, and the menu bar's.
+    @ViewBuilder
+    private var moreItems: some View {
+        Section {
+            if family.knowledgeEditable {
+                Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
+                Button("Recently Deleted", systemImage: "trash") { showsTrash = true }
+            }
+            if FilesDomains.shared.record(familyID: family.api.familyID) != nil {
+                FilesShowButton().environment(family)
+            }
+        }
+        Section {
+            Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var folderToolbar: some ToolbarContent {
         // Two plain buttons rather than a More menu: there's nothing else to put in one.
         ToolbarItemGroup(placement: .primaryAction) {
             // Left out documents are the editors' (the server refuses them to viewers).
@@ -544,12 +616,36 @@ private struct KnowledgeList: View {
 
     @ViewBuilder
     private var moduleMenu: some View {
-        if family.knowledgeEditable {
-            Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
+        if family.files != nil {
+            moreItems
+        } else {
+            if family.knowledgeEditable {
+                Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
+            }
+            Section {
+                // Reading the folder again: Settings → Knowledge (and the empty list) have Read Now.
+                Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+            }
         }
-        Section {
-            // Reading the folder again: Settings → Knowledge (and the empty list) have Read Now.
-            Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+    }
+}
+
+/// No file on the server yet: an editor chooses an inbox, or puts files into the family's folder.
+private struct KnowledgeNoFiles: View {
+    @Environment(FamilyContext.self) private var family
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No files yet", systemImage: "books.vertical")
+        } description: {
+            if family.knowledgeEditable {
+                Text("Choose an inbox: what lands in it is imported. Or scan a letter.")
+            }
+        } actions: {
+            if family.knowledgeEditable {
+                Button("Choose Inbox") { family.open(.settings(.knowledge)) }
+                    .buttonStyle(.glassProminent)
+            }
         }
     }
 }
@@ -559,6 +655,10 @@ private struct KnowledgeList: View {
 struct KnowledgeDocumentRow: View {
     let document: KnowledgeDocumentSummary
     let members: [KnowledgeMember]
+    /// Says which ones an inbox just brought (an editor's to look at).
+    var marksNew = false
+
+    private var isNew: Bool { marksNew && document.isNew }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -604,8 +704,9 @@ struct KnowledgeDocumentRow: View {
                     .accessibilityElement(children: .combine)
                     .padding(.top, 1)
                 }
-                if document.status != .ready || !document.tags.isEmpty {
+                if document.status != .ready || !document.tags.isEmpty || isNew {
                     RecipeFlowLayout(spacing: 4) {
+                        if isNew { KnowledgeNewBadge() }
                         KnowledgeStatusBadge(status: document.status)
                         ForEach(document.tags, id: \.self) { tag in
                             Text(verbatim: tag)
@@ -652,6 +753,19 @@ struct KnowledgePersonIcon: View {
     var body: some View {
         let member = members.first { $0.id == person.id }
         MemberIcon(name: member?.name ?? person.name, color: member?.color, photo: member?.photo, size: size)
+    }
+}
+
+/// *New*: an inbox brought it.
+struct KnowledgeNewBadge: View {
+    var body: some View {
+        Text("New")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(ModuleTint.knowledge)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(ModuleTint.knowledge.opacity(0.18), in: .capsule)
+            .fixedSize()
     }
 }
 

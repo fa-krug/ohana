@@ -61,7 +61,10 @@ enum AppBadge {
     /// Asks the server and sets the number now and its switches ahead; false when it couldn't.
     @discardableResult
     private static func update(_ client: APIClient) async -> Bool {
-        guard await badgesAllowed() else { return true }
+        guard await badgesAllowed() else {
+            scheduleInboxJob()
+            return true
+        }
         do {
             let answer = try await client.get("/api/v1/me/badge", query: clock(), as: BadgeCount.self)
             guard !Task.isCancelled else { return false }
@@ -112,10 +115,21 @@ enum AppBadge {
         return midnight.addingTimeInterval(5 * 60)
     }
 
+    /// The job also imports the inboxes: with one on this device it comes every few hours (as often as
+    /// the system grants it), not only at midnight.
+    static let inboxInterval: TimeInterval = 2 * 60 * 60
+
+    /// For an inbox just chosen, and where the icon shows no number.
+    static func scheduleInboxJob() {
+        if app?.hasInbox == true { scheduleJob() }
+    }
+
     private static func scheduleJob() {
         #if os(iOS)
         let request = BGAppRefreshTaskRequest(identifier: taskID)
-        request.earliestBeginDate = jobStart()
+        let midnight = jobStart()
+        request.earliestBeginDate = app?.hasInbox == true
+            ? min(midnight, Date().addingTimeInterval(inboxInterval)) : midnight
         do {
             // Replaces the one waiting.
             try BGTaskScheduler.shared.submit(request)

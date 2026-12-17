@@ -2,11 +2,11 @@ import PDFKit
 import QuickLook
 import SwiftUI
 
-/// *Open original* on a page: loads the document's file from the knowledge folder on this device
-/// (`KnowledgeOriginal`; iCloud loads it first where it isn't on the device), then shows a PDF in
-/// the app at a page with a quote marked (`KnowledgePDFViewer`), anything else in Quick Look. A
-/// device without the folder says so and offers Settings → Knowledge. Pages show it with
-/// `.knowledgeOriginal(opener)`.
+/// *Open original* on a page: loads the document's file from the server (`FilesCache`) or from the
+/// knowledge folder on this device (`KnowledgeOriginal`; iCloud loads it first where it isn't on the
+/// device), then shows a PDF in the app at a page with a quote marked (`KnowledgePDFViewer`), anything
+/// else in Quick Look; or hands it to the share sheet (`share`). A device without the folder says so
+/// and offers Settings → Knowledge. Pages show it with `.knowledgeOriginal(opener)`.
 @Observable
 final class KnowledgeOriginalOpener {
     /// A PDF on screen.
@@ -26,18 +26,36 @@ final class KnowledgeOriginalOpener {
     var pdf: ShownPDF?
     /// Another kind of file, in Quick Look.
     var preview: URL?
+    /// In the system's share sheet.
+    var shared: KnowledgeOriginalFile?
     var failure: KnowledgeOriginalError?
     @ObservationIgnored private var previewFile: KnowledgeOriginalFile?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var loader: KnowledgeOriginalLoader?
 
-    /// Opens `document`'s original from `folder`, at `page` (from 1) with `quote` marked.
-    func open(_ document: KnowledgeDocumentSummary, page: Int? = nil, quote: String? = nil, folder: KnowledgeFolder) {
-        open(path: document.path, name: document.name, page: page, quote: quote, folder: folder)
+    /// Opens the original of the document called `name`, at `page` (from 1) with `quote` marked.
+    func open(_ source: KnowledgeOriginalSource, name: String, page: Int? = nil, quote: String? = nil) {
+        load(source, name: name) { [self] file in
+            let match = file.isPDF ? await KnowledgePDFHighlight.locate(in: file.url, page: page, quote: quote) : nil
+            guard !Task.isCancelled else { return file.discard() }
+            if file.isPDF, let pdfDocument = PDFDocument(url: file.url) {
+                pdf = ShownPDF(file: file, document: pdfDocument, name: name, page: page, match: match)
+            } else {
+                previewClosed()
+                previewFile = file
+                preview = file.url
+            }
+        }
     }
 
-    /// Opens the original at `path` in `folder` (an assistant's source: `name` its document's).
-    func open(path: String, name: String, page: Int? = nil, quote: String? = nil, folder: KnowledgeFolder) {
+    /// Hands the original to the system's share sheet.
+    func share(_ source: KnowledgeOriginalSource, name: String) {
+        load(source, name: name) { [self] in shared = $0 }
+    }
+
+    /// Loads the original (copied for the viewer), then `use`s it.
+    private func load(_ source: KnowledgeOriginalSource, name: String,
+                      then use: @escaping (KnowledgeOriginalFile) async -> Void) {
         cancel()
         loading = true
         let loader = KnowledgeOriginalLoader()
@@ -46,17 +64,14 @@ final class KnowledgeOriginalOpener {
         task = Task {
             defer { if !Task.isCancelled { loading = false } }
             do {
-                let file = try await loader.fetch(path: path, folder: folder, online: online)
-                guard !Task.isCancelled else { return file.discard() }
-                let match = file.isPDF ? await KnowledgePDFHighlight.locate(in: file.url, page: page, quote: quote) : nil
-                guard !Task.isCancelled else { return file.discard() }
-                if file.isPDF, let pdfDocument = PDFDocument(url: file.url) {
-                    pdf = ShownPDF(file: file, document: pdfDocument, name: name, page: page, match: match)
-                } else {
-                    previewClosed()
-                    previewFile = file
-                    preview = file.url
+                let file = switch source {
+                case let .folder(folder, path):
+                    try await loader.fetch(path: path, folder: folder, online: online)
+                case let .server(files, id, hash):
+                    try await FilesCache(server: files.server).copy(of: id, hash: hash, name: name, files: files)
                 }
+                guard !Task.isCancelled else { return file.discard() }
+                await use(file)
             } catch let error as KnowledgeOriginalError {
                 failure = error
             } catch is CancellationError {
@@ -113,10 +128,12 @@ private struct KnowledgeOriginalPresentation: ViewModifier {
             .onChange(of: opener.preview) { _, url in
                 if url == nil { opener.previewClosed() }
             }
+            .modifier(KnowledgeShareSheet(file: $opener.shared))
             .alert(Text(verbatim: opener.failure?.localizedDescription ?? ""),
                    isPresented: Binding(get: { opener.failure != nil }, set: { if !$0 { opener.failure = nil } }),
                    presenting: opener.failure) { failure in
-                if failure.offersSettings {
+                // With files on the server no new folder is linked any more.
+                if failure.offersSettings, family.files == nil {
                     Button("Choose Folder") { family.open(.settings(.knowledge)) }
                 }
                 Button("OK", role: .cancel) {}

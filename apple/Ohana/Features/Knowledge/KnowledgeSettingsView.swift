@@ -11,14 +11,19 @@ import SwiftUI
 /// connection), side by side.
 /// Only where `FamilyContext.knowledgeAvailable` (module on, not the demo). A viewer gets only the
 /// folder, to open the originals here: just the family's own folder links (its marker), nothing is
-/// read in or sent (`knowledgeEditable`).
+/// read in or sent (`knowledgeEditable`). All this with a server that doesn't keep files; with one that
+/// does: `KnowledgeServerSettings`.
 struct KnowledgeSettingsView: View {
     @Environment(FamilyContext.self) private var family
 
     var body: some View {
         Group {
             if family.knowledgeAvailable {
-                KnowledgeSettingsForm(indexer: family.knowledge)
+                if family.files != nil {
+                    KnowledgeServerSettings(server: family.knowledgeFiles, indexer: family.knowledge)
+                } else {
+                    KnowledgeSettingsForm(indexer: family.knowledge)
+                }
             } else {
                 ContentUnavailableView("Not available", systemImage: "books.vertical")
             }

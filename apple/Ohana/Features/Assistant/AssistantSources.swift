@@ -476,8 +476,8 @@ struct AssistantSourceSheet: View {
         Task {
             if availability == .checking { await check() }
             guard !refused else { return }
-            opener.open(path: path, name: name, page: source.page, quote: AssistantSourceExcerpt.highlight(source),
-                        folder: family.knowledge.folder)
+            let original = document.map(family.original(of:)) ?? .folder(family.knowledge.folder, path: path)
+            opener.open(original, name: name, page: source.page, quote: AssistantSourceExcerpt.highlight(source))
         }
     }
 }

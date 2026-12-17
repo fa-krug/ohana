@@ -115,5 +115,112 @@
   "Write Summary Again": "Zusammenfassung neu schreiben",
   "This isn’t the family’s knowledge folder. Choose the folder an editor chose for the family.": "Das ist nicht der Wissensordner der Familie. Wähle den Ordner, den ein Bearbeiter für die Familie gewählt hat.",
   "An editor of the family chooses its folder of letters and papers.": "Ein Bearbeiter der Familie wählt ihren Ordner mit Briefen und Unterlagen.",
-  "The folder an editor chose for the family, so this device opens the originals.": "Der Ordner, den ein Bearbeiter für die Familie gewählt hat, damit dieses Gerät die Originale öffnet."
+  "The folder an editor chose for the family, so this device opens the originals.": "Der Ordner, den ein Bearbeiter für die Familie gewählt hat, damit dieses Gerät die Originale öffnet.",
+  "%lld files are in it now. They and all that arrive later go to the family’s files, the originals to the Trash.": {
+    "en": {
+      "one": "%lld file is in it now. It and all that arrive later go to the family’s files, the originals to the Trash.",
+      "other": "%lld files are in it now. They and all that arrive later go to the family’s files, the originals to the Trash."
+    },
+    "de": {
+      "one": "Darin liegt gerade %lld Datei. Sie und alle, die später dazukommen, kommen zu den Dateien der Familie, die Originale in den Papierkorb.",
+      "other": "Darin liegen gerade %lld Dateien. Sie und alle, die später dazukommen, kommen zu den Dateien der Familie, die Originale in den Papierkorb."
+    }
+  },
+  "%lld files, %@": {
+    "en": {
+      "one": "%lld file, %@",
+      "other": "%lld files, %@"
+    },
+    "de": {
+      "one": "%lld Datei, %@",
+      "other": "%lld Dateien, %@"
+    }
+  },
+  "A device of the family’s editors reads its text next.": "Den Text liest als Nächstes ein Gerät von jemandem, der die Familie bearbeiten darf.",
+  "A package of several files. Compress it or save it as a single file.": "Ein Paket aus mehreren Dateien. Komprimiere es oder sichere es als einzelne Datei.",
+  "A searchable PDF in the family’s files on your server.": "Ein durchsuchbares PDF bei den Dateien der Familie auf deinem Server.",
+  "A shared iCloud folder empties for everyone who has it.": "Ein geteilter iCloud-Ordner leert sich für alle, die ihn haben.",
+  "Add Tags": "Tags hinzufügen",
+  "Another family’s inbox is here already. Choose another folder.": "Hier ist schon der Eingang einer anderen Familie. Wähle einen anderen Ordner.",
+  "Choose Inbox": "Eingang wählen",
+  "Choose an inbox: what lands in it is imported. Or scan a letter.": "Wähle einen Eingang: Was darin landet, wird importiert. Oder scanne einen Brief.",
+  "Continue": "Fortsetzen",
+  "Delete “%@” for good?": "„%@“ endgültig löschen?",
+  "Deleted for good after 30 days.": "Nach 30 Tagen endgültig gelöscht.",
+  "Each original goes to the Trash once the server has confirmed the file.": "Jedes Original kommt in den Papierkorb, sobald der Server die Datei bestätigt hat.",
+  "Everything in this folder is imported into the family’s files, then put in the Trash.": "Alles in diesem Ordner wird zu den Dateien der Familie importiert und dann in den Papierkorb gelegt.",
+  "Files": "Dateien",
+  "Files that stayed: %lld": "Liegen geblieben: %lld",
+  "Filing the family’s files": "Die Dateien der Familie ablegen",
+  "Import Now": "Jetzt importieren",
+  "Import everything in “%@”?": "Alles in „%@“ importieren?",
+  "Imported, but it couldn’t be moved to the Trash.": "Importiert, ließ sich aber nicht in den Papierkorb legen.",
+  "Importing: %lld files left": {
+    "en": {
+      "one": "Importing: %lld file left",
+      "other": "Importing: %lld files left"
+    },
+    "de": {
+      "one": "Import: noch %lld Datei",
+      "other": "Import: noch %lld Dateien"
+    }
+  },
+  "In Finder": "Im Finder",
+  "In the Files app": "In der Dateien-App",
+  "Inbox": "Eingang",
+  "It can be restored for 30 days.": "Sie lässt sich 30 Tage lang wiederherstellen.",
+  "It can’t be read.": "Sie kann nicht gelesen werden.",
+  "It goes on once there’s a connection without limits.": "Es geht weiter, sobald es eine Verbindung ohne Einschränkung gibt.",
+  "It keeps changing.": "Sie ändert sich ständig.",
+  "It only points to another file.": "Sie verweist nur auf eine andere Datei.",
+  "Its text leaves the index and viewers no longer see it; the file stays.": "Der Text verschwindet aus dem Index, und wer nur lesen darf, sieht die Datei nicht mehr. Sie selbst bleibt.",
+  "Larger than 100 MB.": "Größer als 100 MB.",
+  "Last import": "Letzter Import",
+  "Linked Folder": "Verknüpfter Ordner",
+  "Looking through the family’s files": "Die Dateien der Familie durchsehen",
+  "Mark as Reviewed": "Als gesehen markieren",
+  "Move": "Bewegen",
+  "Move Here": "Hierher bewegen",
+  "Move this folder’s files to the server?": "Die Dateien dieses Ordners auf den Server bewegen?",
+  "Move to Trash": "In den Papierkorb legen",
+  "Move to the Server": "Auf den Server bewegen",
+  "Move “%@” to the trash?": "„%@“ in den Papierkorb legen?",
+  "Moving to the server": "Wird auf den Server bewegt",
+  "New Folder": "Neuer Ordner",
+  "New from the inbox": "Neu aus dem Eingang",
+  "New: %lld": "Neu: %lld",
+  "No files yet": "Noch keine Dateien",
+  "Not read yet": "Noch nicht gelesen",
+  "Nothing deleted": "Nichts gelöscht",
+  "On the server": "Auf dem Server",
+  "Recently Deleted": "Zuletzt gelöscht",
+  "Scans to send": "Scans zum Senden",
+  "Send Again": "Erneut senden",
+  "Server backup": "Backup des Servers",
+  "Show in Files": "In Dateien zeigen",
+  "Still in the folder": "Noch im Ordner",
+  "Stop importing from this folder?": "Aus diesem Ordner nicht mehr importieren?",
+  "That’s too much: everything in the inbox is imported. Choose a folder of its own.": "Das ist zu viel: Alles im Eingang wird importiert. Wähle einen eigenen Ordner dafür.",
+  "The Family’s Tags": "Tags der Familie",
+  "The family’s files are on the server now. What is left in this folder can still be moved.": "Die Dateien der Familie sind jetzt auf dem Server. Was noch in diesem Ordner liegt, lässt sich weiterhin bewegen.",
+  "The file isn’t on this device, and the server can’t be reached.": "Die Datei ist nicht auf diesem Gerät, und der Server ist nicht erreichbar.",
+  "The files in it stay.": "Die Dateien darin bleiben.",
+  "The folder itself": "Der Ordner selbst",
+  "The inbox can’t be Ohana’s own place, in it or around it. Choose another folder.": "Der Eingang kann nicht Ohanas eigener Ort sein, darin liegen oder ihn enthalten. Wähle einen anderen Ordner.",
+  "The inbox can’t be found any more.": "Der Eingang ist nicht mehr zu finden.",
+  "The inbox can’t be found any more. Choose it again.": "Der Eingang ist nicht mehr zu finden. Wähle ihn erneut.",
+  "The inbox can’t be the knowledge folder, in it or around it. Choose another folder.": "Der Eingang kann nicht der Wissensordner sein, darin liegen oder ihn enthalten. Wähle einen anderen Ordner.",
+  "The server didn’t take it.": "Der Server hat sie nicht angenommen.",
+  "The server doesn’t take this name.": "Der Server nimmt diesen Namen nicht an.",
+  "This device loads and reads every file again, and every summary is written anew.": "Dieses Gerät lädt und liest jede Datei neu, und jede Zusammenfassung wird neu geschrieben.",
+  "This server has no backup: if it fails, the files are gone.": "Dieser Server hat kein Backup: Fällt er aus, sind die Dateien weg.",
+  "Turned off": "Ausgeschaltet",
+  "Use Name": "Namen übernehmen",
+  "With “Read with the assistant” on, the family’s AI provider gets each document’s text and every page of PDFs and pictures as an image. Off, the documents are read on your devices only.": "Ist „Mit dem Assistenten lesen“ an, bekommt der KI-Anbieter der Familie den Text jedes Dokuments und jede Seite von PDFs und Bildern als Bild. Aus, werden die Dokumente nur auf euren Geräten gelesen.",
+  "Writing notes": "Notizen schreiben",
+  "Backed up": "Gesichert",
+  "Files: %@ · Names and folders: %@": "Dateien: %@ · Namen und Ordner: %@",
+  "Keep the Trash until Ohana shows here that the import is backed up.": "Leere den Papierkorb erst, wenn Ohana hier zeigt, dass der Import gesichert ist.",
+  "Not fully backed up yet: keep the Trash": "Noch nicht ganz gesichert: Papierkorb nicht leeren",
+  "not yet": "noch nicht"
 }

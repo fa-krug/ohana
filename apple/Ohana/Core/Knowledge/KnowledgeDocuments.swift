@@ -70,12 +70,20 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
     var cardStatus: KnowledgeCardStatus?
     /// Why the card failed (`cardStatus` failed).
     var cardError: String?
+    /// What someone would search for to find it (the card's); empty from an older server.
+    var keywords: [String]
+    /// Its file on the server (`FilesAPI`); nil for one of a linked folder.
+    var nodeId: String?
+    /// An inbox brought its file and no editor has looked at it yet.
+    var isNew: Bool
+    /// No device has read its text yet (`status` pending, but nothing for the server's worker).
+    var unread: Bool
     /// The pages the family's AI transcribed from their image (from 1); empty from an older server.
     var aiPages: [Int]
 
     private enum CodingKeys: String, CodingKey {
         case id, folderId, path, name, tags, size, mtime, hash, pages, status, error, summary, docDate, person,
-             missingSince, cardStatus, cardError, aiPages
+             missingSince, cardStatus, cardError, aiPages, keywords, nodeId, isNew, unread
     }
 
     init(from decoder: any Decoder) throws {
@@ -99,6 +107,10 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
         cardStatus = try? c.decodeIfPresent(KnowledgeCardStatus.self, forKey: .cardStatus)
         cardError = try? c.decodeIfPresent(String.self, forKey: .cardError)
         aiPages = (try? c.decodeIfPresent([Int].self, forKey: .aiPages)) ?? []
+        keywords = (try? c.decodeIfPresent([String].self, forKey: .keywords)) ?? []
+        nodeId = try? c.decodeIfPresent(String.self, forKey: .nodeId)
+        isNew = (try? c.decodeIfPresent(Bool.self, forKey: .isNew)) ?? false
+        unread = (try? c.decodeIfPresent(Bool.self, forKey: .unread)) ?? false
     }
 
     /// The folders the file is in (relative to the knowledge folder; empty at its top).
@@ -329,11 +341,13 @@ nonisolated struct KnowledgeDocumentQuery: Hashable, Sendable {
     var person: String?
     /// The left-out documents instead of the others.
     var excluded = false
+    /// Only what an inbox brought and no editor has looked at.
+    var new = false
 
     static let pageSize = 50
 
     /// Anything narrows the list.
-    var isFiltered: Bool { tag != nil || folder != nil || person != nil || excluded }
+    var isFiltered: Bool { tag != nil || folder != nil || person != nil || excluded || new }
 
     /// The query of GET /knowledge/documents (empty parts left out).
     func items(cursor: String? = nil, limit: Int = pageSize) -> [String: String?] {
@@ -342,6 +356,7 @@ nonisolated struct KnowledgeDocumentQuery: Hashable, Sendable {
         if let folder, !folder.isEmpty { items["folder"] = folder }
         if let person, !person.isEmpty { items["person"] = person }
         if excluded { items["status"] = KnowledgeDocumentStatus.excluded.rawValue }
+        if new { items["new"] = "1" }
         if let cursor { items["cursor"] = cursor }
         return items
     }

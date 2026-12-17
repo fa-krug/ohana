@@ -16,6 +16,9 @@ nonisolated struct ServerInfo: Codable, Equatable, OffMainDecodable {
     /// The server imports public and school holidays into the calendar (`GET /holidays`); false
     /// when it has that off or is older.
     var holidays: Bool
+    /// The server keeps the family's files itself (`/knowledge/files`); false when it is older: the
+    /// knowledge base is then read from a linked folder.
+    var files: Bool
 
     struct Push: Codable, Equatable, Sendable {
         /// The relay the app registers with (`PUSH_RELAY_URL` on the server).
@@ -33,13 +36,15 @@ nonisolated struct ServerInfo: Codable, Equatable, OffMainDecodable {
     /// chores, the knowledge base and health. Spelled out: decoding runs off the main actor, `Module` on it.
     static let legacyModules = ["calendar", "finance", "meals", "appointments", "assistant"]
 
-    init(name: String, version: String, apiVersion: Int, modules: [String], push: Push? = nil, holidays: Bool = false) {
+    init(name: String, version: String, apiVersion: Int, modules: [String], push: Push? = nil, holidays: Bool = false,
+         files: Bool = false) {
         self.name = name
         self.version = version
         self.apiVersion = apiVersion
         self.modules = modules
         self.push = push
         self.holidays = holidays
+        self.files = files
     }
 
     /// Lenient: a missing field takes its default (no API version: too old; no module list:
@@ -52,10 +57,11 @@ nonisolated struct ServerInfo: Codable, Equatable, OffMainDecodable {
         modules = try c.decodeIfPresent([String].self, forKey: .modules) ?? Self.legacyModules
         push = try? c.decodeIfPresent(Push.self, forKey: .push)
         holidays = (try? c.decodeIfPresent(Bool.self, forKey: .holidays)) ?? false
+        files = (try? c.decodeIfPresent(Bool.self, forKey: .files)) ?? false
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, version, apiVersion, modules, push, holidays
+        case name, version, apiVersion, modules, push, holidays, files
     }
 
     /// The app can talk to this server.

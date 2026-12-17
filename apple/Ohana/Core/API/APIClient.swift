@@ -47,6 +47,12 @@ final class APIClient {
 
     var isDemo: Bool { demo != nil }
 
+    /// The client of a family's files on this server (`FilesAPI`); nil in the demo. Its errors are
+    /// `FilesError`s; a 401 there doesn't sign the app out.
+    func files(familyID: String) -> FilesAPI? {
+        isDemo ? nil : FilesAPI(server: baseURL, token: token, familyID: familyID)
+    }
+
     /// The URL of a server path, e.g. `/api/v1/me` or `/api/images/recipes/x.webp`.
     func url(_ path: String, query: [String: String?] = [:]) -> URL {
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!

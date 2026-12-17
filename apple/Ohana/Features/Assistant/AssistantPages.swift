@@ -4,8 +4,8 @@ import PDFKit
 import SwiftUI
 
 // The assistant looks at a knowledge document's pages (server: lib/assistant/tools/knowledge-pages.ts,
-// view_knowledge_pages). The server never holds the family's files: this device renders the pages
-// from the knowledge folder linked here (`AssistantPagesRender`), uploads each one (PUT
+// view_knowledge_pages). This device renders the pages (`AssistantPagesRender`) from the family's file
+// on the server, or from the knowledge folder linked here, uploads each one (PUT
 // /ai/chats/{id}/pages) and answers (POST …/pages); the chat store does that
 // (`AssistantChatStore.sendPages`), at once when the family's *Read with the assistant* is on
 // (`auto`), else when the user taps Send on the card (`AssistantPagesCard`).
@@ -50,6 +50,21 @@ nonisolated enum AssistantPagesRender {
         defer { if access { root.stopAccessingSecurityScopedResource() } }
         guard let file = KnowledgeOriginal.locate(path, in: root) else { throw AssistantPagesError.notFound }
         let ext = (KnowledgePath.parts(path).last.map { ($0 as NSString).pathExtension } ?? file.pathExtension).lowercased()
+        return try images(pages, of: file, ext: ext)
+    }
+
+    /// The pages of the family's file on the server `request` names (loaded for it, `FilesCache`).
+    @concurrent
+    static func render(_ request: AssistantPagesRequest, node: String, files: FilesAPI) async throws
+        -> [KnowledgeText.PageScan] {
+        let name = KnowledgePath.parts(request.path).last ?? request.name
+        let copy = try await FilesCache(server: files.server)
+            .copy(of: node, hash: request.hash, name: name, files: files)
+        defer { copy.discard() }
+        return try images(request.pages, of: copy.url, ext: (name as NSString).pathExtension.lowercased())
+    }
+
+    private static func images(_ pages: [Int], of file: URL, ext: String) throws -> [KnowledgeText.PageScan] {
         guard ext == "pdf" || KnowledgeText.imageExtensions.contains(ext) else { throw AssistantPagesError.unsupported }
         guard let data = KnowledgeText.coordinatedData(file) else { throw AssistantPagesError.unreadable }
         var out: [KnowledgeText.PageScan] = []
@@ -113,7 +128,8 @@ extension AssistantPagesRequest {
 
 /// The assistant asks to look at pages of a document: which ones, the document (a tap opens it),
 /// and **Send Pages** / **Don’t Send** while it waits; with the family's *Read with the assistant*
-/// on, this device sends them by itself. A device without the knowledge folder can only decline.
+/// on, this device sends them by itself. A device without the file (it is in a knowledge folder that
+/// isn't linked here) can only decline.
 struct AssistantPagesCard: View {
     let request: AssistantPagesRequest
     let store: AssistantChatStore
@@ -124,7 +140,7 @@ struct AssistantPagesCard: View {
 
     var body: some View {
         let sending = store.isSendingPages(request.id)
-        let canSend = store.canSendPages
+        let canSend = store.canSend(request)
         let active = isOpen && !busy && !sending
         VStack(alignment: .leading, spacing: 8) {
             Label {

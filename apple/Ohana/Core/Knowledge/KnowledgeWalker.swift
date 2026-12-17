@@ -26,6 +26,19 @@ nonisolated struct KnowledgeListing: Sendable {
     /// Folders that couldn't be listed (relative to the folder, "" the folder itself): the listing
     /// is incomplete (their files would count as missing) and mustn't be sent.
     var unlistable: [String] = []
+    /// What was left out for a reason people may want to know (the inbox's settings list it).
+    var skipped: [KnowledgeSkipped] = []
+}
+
+/// Something in a folder that isn't read or imported, and why.
+nonisolated struct KnowledgeSkipped: Equatable, Sendable {
+    enum Reason: String, Codable, Sendable {
+        case tooLarge, name, package, link
+    }
+
+    /// Relative to the folder.
+    var path: String
+    var reason: Reason
 }
 
 /// Lists the knowledge folder: every file in it and its subfolders, except hidden ones (a name
@@ -70,10 +83,16 @@ nonisolated enum KnowledgeWalker {
                                           url: folder.appending(path: placeholder.name, directoryHint: .notDirectory),
                                           size: placeholder.size, mtime: placeholder.mtime, tags: [], downloaded: false)
             } else {
-                guard let values = try? item.resourceValues(forKeys: Set(keys)),
-                      values.isSymbolicLink != true else { continue }
+                guard let values = try? item.resourceValues(forKeys: Set(keys)) else { continue }
+                guard values.isSymbolicLink != true else {
+                    listing.skipped.append(KnowledgeSkipped(path: path(parts + [name]), reason: .link))
+                    continue
+                }
                 if values.isDirectory == true {
-                    guard values.isPackage != true else { continue }
+                    guard values.isPackage != true else {
+                        listing.skipped.append(KnowledgeSkipped(path: path(parts + [name]), reason: .package))
+                        continue
+                    }
                     visit(item, parts: parts + [name], maxFiles: maxFiles, maxFileSize: maxFileSize, into: &listing)
                     continue
                 }
@@ -85,9 +104,14 @@ nonisolated enum KnowledgeWalker {
                                           tags: downloaded ? KnowledgeTags.cleaned(FinderTags.read(item)) : [],
                                           downloaded: downloaded)
             }
-            guard let file, isValidPath(file.path) else { continue }
+            guard let file else { continue }
+            guard isValidPath(file.path) else {
+                listing.skipped.append(KnowledgeSkipped(path: file.path, reason: .name))
+                continue
+            }
             if file.size > maxFileSize {
                 listing.tooLarge += 1
+                listing.skipped.append(KnowledgeSkipped(path: file.path, reason: .tooLarge))
                 continue
             }
             if listing.files.count >= maxFiles {
@@ -146,16 +170,7 @@ nonisolated enum KnowledgeWalker {
 /// duplicates, at most `maxTags` of at most `maxTagLength` characters.
 nonisolated enum KnowledgeTags {
     static func cleaned(_ tags: [String]) -> [String] {
-        var seen = Set<String>()
-        var result: [String] = []
-        for tag in tags {
-            let clean = tag.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !clean.isEmpty, clean.utf16.count <= KnowledgeLimits.maxTagLength,
-                  seen.insert(clean).inserted else { continue }
-            result.append(clean)
-            if result.count == KnowledgeLimits.maxTags { break }
-        }
-        return result
+        FinderTags.cleaned(tags, maxCount: KnowledgeLimits.maxTags, maxLength: KnowledgeLimits.maxTagLength)
     }
 }
 

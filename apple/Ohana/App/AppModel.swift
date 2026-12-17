@@ -120,6 +120,7 @@ final class AppModel {
         #endif
         Connectivity.shared.whenReconnected { [weak self] in
             guard let self, !isDemo else { return }
+            FilesDomains.shared.becameActive()
             // Offline at launch, the account is asked again (and the screens loaded ahead then).
             if answered { prefetch() } else { Task { await self.refresh() } }
         }
@@ -177,12 +178,14 @@ final class AppModel {
     /// (the demo's data must not show as the server's).
     func didPair(server: URL, token: String) async {
         await whileSwitching(.server(host: server.host() ?? server.absoluteString)) {
+            // It may be someone else: the places of the last account don't get their token.
+            await FilesDomains.shared.suspend()
             UserDefaults.standard.set(server.absoluteString, forKey: Keys.server)
             Keychain.save(token, for: Keys.token)
             // It may be another account: nothing of the last one shows.
             ResponseCache(server: server).clear()
             ChoresStore.removeQueues(server: server)
-            KnowledgeIndexer.removeAll(server: server)
+            forgetKnowledge(of: server)
             connect(server: server, token: token)
             let familyID = selectedFamilyID
             Self.writeShared { SharedConnection.remember(server: server, familyID: familyID) }
@@ -219,6 +222,8 @@ final class AppModel {
     private func take(_ response: MeResponse) {
         me = response.user
         families = response.families
+        // A family the account left: its inbox isn't imported any more.
+        for (id, context) in contexts where !families.contains(where: { $0.id == id }) { context.stopKnowledge() }
         if selectedFamilyID == nil || !families.contains(where: { $0.id == selectedFamilyID }) {
             selectedFamilyID = families.first?.id
         }
@@ -279,6 +284,10 @@ final class AppModel {
             let info = serverInfo
             Task { await PushNotifications.shared.renew(client: client, info: info) }
             AppBadge.refresh(client)
+            // The families' files in Finder and Files.
+            if syncsWidgets {
+                FilesDomains.shared.update(client: client, account: response.user.id, families: families, info: info)
+            }
             prefetch()
             AppleCalendarSync.shared.syncAllSoon()
         } catch is CancellationError {
@@ -330,15 +339,33 @@ final class AppModel {
     /// every few minutes this way.
     func indexKnowledge() {
         guard !isDemo, answered, phase == .ready, let server = serverURL, serverInfo?.hasKnowledge == true else { return }
+        let onServer = FilesDomains.isAvailable(serverInfo)
         for family in families where family.canEdit {
             let location = KnowledgeLocation(server: server, familyID: family.id)
-            guard KnowledgeFolder(location: location).isLinked else { continue }
+            guard onServer || KnowledgeFolder(location: location).isLinked else { continue }
             context(for: family)?.indexKnowledge()
         }
     }
 
+    /// The app got a moment in the background (iOS): the families' inboxes are imported, until the
+    /// task is cancelled. The account, its families and the server's info may be the device's copies.
+    func importInboxesInBackground() async {
+        for family in families where family.canEdit && !isDemo {
+            guard !Task.isCancelled, let files = context(for: family)?.knowledgeFiles else { continue }
+            await files.runInBackground()
+        }
+    }
+
+    /// Whether an inbox was chosen on this device: the background refresh is asked for more often then.
+    var hasInbox: Bool {
+        guard !isDemo, let server = serverURL, FilesDomains.isAvailable(serverInfo) else { return false }
+        return families.contains { family in
+            family.canEdit && InboxFolder(location: KnowledgeLocation(server: server, familyID: family.id)).isChosen
+        }
+    }
+
     /// Signs the device out: the server forgets its token, the app forgets the server and shows
-    /// the demo again.
+    /// the demo again. Stays signed in when the user would lose changes to files and says no.
     func signOut() async {
         await useDemo(signingOut: true)
     }
@@ -348,12 +375,20 @@ final class AppModel {
     private func useDemo(signingOut: Bool) async {
         guard let client, !client.isDemo else { return }
         await whileSwitching(.demo) {
+            // While the token still works; the user may rather stay than lose changes. After a 401 the
+            // places stay and wait.
+            if signingOut {
+                for context in contexts.values { await context.finishScans() }
+                guard await FilesDomains.shared.signOut() else { return }
+            } else {
+                FilesDomains.shared.disconnected()
+            }
             Keychain.delete(Keys.token)
             client.cache?.clear()
             ShoppingReminders.forget(server: client.baseURL)
             CalendarStore.removeQueues(server: client.baseURL)
             ChoresStore.removeQueues(server: client.baseURL)
-            KnowledgeIndexer.removeAll(server: client.baseURL)
+            forgetKnowledge(of: client.baseURL)
             AppleCalendarSync.shared.removeAll(server: client.baseURL)
             // After the writes still waiting, so none of them brings the server back.
             Self.sharedWrites.sync { SharedConnection.forget() }
@@ -367,6 +402,13 @@ final class AppModel {
             }
             await refresh()
         }
+    }
+
+    /// The knowledge folders, inboxes and what was kept of the files; what still runs stops first.
+    private func forgetKnowledge(of server: URL) {
+        for context in contexts.values { context.stopKnowledge() }
+        KnowledgeIndexer.removeAll(server: server)
+        KnowledgeServerFiles.removeAll(server: server)
     }
 
     /// The widgets show the family on screen (`SharedConnection`): they reload, and learn which
@@ -497,12 +539,14 @@ final class FamilyContext {
         if !api.client.isDemo { WidgetSync.reloadSoon() }
         if areas.contains(.events) || areas.contains(.calendar) { AppleCalendarSync.shared.ohanaChanged(self) }
         if areas.contains(.chores) { AppBadge.refresh(api.client) }
+        if areas.contains(.knowledge) { FilesDomains.shared.signalSoon(familyID: api.familyID) }
     }
 
     fileprivate func adoptRevisions(from other: FamilyContext) {
         revisions = other.revisions
         if let store = other.choresStore { adopt(store) }
         knowledgeIndexer = other.knowledgeIndexer
+        if let server = other.serverFiles { adopt(server) }
     }
 
     // MARK: Chores
@@ -540,6 +584,7 @@ final class FamilyContext {
     var knowledge: KnowledgeIndexer {
         if let knowledgeIndexer { return knowledgeIndexer }
         let indexer = KnowledgeIndexer(api: api)
+        indexer.files = files
         knowledgeIndexer = indexer
         return indexer
     }
@@ -551,6 +596,53 @@ final class FamilyContext {
         !api.client.isDemo && serverInfo?.hasKnowledge == true
     }
 
+    /// The family's files on the server; nil where the server keeps none (an older one, the module
+    /// off) and in the demo.
+    var files: FilesAPI? {
+        FilesDomains.isAvailable(serverInfo) ? api.client.files(familyID: api.familyID) : nil
+    }
+
+    @ObservationIgnored private var serverFiles: KnowledgeServerFiles?
+
+    /// What this device does for the family's files on the server (the inbox, the move, reading, scans);
+    /// made when first needed. Nil for viewers, in the demo and with an older server.
+    var knowledgeFiles: KnowledgeServerFiles? {
+        guard knowledgeEditable, let files else { return nil }
+        if let serverFiles { return serverFiles }
+        let made = KnowledgeServerFiles(api: api, files: files, indexer: knowledge)
+        adopt(made)
+        return made
+    }
+
+    private func adopt(_ made: KnowledgeServerFiles) {
+        made.changed = { [weak self] in self?.didChange(.knowledge) }
+        made.isAllowed = { [weak self] in self?.knowledgeEditable == true && self?.files != nil }
+        serverFiles = made
+    }
+
+    /// Signing out: what runs for the files ends.
+    fileprivate func stopKnowledge() {
+        serverFiles?.stop()
+    }
+
+    /// Before signing out: scans still waiting get a few seconds; one that doesn't make it stays on the
+    /// device until an editor of the family is signed in again (`ScanOutbox`).
+    fileprivate func finishScans() async {
+        guard let scans = serverFiles?.scans, !scans.waiting.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { _ = await scans.flush() }
+            group.addTask { try? await Task.sleep(for: .seconds(8)) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    /// Where a document's original is: on the server, else in the knowledge folder linked here.
+    func original(of document: KnowledgeDocumentSummary) -> KnowledgeOriginalSource {
+        guard let files, let node = document.nodeId else { return .folder(knowledge.folder, path: document.path) }
+        return .server(files, id: node, hash: document.hash)
+    }
+
     /// The knowledge base is this device's to change: an editor's. Choosing the family's folder (a
     /// viewer only links the one an editor chose), reading it in, scans filed into it, leaving
     /// documents out, reading them again, the family's switch.
@@ -560,6 +652,11 @@ final class FamilyContext {
     /// knowledge base is the account's to change and its folder is linked here; nil: the scan folder.
     var scanKnowledge: ScanKnowledge? {
         guard knowledgeEditable else { return nil }
+        if let server = knowledgeFiles {
+            let tags = api.knowledgeTags()
+            return ScanKnowledge(state: { .none }, enqueue: { _, _ in },
+                                 tags: { await ScanKnowledge.serverTags(tags) }, send: server.send(_:))
+        }
         let location = KnowledgeLocation(server: api.client.baseURL, familyID: api.familyID)
         guard knowledgeIndexer != nil || KnowledgeFolder(location: location).isLinked else { return nil }
         let indexer = knowledge, tags = api.knowledgeTags()
@@ -574,7 +671,9 @@ final class FamilyContext {
     var assistantNotes: AssistantKnowledgeNotes? {
         guard knowledgeAvailable else { return nil }
         let location = KnowledgeLocation(server: api.client.baseURL, familyID: api.familyID)
-        guard knowledgeIndexer != nil || KnowledgeFolder(location: location).isLinked else { return nil }
+        let folder = KnowledgeFolder(location: location)
+        // A folder that moved to the server is no place for notes any more.
+        guard knowledgeIndexer != nil || folder.isLinked, !folder.isMoved else { return nil }
         let indexer = knowledge
         return AssistantKnowledgeNotes(state: { indexer.folder.state() },
                                        enqueue: { try await indexer.enqueue(file: $0, pages: $1) },
@@ -583,8 +682,11 @@ final class FamilyContext {
 
     /// Reads the family's knowledge folder when one is linked on this device: `force` (*Read now*)
     /// at once, else unless it was read a few minutes ago.
+    /// With a server that keeps files: the inbox, the move and the files to read as well.
     func indexKnowledge(force: Bool = false) {
-        guard knowledgeEditable, knowledge.folder.isLinked else { return }
+        guard knowledgeEditable else { return }
+        if let server = knowledgeFiles { Task { await server.sync(force ? .reading : []) } }
+        guard knowledge.folder.isLinked else { return }
         let indexer = knowledge
         Task { force ? await indexer.run() : await indexer.runIfDue() }
     }

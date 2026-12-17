@@ -233,6 +233,7 @@ struct AssistantChatView: View {
         let family = family
         store.onChange = { areas in family.didChange(areas) }
         store.knowledgeNotes = { [weak family] in family?.assistantNotes }
+        store.serverFiles = { [weak family] in family?.files }
     }
 
     private func focusComposer() {

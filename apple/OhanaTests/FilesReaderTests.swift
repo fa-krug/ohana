@@ -1,0 +1,224 @@
+import Foundation
+import Testing
+@testable import Ohana
+
+/// Reading the texts the server asks for, scans on their way, and originals kept on the device.
+@MainActor
+struct FilesReaderTests {
+    private static let textLine = "PUT /knowledge/files/items/n1/text"
+
+    private func reader(_ device: ImportDevice) throws -> FilesReader { try device.parts().reader }
+
+    @Test func readsWhatNoDeviceHasRead() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        device.server.add("Brief.txt", "Hallo")
+        device.server.add("Archiv.zip", "PK")
+        device.server.add("Kaputt.pdf", "no PDF")
+        let reader = try reader(device)
+        #expect(await reader.run { false } == .done)
+        #expect(device.server.file("Brief.txt")?.pages == ["Hallo"])
+        let sent = try #require(device.server.requests(Self.textLine).first).json
+        #expect(sent["reader"] as? Int == 1 && sent["hash"] as? String == ImportServer.sha(Data("Hallo".utf8)))
+        #expect(sent["reread"] == nil && sent["scansChecked"] == nil)
+        #expect(device.server.requests("GET /knowledge/files/unread").first?.query["reader"] == "2")
+        // Not loaded at all, and loaded once.
+        #expect(reader.unreadable == ["Archiv.zip": .format, "Kaputt.pdf": .failed])
+        #expect(device.server.lines("GET /knowledge/files/items/n2/content").isEmpty)
+        let again = try self.reader(device)
+        _ = await again.run { false }
+        #expect(device.server.lines("GET /knowledge/files/items/n3/content").count == 1)
+        #expect(again.unreadable["Kaputt.pdf"] == .failed)
+    }
+
+    @Test func onAConnectionWithLimitsNothingIsLoaded() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        device.server.add("Brief.txt", "Hallo")
+        device.server.add("Long.txt", String(repeating: "x", count: 100))
+        let reader = try reader(device)
+        reader.downloads = { .none }
+        #expect(await reader.run { false } == .done)
+        #expect(device.server.requests.isEmpty)
+        reader.downloads = { KnowledgeDownloads(allowed: true, budget: 50) }
+        _ = await reader.run { false }
+        #expect(device.server.file("Brief.txt")?.pages != nil && device.server.file("Long.txt")?.pages == nil)
+    }
+
+    @Test func pausesForAnImportAndWaitsOffline() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        device.server.add("Brief.txt", "Hallo")
+        let reader = try reader(device)
+        #expect(await reader.run { true } == .later)
+        #expect(device.server.file("Brief.txt")?.pages == nil)
+        device.server.offline = true
+        #expect(await reader.run { false }.isOutage)
+    }
+
+    @Test func pagePicturesFollowAndAreOnlyThenChecked() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let id = device.server.add("Scan.pdf", "pdf")
+        let hash = ImportServer.sha(Data("pdf".utf8))
+        let sender = FilesTextSender(api: device.server.familyAPI, files: device.server.filesAPI)
+        let pictures = [KnowledgeText.PageScan(page: 1, jpeg: Data([1])), .init(page: 2, jpeg: Data([2]))]
+        let text = FilesReadText(pages: ["a", "b"], scans: pictures, reader: 2, checkedScans: true)
+        let second = "PUT /knowledge/documents/d-\(id)/pages/2/scan"
+        device.server.answer(second, 503)
+        await #expect(throws: APIError.self) { try await sender.send(text, for: id, hash: hash) }
+        // An outage in between: the server still asks for the file.
+        #expect(device.server.file("Scan.pdf")?.checked == false)
+        #expect(try await sender.send(text, for: id, hash: hash))
+        #expect(device.server.file("Scan.pdf")?.checked == true)
+        #expect(device.server.requests(second).last?.query["hash"] == hash)
+        // Refused: not asked for again and again, but not said to be checked either.
+        device.server.answer(second, 409)
+        #expect(try await !sender.send(text, for: id, hash: hash))
+    }
+
+    @Test func readAgainAndReadAll() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let id = device.server.add("Brief.txt", "Hallo")
+        device.server.add("Zwei.txt", "Welt")
+        let reader = try reader(device)
+        #expect(try await reader.reread(id, assistant: false) == .sent)
+        #expect(device.server.requests(Self.textLine).last?.json["reread"] as? Bool == true)
+        // *Read All* survives an outage and a relaunch.
+        try await reader.readAll()
+        #expect(reader.againLeft == 2 && reader.againTotal == 2)
+        device.server.offline = true
+        _ = await reader.run { false }
+        device.server.offline = false
+        let again = try self.reader(device)
+        #expect(await again.run { false } == .done)
+        #expect(again.againLeft == 0)
+        let texts = device.server.requests.filter { $0.line.hasSuffix("/text") && $0.json["reread"] as? Bool == true }
+        #expect(texts.count == 3)
+    }
+
+    // MARK: Scans
+
+    private func scan(_ name: String = "Brief.pdf", pages: [String] = ["Hallo"]) -> ScanToSend {
+        ScanToSend(pdf: Data("pdf \(name)".utf8), name: name, tags: ["Schule"], pages: pages)
+    }
+
+    @Test func aScanGoesToTheServerWithItsText() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let scans = try device.parts().scans
+        try await scans.add(scan())
+        try await scans.add(scan("Leer.pdf", pages: ["", ""]))
+        #expect(await scans.flush() == .done)
+        let stored = try #require(device.server.file("Brief.pdf"))
+        #expect(stored.tags == ["Schule"] && stored.pages == ["Hallo"] && !stored.isNew)
+        // Without any text a device reads it from the server.
+        #expect(device.server.file("Leer.pdf") != nil && device.server.file("Leer.pdf")?.pages == nil)
+        #expect(scans.waiting.isEmpty)
+    }
+
+    @Test func offlineAScanWaitsAndIsNeverLost() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let scans = try device.parts().scans
+        device.server.offline = true
+        try await scans.add(scan())
+        #expect(await scans.flush().isOutage)
+        #expect(scans.waiting.map(\.name) == ["Brief.pdf"])
+        // The app quit, and later there is a connection; the text fails at first.
+        device.server.offline = false
+        device.server.answer("PUT /knowledge/files/items/n1/text", 503)
+        let again = try device.parts().scans
+        #expect(await again.flush().isOutage)
+        #expect(again.waiting.count == 1 && device.server.files.count == 1)
+        let last = try device.parts().scans
+        #expect(await last.flush() == .done)
+        #expect(device.server.files.count == 1 && device.server.file("Brief.pdf")?.pages == ["Hallo"])
+        #expect(
+            try await ScanOutbox(files: device.server.filesAPI, directory: device.base.appending(path: "scans"))
+                .countAfterLoading() == 0)
+    }
+
+    @Test func aRefusedScanStaysUntilItsAskedFor() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let scans = try device.parts().scans
+        device.server.answer("PUT /knowledge/files/upload", 400, #"{"error":"Bad name"}"#)
+        try await scans.add(scan())
+        try await scans.add(scan("Zweiter.pdf"))
+        #expect(await scans.flush() == .done)
+        #expect(scans.refused.map(\.error) == ["Bad name"] && device.server.files.map(\.path) == ["Zweiter.pdf"])
+        _ = await scans.flush()
+        #expect(scans.waiting.count == 1)
+        _ = await scans.flush(retry: true)
+        #expect(scans.waiting.isEmpty && device.server.file("Brief.pdf") != nil)
+    }
+
+    @Test func scansAreFiledWithoutAFolder() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let parts = try device.parts()
+        var sent: [ScanToSend] = []
+        let knowledge = ScanKnowledge(
+            state: { .none }, enqueue: { _, _ in }, tags: { ["Schule"] },
+            send: { sent.append($0) })
+        let filing = ScanFiling(
+            kind: .letter, settings: ScanFilingSettings(defaults: device.defaults),
+            knowledge: knowledge)
+        #expect(filing.folder == .server && !filing.needsFolder && filing.inKnowledge)
+        #expect(await filing.existingTags() == ["Schule"])
+        filing.editName("2026-11-13 Anna Brief.pdf")
+        filing.addTag("Schule")
+        let name = try await filing.save([
+            ScanPage(
+                image: LetterFilingTests.image(),
+                lines: [
+                    ScanLine(text: "Hallo", box: CGRect(x: 0.1, y: 0.5, width: 0.3, height: 0.05))
+                ])
+        ])
+        #expect(name == "2026-11-13_Anna_Brief.pdf")
+        let scan = try #require(sent.first)
+        #expect(scan.name == name && scan.tags == ["Schule"] && scan.pages == ["Hallo"])
+        #expect(scan.pdf.starts(with: Data("%PDF".utf8)))
+        #expect(parts.scans.waiting.isEmpty)
+    }
+
+    // MARK: Originals
+
+    @Test func originalsAreKeptByTheirContents() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let id = device.server.add("Brief.txt", "Hallo"), hash = ImportServer.sha(Data("Hallo".utf8))
+        let cache = FilesCache(directory: device.base.appending(path: "cache"), maxBytes: 12)
+        let files = device.server.filesAPI
+        let first = try await cache.copy(of: id, hash: hash, name: "Brief.txt", files: files)
+        #expect(first.url.lastPathComponent == "Brief.txt")
+        #expect(try String(contentsOf: first.url, encoding: .utf8) == "Hallo")
+        first.discard()
+        device.server.offline = true
+        // Kept: no connection needed. Another one: said clearly.
+        try await cache.copy(of: id, hash: hash, name: "Brief.txt", files: files).discard()
+        await #expect(throws: KnowledgeOriginalError.notLoaded) {
+            try await cache.copy(of: "n9", hash: "ab", name: "x", files: files)
+        }
+        device.server.offline = false
+        await #expect(throws: KnowledgeOriginalError.gone) {
+            try await cache.copy(of: "n9", hash: "ab", name: "x", files: files)
+        }
+        // Over the limit the one used longest ago goes.
+        let other = device.server.add("Zwei.txt", "0123456789")
+        try await Task.sleep(for: .milliseconds(20))
+        try await cache.copy(of: other, hash: "", name: "Zwei.txt", files: files).discard()
+        #expect(cache.file(hash) == nil && cache.file(ImportServer.sha(Data("0123456789".utf8))) != nil)
+        cache.clear()
+        #expect(!FileManager.default.fileExists(atPath: cache.directory.path))
+    }
+}
+
+extension ScanOutbox {
+    func countAfterLoading() async -> Int {
+        await load()
+        return waiting.count
+    }
+}

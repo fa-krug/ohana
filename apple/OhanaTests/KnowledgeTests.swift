@@ -744,7 +744,8 @@ struct KnowledgeIndexerTests {
     }
 
     private func until(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<300 {
+        // Long enough for a busy simulator, where text recognition runs in other suites meanwhile.
+        for _ in 0..<1500 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }

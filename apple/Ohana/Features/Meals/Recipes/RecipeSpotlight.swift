@@ -264,10 +264,12 @@ extension RecipeSpotlight {
 // MARK: Opening a result
 
 extension AppModel {
-    /// Opens a Spotlight result (`CSSearchableItemActivityIdentifier`): the recipe, in its family.
+    /// Opens a Spotlight result (`CSSearchableItemActivityIdentifier`): the recipe or the document of
+    /// the knowledge base, in its family.
     /// At launch it waits for the account to load first.
     func openSpotlightItem(_ identifier: String) async {
-        guard let url = RecipeSpotlightID.url(for: identifier) else { return }
+        guard let url = RecipeSpotlightID.url(for: identifier)
+            ?? KnowledgeSpotlightID.url(for: identifier) else { return }
         var waited = 0
         while phase != .ready || switching != nil, waited < 150 {
             try? await Task.sleep(for: .milliseconds(200))
