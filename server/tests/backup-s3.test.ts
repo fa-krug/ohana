@@ -3,14 +3,17 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
-import { backupObjects, backupState, kbFilesState, kbNodes, kbVersions } from "@/lib/db/schema";
+import { backupObjects, backupState, familyMembers, familyPeople, kbFilesState, kbNodes, kbVersions, recipes } from "@/lib/db/schema";
+import { addPerson } from "@/lib/families/people";
 import { bumpNodes } from "@/lib/knowledge/files/changes";
 import { rootOf } from "@/lib/knowledge/files/tree";
+import { checkFilesState } from "@/lib/knowledge/files/watermark";
 import { backupDatabase } from "@/lib/maintenance/backup";
 import { S3BackupRunner } from "@/lib/maintenance/s3/backup";
 import { S3Client } from "@/lib/maintenance/s3/client";
@@ -442,13 +445,127 @@ describe("documents the database knows", () => {
     later(60_000);
     await tick(r);
     expect(s3.count("GET")).toBe(0);
-    expect(state()!.error).toBe("1 document is missing on the server: its folder is empty, is its disk mounted?");
+    expect(state()!.error).toBe("1 document is missing on the server: the documents' folder is empty, is its disk mounted?");
     expect(row(doc)!.goneSince).toBeNull();
     // The folder itself gone is no mount point.
     rmSync(join(media, "files"), { recursive: true });
     later(DAY);
     await tick(r);
     expect(onDisk(doc)).toBe("contract");
+  });
+});
+
+describe("photos the database knows", () => {
+  /** A recipe's photo, a member's with its original, and a person's; on the disk and in the database. */
+  function photos(): string[] {
+    const user = makeUser(db).id;
+    const id = (family = makeFamily(db, user).id);
+    const person = addPerson(db, { id: user }, id, { name: "Mia" }, now).person.id;
+    const paths = ["recipes/r1_1.webp", `members/${id}/${user}_1.webp`, `members/${id}/${user}_1_original.webp`, `members/${id}/${person}_1.webp`];
+    db.insert(recipes).values({ id: "r1", familyId: id, title: "Soup", listType: "KNOWN", image: paths[0], createdAt: now, updatedAt: now }).run();
+    db.update(familyMembers).set({ photo: paths[1], photoOriginal: paths[2] }).where(eq(familyMembers.userId, user)).run();
+    db.update(familyPeople).set({ photo: paths[3] }).where(eq(familyPeople.id, person)).run();
+    for (const path of paths) put(path, `photo ${path}`);
+    return paths;
+  }
+  const there = (path: string) => (existsSync(join(media, path)) ? readFileSync(join(media, path)).toString() : null);
+
+  it.each([["not encrypted", S3_CONFIG], ["encrypted", ENCRYPTED]])("come back from the bucket when they vanish from the disk (%s)", async (_, config) => {
+    const paths = photos();
+    const r = runner(config, 0);
+    await tick(r);
+    for (const path of paths) remove(path);
+    later(60_000);
+    await tick(r);
+    expect(paths.map(there)).toEqual(paths.map((p) => `photo ${p}`));
+    expect(state()!.error).toBeNull();
+    // As they were: nothing goes up again, nothing is left beside them.
+    s3.forget();
+    later(60_000);
+    await tick(r);
+    expect(s3.count()).toBe(0);
+    expect(readdirSync(join(media, "recipes"))).toEqual(["r1_1.webp"]);
+  });
+
+  it("are never deleted from the bucket while the database refers to them, and said to be missing", async () => {
+    const paths = photos();
+    const doc = document("contract");
+    put("recipes/old.webp", "nobody's");
+    const r = runner(S3_CONFIG, 0);
+    await tick(r);
+    for (const path of [...paths, doc, "recipes/old.webp"]) remove(path);
+    put("recipes/other.webp", "x");
+    // One cut off in the bucket, the others not to be had.
+    s3.objects.set(`ohana/media/${paths[0]}`, Buffer.from("photo"));
+    s3.intercept = (q) => (q.method === "GET" && q.key && !q.key.endsWith(paths[0]) ? s3Error(403, "AccessDenied") : undefined);
+    later(60_000);
+    await tick(r);
+    expect(state()!.error).toBe("1 document and 4 photos are missing on the server");
+    expect(there(paths[0])).toBeNull();
+    later(40 * DAY);
+    await tick(r);
+    expect(s3.keys()).toEqual([...paths, doc, "recipes/other.webp"].map((p) => `media/${p}`).sort());
+    // Deleted in Ohana they are gone as ever; one marked before is taken back.
+    db.update(familyPeople).set({ photo: null }).run();
+    db.update(backupObjects).set({ goneSince: new Date(now.getTime() - 40 * DAY) }).run();
+    later(DAY);
+    await tick(r);
+    expect(s3.keys()).not.toContain(`media/${paths[3]}`);
+    expect(s3.keys()).toContain(`media/${paths[1]}`);
+    expect(state()!.error).toBe("1 document and 3 photos are missing on the server");
+  });
+
+  it("that never were on this server or in the bucket are no problem of the backup's", async () => {
+    const paths = photos();
+    for (const path of paths) remove(path);
+    put("recipes/other.webp", "x");
+    await tick(runner(S3_CONFIG, 0));
+    expect(state()).toMatchObject({ error: null, lastAt: now });
+  });
+});
+
+describe("the media folder lost, the database intact (docs/self-hosting.md)", () => {
+  it.each([["not encrypted", S3_CONFIG], ["encrypted", ENCRYPTED]])("a restore brings the files, one's own database goes back in its place (%s)", async (_, config) => {
+    const live = join(dir, "live.db");
+    const early = document("early", "1.pdf");
+    put("recipes/1.webp", "soup");
+    let r = runner(config);
+    await nightly();
+    await tick(r);
+    // Since the last copy: a document only the database and the bucket know.
+    later(10 * 60_000);
+    const late = document("late", "2.pdf");
+    await tick(r);
+    const rows = () => db.select().from(kbNodes).all();
+    const before = rows();
+    const stateFile = join(dir, "files-state.json");
+    checkFilesState(db, stateFile);
+
+    // 1. Everything stopped; media/ is gone. 2. The database out of the way. 3. restore-s3.
+    sqlite.close();
+    rmSync(media, { recursive: true });
+    mkdirSync(join(dir, "aside"));
+    for (const end of ["", "-wal", "-shm"]) if (existsSync(live + end)) renameSync(live + end, join(dir, "aside", `live.db${end}`));
+    const result = await restore({ databaseFile: live, mediaRoot: media }, config);
+    expect(result).toMatchObject({ missing: [], damaged: [], recovered: 1 });
+    // 4. One's own database back in place of the restored one. 5. Started.
+    for (const end of ["", "-wal", "-shm"]) rmSync(live + end, { force: true });
+    for (const name of readdirSync(join(dir, "aside"))) renameSync(join(dir, "aside", name), join(dir, name));
+    sqlite = new Database(live);
+    sqlite.pragma("foreign_keys = ON");
+    db = drizzle(sqlite, { schema });
+    expect(checkFilesState(db, stateFile)).toBe(false);
+    expect(rows()).toEqual(before);
+    for (const [path, text] of [[early, "early"], [late, "late"], ["recipes/1.webp", "soup"]]) {
+      expect(readFileSync(join(media, path)).toString()).toBe(text);
+    }
+    const keys = s3.keys();
+    r = runner(config);
+    later(2 * 60 * 60_000);
+    await tick(r);
+    expect(state()!.error).toBeNull();
+    expect(s3.keys()).toEqual(expect.arrayContaining(keys));
+    expect(db.select().from(backupObjects).all().filter((o) => o.goneSince)).toEqual([]);
   });
 });
 
@@ -494,6 +611,28 @@ describe("a database copy between the nights", () => {
       await tick(r);
     }
     expect(copies()).toHaveLength(2);
+  });
+
+  it("isn't made again for what the night's copy knows", async () => {
+    document("one", "1.pdf");
+    later(60_000);
+    await nightly();
+    const r = runner();
+    await tick(r);
+    expect(readdirSync(backups)).toEqual(["ohana-2026-11-01.db"]);
+    for (let i = 0; i < 3; i++) {
+      later(2 * HOUR);
+      await tick(r);
+    }
+    expect(copies()).toEqual(["ohana-2026-11-01.db"]);
+    // What changed while the night's copy waited to go up isn't in it.
+    later(DAY - 6 * HOUR);
+    await nightly();
+    document("two", "2.pdf");
+    await tick(r);
+    later(2 * HOUR);
+    await tick(r);
+    expect(copies()).toEqual(["ohana-2026-11-01.db", "ohana-2026-11-02.db", "ohana-2026-11-02T0601.db"]);
   });
 
   it("keeps the newest few, and never replaces or pushes out a nightly one", async () => {
@@ -578,7 +717,9 @@ describe("contents the restored database doesn't know", () => {
       ["PK\x03\x04 [Content_Types].xml word/document.xml", ".docx"],
       ["PK\x03\x04 [Content_Types].xml xl/workbook.xml", ".xlsx"],
       ["PK\x03\x04 something", ".zip"],
-      ["anything", ".bin"],
+      ["# Auto\n\n\u00c3\u0096l: 5W-30\n", ".txt"], // "Öl" as UTF-8
+      ["\xd6l: 5W-30", ".bin"], // Latin-1
+      ["\0\x01\x02", ".bin"],
     ];
     const paths = late.map(([text]) => blob(Buffer.from(text, "latin1"), family!));
     const unknown = blob(Buffer.from("a new family's"), "11111111-2222-3333-4444-555555555555");

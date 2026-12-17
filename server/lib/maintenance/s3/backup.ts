@@ -11,7 +11,7 @@
 //
 // Nothing is deleted in a hurry: a file that is gone here stays in the bucket for GONE_DAYS, and
 // longer while a database copy there may still refer to it. A media folder that is suddenly empty (a
-// disk that isn't mounted) is an error, not thousands of files gone. A document the database has is
+// disk that isn't mounted) is an error, not thousands of files gone. A document or photo the database has is
 // never gone, whatever the disk says: its copy stays, and is fetched back (missing.ts).
 //
 // What members get to see of a problem is problem.ts; the rest is in the log.
@@ -23,13 +23,13 @@ import { eq, inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { backupObjects, backupState } from "@/lib/db/schema";
 import { newestBackup } from "@/lib/maintenance/backup";
-import { FILES_DIR, neededContents } from "@/lib/knowledge/files/blobs";
+import { FILES_DIR } from "@/lib/knowledge/files/blobs";
 import { mediaRoot } from "@/lib/meals/images/config";
 import { JobRunner } from "@/lib/settle";
 import { type S3ClientOptions, S3Client, S3Error } from "./client";
 import { type BackupS3Config, backupConfig, configWarnings } from "./config";
-import { BETWEEN_KEEP, BETWEEN_MS, type BetweenCopy, type DatabaseCopy, databaseCopy, filesSignature, makeBetweenCopy } from "./copies";
-import { fetchBack, isReferred, lackingContents, looksUnmounted } from "./missing";
+import { BETWEEN_KEEP, BETWEEN_MS, type BetweenCopy, type DatabaseCopy, copySignature, databaseCopy, filesSignature, makeBetweenCopy } from "./copies";
+import { fetchBack, isReferred, lackingContents, looksUnmounted, neededFiles } from "./missing";
 import { isMarkedMediaRoot, listMedia, markMediaRoot, type MediaFile } from "./media";
 import { BackupObjects, blobHash, checked } from "./objects";
 import { BackupProblem, NOT_SET_UP, logMessage, publicMessage } from "./problem";
@@ -55,9 +55,9 @@ export interface BackupRun {
   database: string | null;
   /** Objects deleted: files gone for long, and old database copies. */
   deleted: number;
-  /** Documents that were missing here and came back from the bucket. */
+  /** Documents and photos that were missing here and came back from the bucket. */
   fetched: number;
-  /** What isn't as it should be although the run went through: documents missing on the server. */
+  /** What isn't as it should be although the run went through: documents or photos missing on the server. */
   problem: string | null;
 }
 
@@ -71,8 +71,10 @@ export interface BackupRunOptions {
   keep: number;
   /** Compare with what the bucket holds, and delete what is due. */
   full: boolean;
-  /** Documents asked for in vain, and when; kept between the runs. */
+  /** Documents and photos asked for in vain, and when, and those that never were in the bucket; kept
+   *  between the runs. */
   tried?: Map<string, number>;
+  unheard?: Set<string>;
   now?: () => Date;
   log?: (msg: string) => void;
 }
@@ -85,7 +87,16 @@ export function saveState(db: Db, values: Partial<typeof backupState.$inferInser
     .run();
 }
 
-const documents = (n: number) => `${n} ${n === 1 ? "document is" : "documents are"} missing on the server`;
+/** "1 document and 2 photos are missing on the server"; null when nothing is. */
+function missingText(paths: string[]): string | null {
+  const documents = paths.filter((p) => blobHash(p)).length;
+  const photos = paths.length - documents;
+  const parts = [
+    ...(documents ? [`${documents} ${documents === 1 ? "document" : "documents"}`] : []),
+    ...(photos ? [`${photos} ${photos === 1 ? "photo" : "photos"}`] : []),
+  ];
+  return parts.length ? `${parts.join(" and ")} ${paths.length === 1 ? "is" : "are"} missing on the server` : null;
+}
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
 const readState = (db: Db) => db.select().from(backupState).where(eq(backupState.id, 1)).get();
@@ -116,7 +127,7 @@ export async function runBackup(opts: BackupRunOptions): Promise<BackupRun> {
     });
   }
   try {
-    const send = nightlyWaits ? { name: nightly, path: join(opts.backupDir, nightly), filesState: null } : between;
+    const send = nightlyWaits ? { name: nightly, path: join(opts.backupDir, nightly), filesState: copySignature(join(opts.backupDir, nightly)) } : between;
     return await runWith({ ...opts, now, log }, { objects, state, full, copies, send, nightly, copyError });
   } finally {
     between?.remove();
@@ -158,11 +169,11 @@ async function runWith(opts: BackupRunOptions & { now: () => Date; log: (msg: st
   }
   if (onDisk.some((f) => blobHash(f.path))) await markMediaRoot(join(opts.mediaRoot, FILES_DIR));
 
-  if (full) await compare(opts, objects, rows, onDisk, now(), log);
-
   const here = new Map(onDisk.map((f) => [f.path, f]));
   // Fails the run when the database can't say: then nothing counts as gone, and nothing is deleted.
-  const needed = neededContents(db);
+  const needed = neededFiles(db);
+  if (full) await compare(opts, objects, rows, onDisk, (path) => needed.has(path) && !here.has(path), now(), log);
+
   const lacking = await lackingContents(opts.mediaRoot, needed, here, full);
   markGone(db, rows, (path) => here.has(path) || needed.has(path), now());
   const waiting = onDisk.filter((f) => {
@@ -215,10 +226,14 @@ async function runWith(opts: BackupRunOptions & { now: () => Date; log: (msg: st
     if (copies) run.deleted += await prune(opts, objects, copies, now());
 
     if (lacking.length) {
-      const unmounted = await looksUnmounted(opts.mediaRoot);
-      const missing = unmounted ? lacking : await fetchBack({ db, client, config, objects, now, log, tried: opts.tried ?? new Map() }, lacking);
-      run.fetched = lacking.length - missing.length;
-      if (missing.length) run.problem = `${documents(missing.length)}${unmounted ? ": its folder is empty, is its disk mounted?" : ""}`;
+      const away = (await looksUnmounted(opts.mediaRoot)) ? lacking.filter((p) => blobHash(p)) : [];
+      const fetched = await fetchBack(
+        { db, client, config, objects, mediaRoot: opts.mediaRoot, now, log, tried: opts.tried ?? new Map(), unheard: opts.unheard ?? new Set() },
+        lacking.filter((p) => !away.includes(p)),
+      );
+      run.fetched = fetched.back;
+      run.problem = missingText([...away, ...fetched.missing]);
+      if (run.problem && away.length) run.problem += ": the documents' folder is empty, is its disk mounted?";
     }
   } finally {
     progress(true);
@@ -246,7 +261,7 @@ async function upload(opts: BackupRunOptions, objects: BackupObjects, file: Medi
   return true;
 }
 
-/** Notes which files aren't here any more, and which are back. `stays`: on the disk, or a document the
+/** Notes which files aren't here any more, and which are back. `stays`: on the disk, or a document or photo the
  *  database has (then the bucket's copy may be the last one). */
 function markGone(db: Db, rows: Map<string, Row>, stays: (path: string) => boolean, now: Date): void {
   const gone = [...rows.values()].filter((r) => !r.goneSince && !stays(r.path));
@@ -263,9 +278,10 @@ function markGone(db: Db, rows: Map<string, Row>, stays: (path: string) => boole
 }
 
 /** Compares what is remembered with what the bucket holds: forgets what isn't there (or not whole),
- *  so it goes up again, and remembers documents that are there already. Changes `rows` too. */
+ *  so it goes up again, and remembers documents that are there already. What is `missing` here can't go
+ *  up again: what is known of it stays, to judge the bucket's copy by. Changes `rows` too. */
 async function compare(
-  opts: BackupRunOptions, objects: BackupObjects, rows: Map<string, Row>, onDisk: MediaFile[], now: Date, log: (msg: string) => void,
+  opts: BackupRunOptions, objects: BackupObjects, rows: Map<string, Row>, onDisk: MediaFile[], missing: (path: string) => boolean, now: Date, log: (msg: string) => void,
 ): Promise<void> {
   const { db, client } = opts;
   const there = new Map<string, number>();
@@ -273,7 +289,7 @@ async function compare(
   const whole = (path: string, size: number) =>
     there.get(objects.key(`media/${path}`)) === objects.size(`media/${path}`, size);
 
-  const lost = [...rows.values()].filter((r) => !whole(r.path, r.size)).map((r) => r.path);
+  const lost = [...rows.values()].filter((r) => !whole(r.path, r.size) && !missing(r.path)).map((r) => r.path);
   // The name of a document's object says what is in it; a photo is simply sent again.
   const found = onDisk.filter((f) => !rows.has(f.path) && blobHash(f.path) && whole(f.path, f.size));
   const foundRows: Row[] = found.map((f) => ({ ...f, uploadedAt: now, goneSince: null }));
@@ -352,6 +368,7 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
   private notBefore = 0;
   private lastFull = 0;
   private readonly tried = new Map<string, number>();
+  private readonly unheard = new Set<string>();
 
   constructor(private readonly db: Db, private readonly opts: S3BackupRunnerOptions) {
     super();
@@ -387,7 +404,7 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
       const full = started.getTime() - this.lastFull >= DAY_MS;
       const done = await runBackup({
         db: this.db, config, full, client: new S3Client(config, { ...this.opts.client, signal, now: this.now }),
-        mediaRoot: mediaRoot(), backupDir: this.opts.backupDir, keep: this.opts.keep, now: this.now, log: this.log, tried: this.tried,
+        mediaRoot: mediaRoot(), backupDir: this.opts.backupDir, keep: this.opts.keep, now: this.now, log: this.log, tried: this.tried, unheard: this.unheard,
       });
       if (full) this.lastFull = started.getTime();
       this.failures = 0;

@@ -55,7 +55,7 @@ export function hasBlob(familyId: string, hash: string, size: number): boolean {
 
 /** Has a folder's entries on the disk, so that a file renamed into it is still there after a power cut.
  *  Some file systems (network shares) can't and say so: they get what they can do. */
-function syncFolder(path: string): void {
+export function syncFolder(path: string): void {
   const fd = openSync(path, "r");
   try {
     fsyncSync(fd);
@@ -100,8 +100,12 @@ export async function receive(
   source: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
   maxBytes = MAX_FILE_BYTES,
 ): Promise<TempFile> {
-  const dir = join(familyDir(familyId), TEMP_DIR);
-  const path = join(dir, `${randomUUID()}.part`);
+  return receiveInto(join(familyDir(familyId), TEMP_DIR), source, maxBytes);
+}
+
+/** The same into a folder of the caller's (hidden there until it is renamed). */
+export async function receiveInto(dir: string, source: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, maxBytes = MAX_FILE_BYTES): Promise<TempFile> {
+  const path = join(dir, `.${randomUUID()}.part`);
   const sha = createHash("sha256");
   let size = 0;
   let file: FileHandle | null = null;

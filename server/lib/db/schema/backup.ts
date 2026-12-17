@@ -27,8 +27,8 @@ export const backupState = sqliteTable("backup_state", {
   lastDatabase: text("last_database"),
   /** When the newest database copy went up: a nightly one, or one between the nights. */
   databaseAt: integer("database_at", { mode: "timestamp_ms" }),
-  /** The state of all families' files (a hash of kb_files_state) the last copy between the nights
-   *  was made with: another one by now, and the next is due. */
+  /** The state of all families' files (a hash of kb_files_state) the newest copy was made
+   *  with: another one by now, and the next is due. */
   filesState: text("files_state"),
   pending: integer("pending").notNull().default(0),
   error: text("error"),

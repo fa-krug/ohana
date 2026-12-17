@@ -263,14 +263,26 @@ BACKUP_S3_ENCRYPTION_KEY=…   # openssl rand -base64 32
 `[backup]`, and *Settings → Knowledge* in the app when the last backup went through or that it didn't.
 The app shows that to every member of every family, so it names no file and no address: the log does.
 
-**When a document is missing on the server** although the database has it (a damaged disk, a folder
-deleted by hand), the worker fetches it back from the bucket and checks its SHA-256. While it can't,
+**When a document or photo is missing on the server** although the database has it (a damaged disk, a folder
+deleted by hand), the worker fetches it back from the bucket (a document is checked against its SHA-256). While it can't,
 the app says "1 document is missing on the server" and the copy in the bucket stays, however long.
-Importing the same file again puts it back too. If *all* documents are gone and only an empty folder
+Importing the same document again puts it back too. If *all* documents are gone and only an empty folder
 `media/files` is left, that looks like a disk that isn't mounted and nothing is fetched: mount it, or
-delete the empty folder to have the documents fetched. If the whole `media/` folder was lost while the
-database is fine: `docker compose down`, move `ohana.db` (with `-wal` and `-shm`) out of the volume, run
-`restore-s3` as below, then put your own `ohana.db` back in place of the restored one.
+delete the empty folder to have the documents fetched.
+
+**If the whole `media/` folder was lost** while the database is fine, restore the backup and then put
+your own database back in place of the restored one:
+
+```bash
+docker compose down
+docker compose run --rm ohana sh -c 'mkdir data/aside && mv data/ohana.db* data/aside/'
+docker compose run --rm ohana restore-s3
+docker compose run --rm ohana sh -c 'rm data/ohana.db* && mv data/aside/ohana.db* data/ && rmdir data/aside'
+docker compose up -d
+```
+
+What `restore-s3` says about names that are lost and the folder *Recovered* is about the restored
+database; yours knows them.
 
 - **The encryption key** is optional but recommended: with it, the storage only holds encrypted
   objects with meaningless names. It sees how many there are, how large, and the days (and times)

@@ -29,7 +29,7 @@ const ZIPPED: [string, string][] = [
   ["application/epub+zip", ".epub"],
 ];
 
-/** The extension a file's first bytes suggest; ".bin" when they say nothing. */
+/** The extension a file's first bytes suggest: ".txt" for readable UTF-8, ".bin" when they say nothing. */
 export function guessExtension(path: string): string {
   const { size } = statSync(path);
   const fd = openSync(path, "r");
@@ -48,9 +48,20 @@ export function guessExtension(path: string): string {
       const names = start + peek(Math.max(0, size - PEEK_BYTES));
       return ZIPPED.find(([name]) => names.includes(name))?.[1] ?? ".zip";
     }
-    return ".bin";
+    return isText(start, size > PEEK_BYTES) ? ".txt" : ".bin";
   } finally {
     closeSync(fd);
+  }
+}
+
+/** Whether bytes (as latin1) read as UTF-8 text; `more`: they are only the start of a file. */
+function isText(start: string, more: boolean): boolean {
+  if (!start) return false;
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(start, "latin1"), { stream: more });
+    return !/[\0-\x08\x0b\x0e-\x1f\x7f]/.test(text);
+  } catch {
+    return false;
   }
 }
 

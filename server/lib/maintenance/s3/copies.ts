@@ -5,8 +5,10 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
 import type { Db } from "@/lib/db";
+import * as schema from "@/lib/db/schema";
 import { kbFilesState } from "@/lib/db/schema";
 import { BACKUP_NAME } from "@/lib/maintenance/backup";
 import type { S3Object } from "./client";
@@ -49,6 +51,25 @@ export function filesSignature(db: Pick<Db, "select">): string {
   const rows = db.select().from(kbFilesState).orderBy(kbFilesState.familyId).all();
   if (!rows.length) return "";
   return createHash("sha256").update(rows.map((r) => `${r.familyId} ${r.epoch} ${r.change}`).join("\n")).digest("hex");
+}
+
+/** The state a nightly copy was made with, from the copy itself; null for one from before there were
+ *  files, or that can't be read. */
+export function copySignature(path: string): string | null {
+  const beside = ["-wal", "-shm"].map((end) => path + end);
+  try {
+    const sqlite = new Database(path, { readonly: true, fileMustExist: true });
+    try {
+      return filesSignature(drizzle(sqlite, { schema }));
+    } finally {
+      sqlite.close();
+    }
+  } catch {
+    return null;
+  } finally {
+    // Made by looking at it; a copy is whole without them.
+    for (const file of beside) rmSync(file, { force: true });
+  }
 }
 
 export interface BetweenCopy {
