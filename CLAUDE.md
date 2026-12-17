@@ -1189,12 +1189,14 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `FilesReader` downloads and reads what `…/unread` lists (iOS: not on cellular), also *Read All* / *Read
   Again*; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
   UI: `KnowledgeFileActions` (rename, move, tags, trash, show in Finder), `KnowledgeTrashView` (*Recently
-  Deleted*), the *New* chip and badge; earlier versions have no UI.
+  Deleted*), the *New* chip and badge; earlier versions have no UI. `ImportBackup`: the Trash is safe to empty once the status'
+  `lastAt` and `databaseAt` are later than the last original trashed (server clock) and nothing is `pending`.
   **Finder and Files** (`apple/OhanaFiles/`, targets `OhanaFiles` / `OhanaFiles-macOS`, bundle id
   `de.fa-krug.Ohana.Files`): an `NSFileProviderReplicatedExtension`; `FilesExtension.swift` only adapts,
   `Logic/` (compiled into the app too, for the tests) does the work. Two rules in `FilesProvider`: nothing
   is lost (changed on both sides: the server's stays, the device's becomes "Name (Conflict Device Date)"; an
-  edit of a deleted file goes up as a new one; deleting outside the Trash trashes), and every call can be
+  edit of a deleted file goes up as a new one; deleting outside the Trash trashes, emptying the Trash only hides
+  it on that device: the extension never calls `DELETE`), and every call can be
   repeated (the system replays them after a crash). `noSuchItem` takes the file off the device: only
   once `missing` has asked whether the family's files are there at all (a 404 may be the module off).
   Which error lets a change wait, retry or stay: `FilesProblem`, `FilesRecovery`. `FilesAnchor.version` up when an item's mapping
@@ -1205,7 +1207,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   uploaded goes with it, so the user is asked; the Mac keeps it in a folder (`FilesNotices` says where). A
   401, the module off or a silent server only let it wait. `FilesPush` (PushKit `.fileProvider`) registers with relay and server
   without asking the user; besides, `signal` on becoming active, after the app's changes and every 15 min.
-  The Mac's search asks `GET /families/{id}/search` (`FilesSearch`). An unsigned build can't show the files (Keychain group).
+  The Mac's search asks `GET /families/{id}/search` (`FilesSearch`). An unsigned Mac build can't show the files (Keychain group); the iOS
+  simulator can (the place has to be turned on in Files first): try changes there, the tests fake the system.
   The linked folder (`Core/Knowledge/`, phase 12; members, module on, not the demo:
   `FamilyContext.knowledgeAvailable`; what changes it only editors, `knowledgeEditable`: reading in,
   scans filed into the folder, *Read Again*, *Leave Out*, *Write Summary Again*, the index section of

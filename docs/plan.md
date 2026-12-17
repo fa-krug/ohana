@@ -631,8 +631,15 @@ of their own. A file is shared from Finder, Files or Ohana with the system's sha
   (`lastAt`) and database copy (`databaseAt`) are both from after the last original went to the Trash.
   Both times say when a run or copy began, so what arrives meanwhile isn't called safe.
 
+**Tried in the iOS simulator** (Files, a throwaway server): the place appears without an App Group, off
+until it is turned on in Files; opening, adding, renaming, moving, tagging, deleting and restoring; a
+conflict; the server away and back; a revoked token; signing out with an unsent change. It showed two
+bugs the tests had missed (the format tags come in, what a file in the trash must allow for *Restore*).
+
 **Still to try on real devices before the release**
 
+- **Finder: never run so far** (it needs a signed Mac app): the place, the Trash, search, what the Mac
+  keeps at sign-out. Also packages and files over 100 MB, and a viewer's device.
 - Large uploads on iOS, also from the Files app, and through the reverse proxy (its size limit and
   timeouts: docs/self-hosting.md).
 - The pushes for changed files through the real relay, with the signed app.

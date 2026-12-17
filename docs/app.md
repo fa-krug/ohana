@@ -310,11 +310,13 @@ app (under *Browse*). Use it like any folder: open, drag in, rename, move, tag. 
 server and show on the others' devices, usually within seconds. *Show in Finder* or *Show in
 Files* on a document takes you there.
 
+- On iPhone and iPad the place is **off at first**: open Files, tap it under *Browse* and turn it on.
 - Viewers can open and copy files there, not change them.
 - If two people change the same file at once, nothing is lost: the second version gets a name of
   its own, with the device and the time in it.
 - A deleted file goes to the family's trash. Emptying the Trash in Finder or
-  Files doesn't delete it for good: it stays in *Recently Deleted* in Ohana for its 30 days.
+  Files doesn't delete it for good: it stays in *Recently Deleted* in Ohana for its 30 days. (Files on iPhone
+  says it would be deleted from all devices; that text is Apple's and doesn't apply here.)
 - Packages, links and files over 100 MB can't be stored: they stay on your device with a note.
 - The Mac's Spotlight and Finder's search also find documents by what is in them. On iPhone and
   iPad Spotlight knows their names, summaries and search words.
