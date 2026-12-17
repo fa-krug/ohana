@@ -29,7 +29,7 @@ For a server on your own network without HTTPS, use its address with `http://` (
 
 The app keeps a copy of what your server last sent: your families and every screen you opened
 (the overview, the calendar, the meal plan, recipes, finances, appointments,
-past chats). Shortly after it starts it also loads the selected family's main screens and the
+past chats, and the documents you opened). Shortly after it starts it also loads the selected family's main screens and the
 recipes of the current meal plan in the background (on Wi-Fi or mobile data, not in Low Data
 Mode), so they're there before you open them. It opens on that copy at once and asks the
 server behind, quietly. Without a connection the copy stays readable and is replaced as soon
@@ -211,7 +211,7 @@ The paperclip attaches a scanned letter: the assistant lists its events, tasks a
 you tick which to add.
 
 When a document's text isn't enough (a chart, handwriting, a form's layout), the assistant can
-ask to **look at its pages**. A device with the knowledge folder sends them as pictures: by itself
+ask to **look at its pages**. The app sends them as pictures: by itself
 while *Read with the assistant* is on, otherwise after you tap **Send Pages** on the card in the
 chat. Without a page number it sends the whole document (up to 30 pages at a time, fewer for a
 model with a small context window).
@@ -220,57 +220,152 @@ Each member keeps their newest 50 chats; starting another deletes the oldest. Ed
 number for the whole family in *Settings → Assistant → Chat history*. The pages sent in a chat go
 with it.
 
+With the family's documents on the server, the assistant can also **file them**: ask it to sort what
+came in, make folders, rename, move or tag files, or put them in the trash. It can write **notes** too
+("write down how to bleed the radiators, in Notes/Home"), Markdown files among the documents. Both happen at
+once, and you can undo them in the chat. For viewers, and with changes turned off, it only looks.
+
 ## Letters and scanning
 
 *Scan letter* (in the family menu, as a Shortcut, or by sharing a photo or PDF with Ohana) scans a
 letter with the camera; on the Mac you pick photos or a PDF. The text is read on the device. The
-review suggests a name ("date_Person_Title"), the date and tags (only ones you already use, such as
-the name of whose letter it is), and saves the letter as a **searchable PDF** into the folder you
-chose last. With the assistant on, editors also see the **events, tasks and deadlines** found in
-it, ticked and editable: *Done* adds the events to the family's calendar and the tasks and
-deadlines to Reminders. Receipts scanned in Finance can be kept as PDFs the same way. Once the
-family's knowledge folder is chosen on the device (Settings → Knowledge), scans are saved into
-that folder instead, with no folder to pick, and their text goes into the knowledge base.
+review suggests a name ("date_Person_Title"), the date and tags (only ones you already use, such
+as the name of whose letter it is), and saves the letter as a **searchable PDF** among the
+family's documents on your server. With the assistant on, editors also see the **events, tasks and
+deadlines** found in it, ticked and editable: *Done* adds the events to the family's calendar and
+the tasks and deadlines to Reminders. Receipts scanned in Finance can be kept as PDFs the same
+way.
+
+Without a connection the scan waits on the device and is sent later, even if you quit the app
+(*Settings → Knowledge* lists *Scans to send*). Viewers, and everyone on a server without the
+knowledge base, pick a folder on the device instead.
 
 ## Knowledge base
 
-Where the server has it on, the family gets a **Knowledge** page (on iPhone in the family menu): the
-family's paperwork, read from one folder, usually an iCloud Drive folder the parents share. Choose
-it once on each device in Settings → Knowledge; the app reads the files' text on the device and
-sends only the text to your server, never the files. Scans without text are read on the device
-too: a page lying on its side is turned first, and tables (a timetable, say) keep their rows and
-columns. By default that's all: the documents are read on the device only. With the assistant set
-up, *Read with the assistant* in Settings → Knowledge has the family's AI read them too: it writes
-each document's summary and search words (other words for what it is), and every page of the PDFs
-and pictures goes to it as an image, which it writes out (handwriting and tables too). Turned on, it checks
-every scan in the folder once, the ones read before too. *Read Now* reads what's new or changed,
-*Read All* (it asks first) everything again.
+**Knowledge** (on iPhone in the family menu) is the family's paperwork: contracts, letters,
+medical reports, manuals. The files are on **your server**. Everyone in the family sees them, in
+Ohana and in Finder or the Files app; editors add and change them. You find a document by its
+name, by what it says, or by asking the assistant.
+
+### The inbox
+
+An inbox is a folder on your device that empties itself into Ohana. Choose one in *Settings →
+Knowledge → Inbox*, for example the folder your scanner app saves to. From then on **everything in
+it is imported**, without asking again:
+
+1. Ohana waits until the file is complete, then sends it to your server.
+2. Once the server has confirmed it, the original goes to the **Trash**. Ohana never deletes it
+   for good.
+
+Subfolders keep their names and become folders in Ohana. The same file twice is stored once. If
+another file has the name already, the new one gets a number.
+
+**When it imports:** on the **Mac** as files arrive, as long as Ohana is running. On **iPhone and
+iPad** when you open Ohana, and now and then in the background (iOS decides when). *Import Now*
+does it right away.
+
+**What stays in the folder:** hidden files, empty files and unfinished downloads are left alone.
+*Files that stayed* lists the rest with the reason: files over 100 MB, packages of several files
+(compress them first), files that can't be read, or that your server didn't take. If a place has
+no Trash, the file is imported and stays where it is. Without a connection everything waits and is
+tried again.
+
+Each editor can have an inbox of their own, one per device and family. Choose a folder just for
+this: your home folder, all of iCloud Drive and Ohana's own place aren't allowed. *Remove from
+This Device* ends it; the files in the folder stay.
+
+### New
+
+What the inbox brought is marked **New** until an editor has opened it. Tap *New* above the list
+to see only those. Ohana gives new files tags your family already uses when they fit, and on the
+document it suggests a better name: tap **Use Name** or **Add Tags** to take it. *Mark as
+Reviewed* (press and hold, or swipe right) takes the mark away without opening the document.
+
+### Moving from a linked folder
+
+If your family used a shared iCloud folder for Knowledge before, it keeps working until an editor
+moves it. *Settings → Knowledge → Linked Folder → Move to the Server* sends all its files to the
+server, once. Each original goes to the Trash after the server has confirmed it. The documents
+keep their summaries and tags, and answers in old chats still find them.
+
+Before you start:
+
+- **The shared folder empties for everyone who has it.** Tell the others. One device does it for
+  the whole family.
+- **Set up the server's backup first** ([how](/self-hosting#backup-to-s3-compatible-storage)).
+  From now on the server has the only copy. *Server backup* in Settings → Knowledge must not say
+  *Not set up* or *Failed*.
+- **Don't empty the Trash right away.** Wait until the server has backed up its database after the
+  move. It does that within about an hour, and every night. To be safe, look at *Server backup*
+  the next day and open a few documents before you empty the Trash.
+
+You can **Stop** and **Continue** at any time, and it goes on by itself after a lost connection.
+What can't be moved stays in the folder and is listed with the reason. The empty folder stays
+where it is; delete it when you like.
+
+### Finder and the Files app
+
+Each of your families has a place of its own in **Finder** (in the sidebar) and in the **Files**
+app (under *Browse*). Use it like any folder: open, drag in, rename, move, tag. Changes go to the
+server and show on the others' devices, usually within seconds. *Show in Finder* or *Show in
+Files* on a document takes you there.
+
+- Viewers can open and copy files there, not change them.
+- If two people change the same file at once, nothing is lost: the second version gets a name of
+  its own, with the device and the time in it.
+- A deleted file goes to the family's trash. Deleting it from the **Trash** there (or emptying the
+  Trash) deletes it for good, for everyone.
+- Packages, links and files over 100 MB can't be stored: they stay on your device with a note.
+- The Mac's Spotlight and Finder's search also find documents by what is in them. On iPhone and
+  iPad Spotlight knows their names, summaries and search words.
+- Signing out takes the place away. If something hasn't reached the server yet, Ohana tells you
+  first (iPhone, iPad) or where the Mac keeps it.
+
+### Deleted files
+
+Deleted files are in **Recently Deleted** (Knowledge → More) for **30 days**: restore them, or
+delete them for good. When a file is changed, the server also keeps its earlier version for 30
+days. The app doesn't show earlier versions yet; for now they come back through the [API](/api).
+
+### Reading and the assistant
+
+An editor's device reads the text of every document, so it can be found. Files that came from
+elsewhere (Finder, another device) are read by the next editor's device that has Ohana open. Scans
+without text are read too: a page lying on its side is turned first, and tables (a timetable, say)
+keep their rows and columns. By default that's all: the documents are read on your devices only.
+
+With the assistant set up, *Read with the assistant* in Settings → Knowledge has the family's AI
+read them too. It writes each document's summary, its facts and search words (so a timetable is
+found as "Stundenplan" or "Schulschluss"), and every page of PDFs and pictures goes to it as an
+image, which it writes out, handwriting and tables too. Turned on, it goes through every document
+once. *Read Now* reads what's new, *Read All* (it asks first) everything again, with one request
+to your AI provider for each summary. A lost connection or closing the app only pauses it.
+
+### The documents
 
 The page lists the documents newest first with their date, whose they are, their tags and a short
-summary (with *Read with the assistant* on). Search them, or narrow the list by folder, person or tag. A
-document shows its summary and the facts in it, each with the passage it comes from, and its text
-page by page. **Open Original** opens the file itself from the folder on your device: a PDF at the
-page of the fact you tapped, with its passage marked. A device without the folder offers to choose
-it. *Read Again* reads the file on this device once more, *Read Again with the Assistant* also has
-the family's AI read every page (pages it wrote out are marked), *Leave Out* keeps it out of the
-knowledge base (*Show Left Out* lists those), and on the Mac *Show in Finder* finds the file.
-Each summary also comes with keywords (what the document is and other words for it) that the
-search uses, so a timetable is found as "Stundenplan" or "Schulschluss" even when its text is only
-the table. *Read All* in Settings → Knowledge (it asks first) reads every file in the folder again
-from scratch and, with *Read with the assistant* on, has it write every summary anew (summaries
-from before keywords existed get them): one request to your AI provider each, and every summary stays until its new one is
-written. Progress bars show the files and the summaries; a lost connection or closing the app only
-pauses it, and it goes on by itself.
+summary. Narrow the list by folder, person or tag. A document shows its summary and the facts in
+it, each with the passage it comes from, and its text page by page.
 
-Viewers read the knowledge base too: the documents, their summaries and text, the search's hits
-and the assistant's answers from it. They don't change it: an editor chooses the family's folder and
-has it read, leaves documents out (viewers don't see those) or reads them again. To open originals,
-a viewer chooses on their device the same folder the editors use (Settings → Knowledge); nothing is
-read or sent from there.
+- **Open Original** opens the file itself, a PDF at the page of the fact you tapped, with its
+  passage marked. Files you opened are kept on the device for the next time.
+- **Share** hands the file to the system's share sheet.
+- **Rename**, **Move**, **Tags** and **Move to Trash** are in the document's menu (editors).
+- **Read Again** reads the file once more, *Read Again with the Assistant* also has the family's
+  AI read every page (pages it wrote out are marked).
+- **Leave Out** keeps a document out of the knowledge base. The file stays, but viewers no longer
+  see it, in Finder and Files neither. *Show Left Out* lists those.
 
 The assistant answers from the knowledge base too, and names its sources: a small number after a
 statement, and a list of the documents below the answer. Tap one to read the passage, open the
 original at its page or show the document; the search tab finds documents as well.
+
+### With an older server
+
+A server from before this feature doesn't keep files. The app then works with a **linked folder**
+as before: choose the family's folder (usually in iCloud Drive) in Settings → Knowledge on each
+device; the files stay there, only their text goes to the server, and scans are saved into it.
+Once the server is updated, *Move to the Server* appears.
 
 ## Recipes from the web
 
@@ -283,8 +378,9 @@ you get a notification; a failed import stays there to try again.
 
 Shortcuts and Siri can **ask Ohana**, **add to the shopping list** (a reminder in the family's
 list), **add an event**, **import a recipe** and **scan a letter**, most without opening the app.
-Your recipes are in Spotlight. The cook view turns durations in a step into **timers**, with a
-notification when they're done and, on iPhone, a Live Activity on the Lock Screen.
+Your recipes are in Spotlight, and so are the family's documents. The cook view turns durations in
+a step into **timers**, with a notification when they're done and, on iPhone, a Live Activity on
+the Lock Screen.
 
 ## Widgets
 

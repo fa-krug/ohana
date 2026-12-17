@@ -19,7 +19,7 @@ curl -o .env https://raw.githubusercontent.com/fa-krug/ohana/main/.env.example
 
 `docker-compose.yml` runs two containers from one image (`ghcr.io/fa-krug/ohana`, for amd64
 and arm64): `ohana`, the API on port 8000, and `ohana-worker`, the background jobs. Both share
-the volume `ohana-data` with the database, photos and backups.
+the volume `ohana-data` with the database, the documents and photos, and the backups.
 
 ## 2. Set the two required settings
 
@@ -93,6 +93,8 @@ That's it. Where to go from here:
   ntfy).
 - **Modules you don't need:** `DISABLED_MODULES=appointments` in `.env`
   ([details](/self-hosting#modules)).
+- **Documents:** *Settings → Knowledge* chooses an inbox whose files go to your server
+  ([how](/app#the-inbox)). Set up the [backup](/self-hosting#backup-to-s3-compatible-storage) first.
 - **Backups and updates:** [Backups](/self-hosting#backups), [Updating](/self-hosting#updating).
 
 ## Just trying it out

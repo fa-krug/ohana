@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 **Ohana** is one app for a family: calendar, finance, meals, chores, doctor appointments,
-check-ups and vaccinations and an AI assistant. It is **open source and self-hosted** (server AGPL-3.0, app MPL-2.0). The
+check-ups and vaccinations, the family's documents and an AI assistant. It is **open source and self-hosted** (server AGPL-3.0, app MPL-2.0). The
 repository holds **`server/`**, the server (JSON API, the few sign-in pages, worker; Hono +
 SQLite, one Docker image on GHCR), **`apple/`**, the native SwiftUI app for iOS/iPadOS and
 macOS, the **only client**: there is no web UI (see *Native app* below), and **`relay/`**, the
@@ -37,6 +37,7 @@ npm run db:generate   # Drizzle migration from lib/db/schema.ts changes
 npm run db:migrate    # apply migrations to DATABASE_FILE (default ./data/ohana.db), then db:seed
 npm run db:seed       # load the shared units + ingredients (idempotent; also run at server boot)
 npm run setup-link -- <email>   # print a new setup link for an account
+npm run restore-s3 -- [--date YYYY-MM-DD]   # the S3 backup (BACKUP_S3_*) back into an empty data folder
 npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + worker need AI_ALLOW_PRIVATE_ENDPOINT=1)
 ```
 
@@ -49,10 +50,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `http/index.ts`; `docker-entrypoint.sh worker` runs `worker/index.ts` (waits for the
   migrations, then loops every `APPT_TICK_SECONDS` (15): the appointment `SearchRunner`, and
   every `WORKER_TICK_SECONDS` (60) `lib/maintenance/cleanup.ts`, the nightly
-  `lib/maintenance/backup.ts`, `lib/notifications/daily.ts` and `lib/health/notify.ts`; the loop itself ticks every
+  `lib/maintenance/backup.ts`, `lib/notifications/daily.ts`, `lib/health/notify.ts` and the `S3BackupRunner`; the loop itself ticks every
   `ASSISTANT_TICK_MS` (1000) for the assistant's `ChatRunner`, the meals' `ImportRunner` and the
-  calendar's `HolidayRunner` and the knowledge base's `KnowledgeRunner`, `KnowledgeCardRunner` and `KnowledgeScanRunner`;
-  turned-off modules' runners don't run; the same tick runs finance's `BankSyncRunner`). `docker-entrypoint.sh setup-link <email>` prints a setup link. Long-running jobs
+  calendar's `HolidayRunner`, the knowledge base's `KnowledgeRunner`, `KnowledgeCardRunner` and `KnowledgeScanRunner` and the changed files' `FilesPushRunner`;
+  turned-off modules' runners don't run; the same tick runs finance's `BankSyncRunner`). `docker-entrypoint.sh setup-link <email>` prints a setup link, `restore-s3` restores the S3 backup. Long-running jobs
   (appointment searches, assistant turns, notifications) belong in the worker, never in a
   request.
 - **HTTP (`http/`):** `app.ts` `createApp({ db })` (tests: `app.request(…)`, see
@@ -88,7 +89,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `/api/v1/server` and `/api/v1/families/{that id}[/…]`, else 403 (`OUT_OF_SCOPE`); inside it
   `agentMayChange` (checked by `createFamilyApi`) holds back writes to members, people, invites,
   notification channels / events, `/ai/settings|models|test`, `/ai/memories`, the knowledge base's
-  page scans and `POST /knowledge/cards` and deleting the family (`AGENT_HOLD`); checked by
+  page scans and `POST /knowledge/cards`, the family's files (`/knowledge/files`: GET only; a chat turn an
+  agent token asked for has `ChatContext.agent`, so the tools marked `notForAgents` are off too) and deleting the family (`AGENT_HOLD`); checked by
   the `/api` middleware in `http/api.ts` (every Bearer request) and again where users are
   resolved: `apiAuth` (me / admin / invites: never), `getApiUser` / `requireFamilyApi` (the
   family asked for), the family API's `authenticate` (the path's; `Ctx.scopedTo`). A new route
@@ -378,18 +380,27 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `get_apple_calendar`, `edit_apple_calendar` (add / update / delete, `span` this | future on an
   occurrence "id@day", `rrule` via `lib/calendar/rrule.ts`) → `kind: "calendar"` card →
   `POST /ai/chats/{id}/calendar`; the waiting-item code (`openEdit`, `waitingFor`) is shared by
-  all of them. **Notes** (`tools/notes.ts`) the same way: the app sends `knowledgeFolder` (the
+  all of them. **Files and notes on the server** (`tools/knowledge-files.ts`, phase 14; offered with
+  `ToolContext.filesOnServer`: the family has files there (`hasFiles`), or the app says `knowledgeFiles:
+  true` in the context and has no folder linked): `list_knowledge_files` (a folder, by name, *New*, the trash;
+  always as a viewer sees them, so left-out ones never), `change_knowledge_files` (create_folder,
+  rename, move, tag, trash, restore, reviewed; ≤ 50 ops, all or none in one immediate transaction,
+  undo steps on the files API in reverse order; `needConfirm` from 11 files to the trash),
+  `write_knowledge_notes` (the ops of `resolveNoteOps`, text read from the blob, written at once with its
+  text stored; undo: trash / the earlier version restored); the writing ones check the role again and
+  refuse agents. `search_knowledge` takes `new`. **Notes in a linked folder** (`tools/notes.ts`; only while the files aren't
+  on the server) like the calendar: the app sends `knowledgeFolder` (the
   family's folder id, when linked on the device) in the context; with it, the knowledge tools and
   writes `edit_knowledge_notes` creates Markdown notes (`path`, ".md" added) or changes a .md /
   .markdown / .txt one of a single page (by `documentId` or `path`: `content`, `append` or
   `replace` [{find, with}] each found once, and / or `tags`), resolved against the stored text
   (updates of one note merged; whole new text plus the stored `baseHash`) → `kind: "notes"` card →
   `POST /ai/chats/{id}/notes` (result ids are the paths). **Pages** (`tools/knowledge-pages.ts`,
-  `view_knowledge_pages`, with `knowledgeFolder` like the notes, also with changes off): the model looks
+  `view_knowledge_pages`, with `knowledgeFiles` (the item then has the file's `nodeId`) or `knowledgeFolder`, also with changes off): the model looks
   at a PDF's / image's pages as pictures (`pages`: numbers / "3-5" ranges; none: all, at most
   `pagesFor(contextWindow)` ≤ 30) → `kind: "pages"` item (`auto`: the folder's `ai_scans`, the app sends
   without asking; else its card's *Send Pages*) → the app renders them (`AssistantPagesRender`, ≤ 1600
-  px JPEGs from the linked folder), `PUT /ai/chats/{id}/pages?call=&page=` each (stored by
+  px JPEGs from the server's file or the linked folder), `PUT /ai/chats/{id}/pages?call=&page=` each (stored by
   `page-images.ts` under `MEDIA_ROOT/assistant/<familyId>/<chatId>/`, never served), then `POST
   …/pages {id, sent | declined | error}`: the tool result plus a user message of their own (first
   text `PAGES_HEAD`, `isPagesMessage`; compaction never takes it for the request) whose image parts
@@ -430,7 +441,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   group word beginnings, person, document, days (the value's own, else the document's), oldest
   first, with refs: how a value developed) (read-only,
   `needsKnowledge`: only with `ToolContext.knowledge`, i.e. `knowledgeForUser`: a member (viewers
-  too), the module on, a folder) give every passage a `ref` "k:<chunkId>"; the system prompt
+  too), the module on, a folder or files on the server) give every passage a `ref` "k:<chunkId>"; the system prompt
   asks for `[[k:<chunkId>]]` after each statement from them; `requireKnowledge` re-checks the
   user's role and the module at run time. The refs a tool run returns (`ToolResult.refs`, those
   still in the result the model got) come with `tool_result` and are recorded in
@@ -483,6 +494,15 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   count}]`, ≤ `MAX_BADGE_STEPS` 16) and the number from midnight (`badgeTomorrow {day, count}`, for
   older apps), `GET /api/v1/me/badge?today=&time=` (the device's clock) → `{count, tomorrow,
   steps}` (`lib/push/app-routes.ts`).
+  **Changed files** (phase 14, `files.ts`, `file-devices.ts`): `PUT|DELETE /api/v1/me/push/files
+  {relayToken, domains: {<familyId>: <domainId>}}` (one per API token; `push_file_devices`,
+  `push_file_domains.pushed` = the "<epoch>.<change>" last told) registers the File Provider extension's
+  token, whether or not notifications are on. Nobody calls the push: `FilesPushRunner` compares
+  `kb_files_state` with `pushed`, waits for 3 s of quiet (30 s at most), tells every domain of the
+  family's current members, retries with backoff. Nothing but the random domain id is sent.
+  Relay tokens have a kind (`alert` | `fileprovider`, sealed in the token, none = alert): a
+  `fileprovider` one takes only `{domain}` (push type `fileprovider`, topic `….pushkit.fileprovider`,
+  priority 5), counted apart from alerts. The relay has to be updated before an app that uses a new kind.
   `relay/` is its own Hono service (stateless, AGPL, image
   `ghcr.io/fa-krug/ohana-relay`, `.github/workflows/relay.yml`, tests with a fake APNs client;
   `relay/README.md` has the protocol). App: `Core/Push/` (`PushNotifications`: enable / renew
@@ -495,7 +515,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   badge-only local notification for each step (fixed identifiers, replaced as a whole; an older
   server's `tomorrow` at midnight), and on iOS an app refresh task (`OhanaApp`'s
   `.backgroundTask(.appRefresh("de.fa-krug.Ohana.badge"))`, `UIBackgroundModes` fetch,
-  `BGTaskSchedulerPermittedIdentifiers`) from 00:05 asks the server again and schedules the next), `App/AppDelegate.swift` (the APNs token), `Shell/PushSettingsSection`,
+  `BGTaskSchedulerPermittedIdentifiers`) from 00:05 asks the server again and schedules the next; the same job imports the families' inboxes, every 2 h at the earliest with one chosen), `App/AppDelegate.swift` (the APNs token), `Shell/PushSettingsSection`,
   `OhanaPushRelay` in the Info.plists; `PUSH_FALLBACK` is the relay's visible fallback string.
 - **Appointments (`lib/appointments/`)**, port of findmyappointment: `doctolib/` (JSON client,
   profile cache), `jameda/` (HTML client, offline term list), `sources/` (fan-out, dedup,
@@ -516,7 +536,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
 - **Schema files:** `lib/db/schema.ts` holds accounts + families and re-exports one file per
   module from `lib/db/schema/` (`notifications.ts`, `appointments.ts`, `finance.ts`,
   `meals.ts`, `connections.ts`, `chores.ts`, `digest.ts`, `knowledge.ts`,
-  `assistant.ts`, `holidays.ts`, `health.ts`).
+  `assistant.ts`, `holidays.ts`, `health.ts`, `backup.ts`, `push-files.ts`).
 - **Chores (`lib/chores/`):** table `chores` (`lib/db/schema/chores.ts`): title, note, assigned to
   one account (`assignee_user_id`) or person (`assignee_person_id`) of the family or nobody, `day`
   (the due day / a series' first), `time` ("HH:MM" or null), `part` (morning | day | evening; a
@@ -542,10 +562,66 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `tools/chores.ts` (`get_chores` (with `dayParts`), `add_chore`, `update_chore`, `remove_chore`,
   `set_chore_done`, `set_day_parts`, undone by a PATCH of the old ones);
   search kind `chore`.
-- **Knowledge base (`lib/knowledge/`, phase 12):** a derived index of the family's paperwork
-  folder (an iCloud Drive folder the app reads; the server never holds a file). Tables
+- **The family's files (`lib/knowledge/files/`, phase 14):** the documents themselves are on the server
+  (`GET /api/v1/server` `files`: the app's switch between its two modes). Tables (migration `0042_files`):
+  `kb_nodes` (folders and files; the root row has no parent, is made on first use by `rootOf`; `name_key`
+  unique among a parent's untrashed children, `names.ts`; `trashed_with` = the node whose trashing took
+  it there, `trashed_at` only on that one; *New* = `imported_at` without `reviewed_at`),
+  `kb_versions` (earlier contents), `kb_node_tombstones`, `kb_files_state` (`epoch`, `change`,
+  `pruned_change`). **Blobs** (`blobs.ts`): `MEDIA_ROOT/files/<familyId>/<2>/<sha256>`, one per content;
+  received into `.tmp/`, hashed, fsynced, then renamed *inside* the immediate transaction that writes the
+  row (`placeBlob`), deleted only inside one that just found no row needing it (`collectBlobs`): never
+  touch one outside these. The app trashes the original on the server's word, so that word must be
+  true: contents sent again always replace those there, `lookup` / `hasBlob` want the whole
+  size, the database is `synchronous = FULL`, orphans wait 30 days, folders of unknown families are left alone.
+  **Changes** (`changes.ts`): every write gives each node it touched the next number (`bumpNodes`, a
+  moved folder's whole subtree, a document left out or back in too), in the same transaction; a new
+  write path must do so, or Finder and the pushes never hear of it. `GET …/changes?since=` continues an opaque
+  anchor (epoch, change, role); 410 (read everything anew) for another epoch or role, or one older than the
+  tombstones left. `renewFilesEpochs` after a restore; `watermark.ts` notes the state in
+  `files-state.json` beside the database and notices at the server's start that an older database was put in
+  place: new epochs, and contents it doesn't know become *New* files in "Recovered" (`recover.ts`).
+  **Writes** (`store.ts`): immediate transactions (or inside the one given: the assistant's), `addFile`
+  (`ifNew`, `rename`, `source` inbox | folder), `replaceContents` (409 `FileConflict` with the item unless
+  `base` is the current hash; the old contents become a version), `patchNode` (a rename or move counts as
+  reviewed), `trashNode` / `restoreNode` (nearest untrashed folder, a number for a taken name) /
+  `purgeNode` (only from the trash; what was trashed on its own before stays). `cleanup.ts`: trash and
+  versions 30 days, tombstones 90. **Documents** (`entries.ts`): each file has one `kb_documents` row
+  (`node_id`) whose path, name, tags, hash follow it; `reader` 0 (`UNREAD`) = no device has read it: pending, but not
+  the worker's. `GET …/unread?reader=` is what an editor's app should read (also PDFs / images an older
+  reader read, and with `aiScans` those not `scans_checked`), `PUT …/items/{id}/text` stores it
+  (`storeText`, shared with the folder's upload). `kb_documents.trashed`: filter it wherever documents are
+  listed, searched, counted or worked on. **Attaching** what a linked folder already had: a new file with the
+  hash of a document without a node takes that document over (id, text, card, person, left out);
+  `source=folder` also by its very path when the contents changed (text and card go); `POST
+  …/folder-moved` drops the folder's documents whose file was gone before. `items.ts` is what the API
+  answers; **viewers never see what is left out** (`visible`, `visibleNode`: not listed, 404, `deleted` in the
+  changes). Routes `routes.ts` (the list at its top; GET members, the rest editors, agents GET only);
+  contents ≤ 100 MiB (the app stops at 100 000 000 bytes), always an attachment, `Range` / ETag; 422 wrong
+  hash, 507 disk full (`diskFull`). `http/index.ts` gives a request 30 min. A deleted family is marked in
+  `deleted_families` until its folders are gone (`finishFamilyDeletions`).
+- **Backups (`lib/maintenance/`):** `backup.ts` writes the nightly database copy to `backups/`.
+  **S3** (`s3/`, `BACKUP_S3_*`, off without them, half a setup is recorded as an error): `S3BackupRunner`
+  every slow tick, one run at a time: files of `MEDIA_ROOT` the bucket doesn't have (`backup_objects`
+  remembers; not `knowledge/`, `assistant/`, hidden, `.tmp`), then the newest nightly copy or, when files changed and the last
+  went up over an hour ago, one made now (`copies.ts`), always chosen before the files are listed and sent after them.
+  A full run (start, new nightly copy, daily) compares with the bucket and prunes: gone here for 30 days and
+  in no kept copy (`BACKUP_KEEP` nightly, 5 between). `missing.ts`: what the database has but the disk
+  doesn't is never "gone" but fetched back; an empty media folder (an unmounted disk) is an error.
+  `crypto.ts`: AES-256-GCM in chunks, per-object key, names hidden by HMAC, a folder per key
+  (`encrypted-<key id>/`). `client.ts` / `sigv4.ts`: own S3 client over fetch (no SDK). `problem.ts`: what
+  members may read (`backup_state.error`, `GET /knowledge/status` `backup`) has no path, id or address;
+  the log has them. `restore.ts` (`scripts/restore-s3.ts`): only into a folder without a database, the
+  database gets its name last, hashes checked, epochs renewed, unknown contents into "Recovered". A new
+  folder under `MEDIA_ROOT` is backed up unless it's in `TEMPORARY_FOLDERS`; a new column with a path into it
+  belongs in `missing.ts` `PHOTOS`. Tests: a fake bucket, `lib/test/s3.ts`; files: `lib/test/files.ts`.
+- **Knowledge base (`lib/knowledge/`, phase 12):** the index of the family's documents: their text,
+  search, cards. The files are on the server (above, `kb_documents.node_id`) or, with an older app or
+  a folder not moved yet, only in an iCloud Drive folder the app reads (no `node_id`; everything below about
+  the folder, the manifest, `missing` and `PUT /knowledge/documents` is only about those: the manifest
+  neither finds, moves nor misses a document with a node, and doesn't ask for a file the server has). Tables
   (`lib/db/schema/knowledge.ts`): `kb_folders` (one per family; its id goes into the folder's
-  marker file), `kb_documents` (folder + `path` unique: NFC, "/"-separated, no hidden or ".."
+  marker file; a family with files on the server has one too, for `ai_scans`), `kb_documents` (folder + `path` unique without a node: NFC, "/"-separated, no hidden or ".."
   parts; `name`, `tags` JSON, `size`, `mtime` ms, `hash` SHA-256, `pages`, `text` the uploaded
   pages as JSON, `status` pending | ready | failed | missing | excluded, `error`, the card
   `summary` / `facts` / `keywords` / `doc_date` / `person_*` (invite acceptance and member removal handle it as
@@ -558,7 +634,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   other method and never see excluded documents** (not listed, `status=excluded` 403, 404 by id): `GET/POST
   /knowledge/folder` (created on first use; `{replace: true}`: a new id, the old folder's documents
   deleted; `last_manifest_at` / `_device`: the last non-empty manifest, the device name cut to 100),
-  `GET /knowledge/status` (folder, `counts` by status, `chunks`, `cards`: the family's AI set up and
+  `GET /knowledge/status` (folder, `counts` by status, `files` {count, bytes, trashed, unread, new}, `backup`
+  {configured, lastAt, databaseAt, pending, error}, `chunks`, `cards`: the family's AI set up and
   the assistant on, `cardCounts` {ready, outdated (no keywords), pending, rewriting (pending with
   the earlier card still shown), failed}: `countCards`), `POST /knowledge/cards {all?}` (202
   `{queued, cardCounts}`, `rewriteCards`: the outdated and failed cards, or all, back to pending
@@ -566,8 +643,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   AI; agent tokens 403), `POST
   /knowledge/manifest {folderId, device?, files: [{path, size, mtime, hash | null, tags}]}` → `{upload: [path]}`, `PUT /knowledge/documents {folderId, path,
   hash, size, mtime, tags, pages}` → 202 `{id, status}` (≤ 2000 pages, ≤ 2 MB of text, else 413),
-  `GET /knowledge/documents?q=&tag=&folder=&person=&status=&cursor=&limit=` (newest `mtime` first,
-  excluded ones only with `status=excluded`; DTOs carry `cardStatus`), `GET /knowledge/documents/{id}`
+  `GET /knowledge/documents?q=&tag=&folder=&person=&status=&new=&cursor=&limit=` (newest `mtime` first,
+  excluded ones only with `status=excluded`; DTOs carry `cardStatus`, `nodeId`, `isNew`, `unread`, `keywords`), `GET /knowledge/documents/{id}`
   (card: `facts` `[{text, quote, chunkId, page}]`, `chunks`), `POST …/{id}/card` (202: the card
   made again; 409 unless ready with text; DTOs carry `cardError` when failed), `POST
   …/{id}/reindex`, `POST …/{id}/exclude {excluded}`, `GET /knowledge/tags`. The manifest
@@ -784,7 +861,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   (`lib/notifications/locale.ts`). Tests check that both files have the same keys and that
   every literal `t("…")` key in `http/` and `lib/` exists. The app has its own strings.
 - **Server info and modules (`lib/server-info.ts`):** `GET /api/v1/server` (public) →
-  `{ name, version (OHANA_VERSION, else package.json), apiVersion: API_VERSION, modules }`.
+  `{ name, version (OHANA_VERSION, else package.json), apiVersion: API_VERSION, modules, push, holidays, files }`.
   The app requires its `requiredAPIVersion` (apple `Core/Models/ServerInfo.swift`); raise
   `API_VERSION` only for a change an older app can't handle — otherwise the API only grows.
   `DISABLED_MODULES` (finance, meals, appointments, chores, assistant, knowledge, health; never calendar):
@@ -939,8 +1016,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   (`edit_apple_calendar`, `Features/Assistant/AssistantAppleCalendar.swift`) applies through
   `Core/Calendar/DeviceCalendarStore.swift` (EventKit behind a protocol; read-only access check,
   the assistant never asks for it); every chat request carries `appleCalendar` next to `reminders`.
-  Its Notes card (`edit_knowledge_notes`, `Features/Assistant/AssistantNotes.swift`) writes on
-  Apply, without a second dialog, into the linked knowledge folder (`FamilyContext.assistantNotes`):
+  Its Notes card (`edit_knowledge_notes`, `Features/Assistant/AssistantNotes.swift`; only while the
+  family's files aren't on the server) writes on Apply, without a second dialog, into the linked knowledge folder (`FamilyContext.assistantNotes`):
   coordinated atomic UTF-8 writes, a create never overwrites, an update only while the file's
   SHA-256 is `baseHash` (its Finder tags kept unless new ones are given), each written note queued
   with its text (`KnowledgeIndexer.enqueue`), tags-only changes by a forced folder read.
@@ -950,7 +1027,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   receipts) can be saved as a searchable PDF (invisible text layer, Title / Keywords) into the
   folder chosen last (a bookmark in `UserDefaults`, security-scoped on the Mac: entitlement
   `files.bookmarks.app-scope`), with an editable name and tags (Finder / Files tags, the
-  `_kMDItemUserTags` xattr). With the family's knowledge folder linked on this device
+  `_kMDItemUserTags` xattr). With the family's files on the server an editor's scan goes there
+  (`ScanFolder.server`, no picker): kept on the device first with its text (`ScanOutbox`, Application
+  Support `Ohana/Scans/`, outside what signing out removes), then sent. Else, with the family's knowledge folder linked on this device
   (`FamilyContext.scanKnowledge` → `ScanKnowledge`, passed into every `ScanFiling`: letters from
   every entry point and receipts) scans file into its root instead (`ScanFolder.knowledge`, no
   picker, the section shows "Knowledge › <folder>") and are queued with their text per page
@@ -1020,7 +1099,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   before it's shown (`AssistantMarkdownCache.prewarm`: its last 40 visible items, in `open` and
   `fetch`). Few moving parts: the floating button shows a still dot while a turn runs (it reads only
   `store.turnRunning`), `store.turn` is assigned only when it changes, streamed text shows every 80 ms and `activity`
-  is re-assigned while writing at most once a second (`lastTextAt` has the last piece). Recipes are in Spotlight (`RecipeSpotlight.swift`: every family's,
+  is re-assigned while writing at most once a second (`lastTextAt` has the last piece). The knowledge base's documents are in Spotlight on iOS (`KnowledgeSpotlight.swift`: name, tags, summary, keywords;
+  again when the files' anchor changed or after an hour; on the Mac the File Provider extension answers the system's search),
+  recipes on both (`RecipeSpotlight.swift`: every family's,
   after loading the account and after recipe changes; emptied in the demo / with Meals off; a result
   opens `ohana://f/{id}/meals/recipes/{id}`). The recipe list's *Import from Web* sheet
   (`RecipeImportView`, editors, with the meals AI) posts a URL to `…/meals/recipes/import`, then
@@ -1082,7 +1163,50 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   after a series changed as a whole), day entries as all-day runs to Apple (not of types with `appleSync` off; a run deleted there takes its days out of Ohana for editors, when Ohana still has it as recorded in `entryRuns` and no other device's copy is left, held back like events when many go at once; other Apple-side changes are put back); Ohana's copies
   carry `ohana://f/{id}/calendar/{day}?event=|entry=` as their URL and imports keep their
   `externalId`, so devices sharing an iCloud calendar link instead of copying twice.
-  The knowledge base on the device (`Core/Knowledge/`, phase 12; members, module on, not the demo:
+  **The family's files on the device (phase 14).** Two modes: `FamilyContext.files` (a `FilesAPI`,
+  `Shared/FilesAPI.swift`) is there when the server says `files` and has the module on: files are the
+  server's, Settings → Knowledge is `KnowledgeServerSettings`, no new folder can be linked; nil (older
+  server, the demo): the linked folder only, as below. A folder linked before keeps being read by `KnowledgeIndexer`
+  in the first mode too, until it's moved. `FamilyContext.knowledgeFiles` → `KnowledgeServerFiles`
+  (`Core/Knowledge/Server/`, editors only, one per family, one piece of work at a time: move, inbox,
+  reading; scans beside them; outages with backoff; asked by `indexKnowledge()`, the Mac's `InboxWatcher` and
+  15-min timer, `runInBackground` on iOS).
+  **Importing** (`Core/Knowledge/Inbox/`): `FileImporter.take` is the only code that puts an original in the
+  Trash, through `ImportTrash.move` (`trashItem`, never `removeItem`), and only when all hold: hashed, the
+  server answered an untrashed file with that very SHA-256 (found by `lookup`, else uploaded with `ifNew`),
+  size and date still those hashed, asked within a file coordination, and the account / folder still
+  current (`isCurrent`). Emptied subfolders go the same way (`ImportTrash.emptied`: only ones files were
+  taken from and with nothing but .DS_Store). Don't add a second way out. `ImportPlan.swift` (pure): what is
+  looked at (`ImportLook`, `FilesIgnore`), when a file is finished (`ImportSteadiness`: two looks 5 s apart), what
+  couldn't be taken and why (`ImportLedger`, not tried again until the file changes or *Import Now*).
+  `KnowledgeInbox` (a bookmark per server and family, `InboxFolder`; `InboxPlacement`: never in, around or the same as a
+  knowledge folder, Ohana's places, another inbox, the home folder, iCloud Drive) reads each text before the
+  original goes and gives it the family's tags that fit; `KnowledgeNewNote` offers a name on the document.
+  `FolderMove` (*Move to the Server*, kept in `move.json`, goes on after a relaunch): first the marker
+  gets `moving: true` and the folder is `isMoved`, as a manifest of an emptying folder would
+  report the family's documents missing; other devices ask `FolderMoved.check` before every manifest. Then the
+  importer with `source: .folder`, `POST …/folder-moved`, and with nothing left the folder is unlinked.
+  `FilesReader` downloads and reads what `…/unread` lists (iOS: not on cellular), also *Read All* / *Read
+  Again*; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
+  UI: `KnowledgeFileActions` (rename, move, tags, trash, show in Finder), `KnowledgeTrashView` (*Recently
+  Deleted*), the *New* chip and badge; earlier versions have no UI.
+  **Finder and Files** (`apple/OhanaFiles/`, targets `OhanaFiles` / `OhanaFiles-macOS`, bundle id
+  `de.fa-krug.Ohana.Files`): an `NSFileProviderReplicatedExtension`; `FilesExtension.swift` only adapts,
+  `Logic/` (compiled into the app too, for the tests) does the work. Two rules in `FilesProvider`: nothing
+  is lost (changed on both sides: the server's stays, the device's becomes "Name (Conflict Device Date)"; an
+  edit of a deleted file goes up as a new one; deleting outside the Trash trashes), and every call can be
+  repeated (the system replays them after a crash). `noSuchItem` takes the file off the device: only
+  once `missing` has asked whether the family's files are there at all (a 404 may be the module off).
+  Which error lets a change wait, retry or stay: `FilesProblem`, `FilesRecovery`. `FilesAnchor.version` up when an item's mapping
+  changes. The app adds one domain per family (`Core/Files/`: `FilesDomains`, the rules in `FilesPlaces`,
+  the framework behind `FilesPlatform`; not the demo, off in tests), its id random (the relay sees it), what it
+  stands for in the Keychain (`FilesDomainMap`: server, account, family, state; no App Group). A domain is
+  removed only on signing out or for another account / a family left, after its uploads got 8 s: on iOS what isn't
+  uploaded goes with it, so the user is asked; the Mac keeps it in a folder (`FilesNotices` says where). A
+  401, the module off or a silent server only let it wait. `FilesPush` (PushKit `.fileProvider`) registers with relay and server
+  without asking the user; besides, `signal` on becoming active, after the app's changes and every 15 min.
+  The Mac's search asks `GET /families/{id}/search` (`FilesSearch`). An unsigned build can't show the files (Keychain group).
+  The linked folder (`Core/Knowledge/`, phase 12; members, module on, not the demo:
   `FamilyContext.knowledgeAvailable`; what changes it only editors, `knowledgeEditable`: reading in,
   scans filed into the folder, *Read Again*, *Leave Out*, *Write Summary Again*, the index section of
   Settings → Knowledge; a viewer links only the family's own folder, to open the originals and let
@@ -1122,7 +1246,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   server asks for; one run at a time. Triggers: `AppModel.indexKnowledge()` at launch, on becoming
   active, on reconnecting and every 15 min on the Mac (each family at most every 5 min),
   `FamilyContext.indexKnowledge(force:)` for *Read Now*, `enqueue(file:pages:)` for a scan with its
-  text (see Scanning). Settings → Knowledge (`Features/Knowledge/KnowledgeSettingsView.swift`, `.settings(.knowledge)`):
+  text (see Scanning). Settings → Knowledge without files on the server (`Features/Knowledge/KnowledgeSettingsView.swift`, `.settings(.knowledge)`; with them `KnowledgeServerSettings.swift`: inbox, linked folder to move, files and backup, scans to send, index):
   the folder (`.fileImporter`, the conflict as an alert offering to use it anyway), the index
   (`GET /knowledge/status` through `api.cached`, with unreadable files, the last manifest's time and
   device; one progress bar, `KnowledgeWorkProgress` kept on the indexer (`work`): what's left is the
@@ -1146,7 +1270,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `AppModel.isEnabled` say `knowledgeAvailable`, `ServerInfo.isEnabled` only says the server has it;
   the demo hides it for now): `Features/Knowledge/KnowledgeView.swift`, `GET /knowledge/documents`
   (`KnowledgeDocumentQuery`: a tag (from `/knowledge/tags` with counts: a list in a column beside the documents from `tagColumnFrom`, narrower one menu chip), a folder (subfolders of the paths
-  seen), a person (`/household`'s members), *Show Left Out* = `status=excluded`; `nextCursor` pages;
+  seen), a person (`/household`'s members), *Show Left Out* = `status=excluded`, *New* (`new=1`, editors); `nextCursor` pages;
   no search field of its own: documents are found by the search page), a list in a 680 pt column
   (`KnowledgeView.columnWidth`, the filter chips' bar as wide), rows with the name, whose it is
   (`MemberIcon`) and the date (`docDate`, else the file's), the folder, two lines of the summary
@@ -1161,10 +1285,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   ("Summary" with sparkles, "By the assistant"; each fact keeps its quote and page) (a tap opens the original at the fact's page and quote), the values (by their `group`; value and unit, range, note, own date, page; a tap opens the original at their page), the text by page (collapsed;
   a route's page open, its quote marked; pages in `aiPages` marked "Read by the assistant", open /
   failed `scans` noted quietly); *Open Original*, More: *Show in Finder* (Mac), *Read Again* (this
-  device reads the file again; needs the folder here) / *Read Again with the Assistant* (with
+  device reads the file again; needs the file on the server or the folder here) / *Read Again with the Assistant* (with
   `scans`; every page to the AI), *Leave Out* (confirmed) / *Include Again*. Routes `AppRoute.knowledgeDocument(id:page:quote:)`,
   `/f/{id}/knowledge[/{documentId}[?page=]]`; links in the assistant's answers and tool results keep
-  their query (`AppRoute.parse(url:)` / `parse(link:)`). *Open original* (`Core/Knowledge/KnowledgeOriginal.swift`,
+  their query (`AppRoute.parse(url:)` / `parse(link:)`). *Open original* (`FamilyContext.original(of:)`: from the server through `FilesCache` for a document with a `nodeId`, else from the folder; `Core/Knowledge/KnowledgeOriginal.swift`,
   `Features/Knowledge/KnowledgeOriginalView.swift`: `KnowledgeOriginalOpener` + `.knowledgeOriginal(_:)`):
   the folder's bookmark + the path (`locate`: each part compared NFC, an iCloud placeholder by its
   real name), copied coordinated (iCloud loads it; `KnowledgeOriginalLoader`, off the main actor: the copy

@@ -59,7 +59,7 @@ The backup to S3-compatible storage, off while none of these is set
 
 | Variable | Default | |
 | --- | --- | --- |
-| `PUSH_RELAY_URL` | `https://ohana-push.fa-krug.de` | The push relay for notifications to the app; empty turns them off. See [Notifications to the app](/self-hosting#notifications-in-the-app). |
+| `PUSH_RELAY_URL` | `https://ohana-push.fa-krug.de` | The push relay for notifications to the app and for telling Finder and the Files app of changed files; empty turns both off (changed files then show within about 15 minutes while the app runs). See [Notifications to the app](/self-hosting#notifications-in-the-app). |
 | `NOTIFY_HOUR` | `7` | From this hour: days nobody covers in the next two weeks. |
 | `DIGEST_WEEKDAY` | `0` | The day of the week ahead (the weekly digest): 0 = Sunday … 6 = Saturday. |
 | `DIGEST_HOUR` | `18` | From this hour (server time) on that day the week ahead is sent. |
@@ -91,7 +91,7 @@ The backup to S3-compatible storage, off while none of these is set
 
 | Variable | Default | |
 | --- | --- | --- |
-| `KNOWLEDGE_MAX_CONCURRENT` | `2` | Uploaded documents the worker chunks for the search at once. |
+| `KNOWLEDGE_MAX_CONCURRENT` | `2` | Documents whose text the worker chunks for the search at once. |
 | `KNOWLEDGE_CARD_CONCURRENT` | `1` | Document cards (summary, facts) the worker has the family's AI write at once. Only for families that set up the assistant. |
 | `KNOWLEDGE_SCAN_CONCURRENT` | `1` | Scanned pages the worker has the family's AI write out at once (*Read with the assistant*, *Read Again with the Assistant*). Only for families that set up the assistant. |
 
