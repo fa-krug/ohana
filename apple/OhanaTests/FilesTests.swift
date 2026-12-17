@@ -76,7 +76,7 @@ nonisolated struct FilesAPITests {
         #expect(
             error(410) == .expired && error(413) == .tooLarge("X") && error(422) == .hashMismatch("X")
                 && error(507) == .noSpace("X"))
-        #expect(error(502, "<html>") == .unreachable("HTTP 502"))
+        #expect(error(502, "<html>") == .unreachable(FilesError.noAnswer))
         #expect(error(500) == .http(status: 500, message: "X") && error(500).isTemporary && !error(400).isTemporary)
     }
 

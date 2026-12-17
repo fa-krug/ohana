@@ -34,6 +34,7 @@ import { familyLocale } from "@/lib/notifications/locale";
 import { moduleEnabled } from "@/lib/server-info";
 import { CARD_TIMEOUT_MS, type Card, type CardInput, TemporaryCardError, makeCard } from "./card";
 import { parseJsonArray } from "./documents";
+import { REASON } from "./reasons";
 import { JobRunner } from "@/lib/settle";
 
 /** The lease a running card holds (longer than it may take). */
@@ -94,7 +95,7 @@ function held(d: Due) {
 }
 
 function shortError(err: unknown): string {
-  const message = err instanceof HttpError ? err.message : "Making the card failed";
+  const message = err instanceof HttpError ? err.message : REASON.cardFailed;
   return message.length > MAX_ERROR ? `${message.slice(0, MAX_ERROR - 1)}…` : message;
 }
 
@@ -264,7 +265,7 @@ export class KnowledgeCardRunner extends JobRunner<Running> {
         if (this.stopped) this.release(doc, run);
         return;
       }
-      const message = timeout.aborted ? "Making the card took too long" : shortError(err);
+      const message = timeout.aborted ? REASON.cardTimeout : shortError(err);
       if (!(err instanceof HttpError) && !timeout.aborted) console.error(`[knowledge] card of document ${doc.id} failed:`, err);
       if (timeout.aborted || err instanceof TemporaryCardError) this.retryLater(doc, claimed, run, message);
       else this.write(doc, claimed, run, { cardStatus: "failed", cardError: message });
@@ -354,7 +355,7 @@ export class KnowledgeCardRunner extends JobRunner<Running> {
   private interrupted(doc: Due): void {
     const changed = this.db
       .update(kbDocuments)
-      .set({ cardStatus: "failed", cardError: "Making the card was interrupted", cardRunToken: null, cardRunUntil: null })
+      .set({ cardStatus: "failed", cardError: REASON.cardInterrupted, cardRunToken: null, cardRunUntil: null })
       .where(held(doc))
       .run().changes;
     if (changed) this.log(`card of document ${doc.id} was interrupted ${doc.cardAttempts} times, marked failed`);

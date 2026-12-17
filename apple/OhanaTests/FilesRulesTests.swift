@@ -96,7 +96,8 @@ nonisolated struct FilesRulesTests {
                 && code(.http(status: 400, message: "Bad"), .cannotSynchronize))
         // Never "no such item" by itself: that takes files off the device.
         #expect(code(.notFound(nil), .serverUnreachable))
-        #expect(FilesProblem.from(FilesError.http(status: 400, message: "Bad name")).localizedDescription == "Bad name")
+        let refused = FilesError.http(status: 400, message: "Bad name")
+        #expect(FilesProblem.from(refused).localizedDescription.hasPrefix("The server doesn’t take this name."))
         let refusal = FilesProblem.from(FilesRefusal.package("Buch.pages"))
         #expect(isProviderError(refusal, .cannotSynchronize) && refusal.localizedDescription.contains("Buch.pages"))
         #expect(FilesProblem.from(CancellationError()).code == NSUserCancelledError)

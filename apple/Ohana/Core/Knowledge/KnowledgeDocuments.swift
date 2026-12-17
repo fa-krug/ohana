@@ -60,7 +60,9 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
     var hash: String
     var pages: Int
     var status: KnowledgeDocumentStatus
+    /// Why it couldn't be indexed, as the server wrote it (English) and as a code.
     var error: String?
+    var problem: KnowledgeProblem?
     var summary: String?
     /// The document's own date (the card's), "YYYY-MM-DD".
     var docDate: String?
@@ -68,8 +70,9 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
     var missingSince: String?
     /// Nil from a server from before the cards' state.
     var cardStatus: KnowledgeCardStatus?
-    /// Why the card failed (`cardStatus` failed).
+    /// Why the card failed (`cardStatus` failed), as the server wrote it (English) and as a code.
     var cardError: String?
+    var cardProblem: KnowledgeProblem?
     /// What someone would search for to find it (the card's); empty from an older server.
     var keywords: [String]
     /// Its file on the server (`FilesAPI`); nil for one of a linked folder.
@@ -83,7 +86,7 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
 
     private enum CodingKeys: String, CodingKey {
         case id, folderId, path, name, tags, size, mtime, hash, pages, status, error, summary, docDate, person,
-             missingSince, cardStatus, cardError, aiPages, keywords, nodeId, isNew, unread
+             missingSince, cardStatus, cardError, aiPages, keywords, nodeId, isNew, unread, problem, cardProblem
     }
 
     init(from decoder: any Decoder) throws {
@@ -100,12 +103,14 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
         pages = (try? c.decodeIfPresent(Int.self, forKey: .pages)) ?? 0
         status = try c.decodeIfPresent(KnowledgeDocumentStatus.self, forKey: .status) ?? .ready
         error = try? c.decodeIfPresent(String.self, forKey: .error)
+        problem = try? c.decodeIfPresent(KnowledgeProblem.self, forKey: .problem)
         summary = try? c.decodeIfPresent(String.self, forKey: .summary)
         docDate = try? c.decodeIfPresent(String.self, forKey: .docDate)
         person = try? c.decodeIfPresent(KnowledgePerson.self, forKey: .person)
         missingSince = try? c.decodeIfPresent(String.self, forKey: .missingSince)
         cardStatus = try? c.decodeIfPresent(KnowledgeCardStatus.self, forKey: .cardStatus)
         cardError = try? c.decodeIfPresent(String.self, forKey: .cardError)
+        cardProblem = try? c.decodeIfPresent(KnowledgeProblem.self, forKey: .cardProblem)
         aiPages = (try? c.decodeIfPresent([Int].self, forKey: .aiPages)) ?? []
         keywords = (try? c.decodeIfPresent([String].self, forKey: .keywords)) ?? []
         nodeId = try? c.decodeIfPresent(String.self, forKey: .nodeId)
@@ -199,6 +204,14 @@ nonisolated struct KnowledgeValue: Decodable, Hashable, Sendable {
     }
 }
 
+/// Why the server couldn't index a document, make its card or read a page (`server/lib/knowledge/reasons.ts`);
+/// nil from an older server and for a reason without a code.
+nonisolated struct KnowledgeProblem: Decodable, Hashable, Sendable {
+    var code: String
+    /// What the AI's provider answered (`ai_refused`).
+    var detail: String?
+}
+
 /// A page image waiting for the family's AI, or one it couldn't transcribe (done ones aren't listed).
 nonisolated struct KnowledgePageScanState: Decodable, Hashable, Sendable {
     nonisolated enum Status: String, Decodable, Hashable, Sendable {
@@ -214,6 +227,7 @@ nonisolated struct KnowledgePageScanState: Decodable, Hashable, Sendable {
     var page: Int
     var status: Status
     var error: String?
+    var problem: KnowledgeProblem?
 }
 
 /// A piece of a document's text (about 1 000 characters, never across pages).

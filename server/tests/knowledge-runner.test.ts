@@ -436,6 +436,8 @@ describe("knowledge runner: failures and the module", () => {
     expect(doc(id)).toMatchObject({ status: "failed", indexedAt: null });
     expect(doc(id).error).toEqual(expect.any(String));
     expect(doc(id).error!.length).toBeGreaterThan(0);
+    // What went wrong inside the server is nothing the app can say.
+    expect((await edit("GET", `/knowledge/documents/${id}`)).data.document.problem).toEqual({ code: "failed" });
     expect(chunksOf(id)).toEqual([]);
     expect(searchKnowledge(db, familyId, "Fassung")).toEqual([]);
   });

@@ -57,7 +57,8 @@ struct FolderMoveTests {
         device.server.answer(Self.uploadLine, 400, #"{"error":"The name is too long"}"#)
         try await move(parts)
         #expect(parts.move.job?.stage == .left && !parts.move.isActive)
-        #expect(parts.move.left.map(\.path) == ["a.txt"] && parts.move.left.map(\.reason) == ["The name is too long"])
+        #expect(parts.move.left.map(\.path) == ["a.txt"])
+        #expect(parts.move.left.first?.reason.hasPrefix("The server doesn’t take") == true)
         #expect(device.trashed.names == ["b.txt"] && device.exists("a.txt") && device.exists(KnowledgeMarker.fileName))
         // Still known here, but no longer read into the index.
         #expect(indexer.folder.isLinked && indexer.folder.isMoved)

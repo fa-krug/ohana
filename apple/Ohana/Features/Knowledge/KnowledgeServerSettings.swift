@@ -131,11 +131,11 @@ private struct KnowledgeBackupRow: View {
             }
         }
         if backup.configured {
-            if let error = backup.error {
+            if let trouble = backup.trouble() {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Failed")
-                        if !error.isEmpty { Text(verbatim: error).font(.footnote) }
+                        if !backup.isIncomplete { Text("Failed") }
+                        if !trouble.isEmpty { Text(verbatim: trouble).font(.footnote) }
                     }
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")

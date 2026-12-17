@@ -51,6 +51,16 @@
         }
       }
     },
+    "%@ and %@ are missing on the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ und %@ fehlen auf dem Server."
+          }
+        }
+      }
+    },
     "%@ and %@ overlap": {
       "localizations": {
         "de": {
@@ -525,6 +535,86 @@
         }
       }
     },
+    "%lld documents": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dokument"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dokumente"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld document"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld documents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld documents are missing on the server.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dokument fehlt auf dem Server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dokumente fehlen auf dem Server."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld document is missing on the server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld documents are missing on the server."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld due": {
       "localizations": {
         "de": {
@@ -660,6 +750,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld files are in it now. They and all that arrive later go to the family’s files, the originals to the Trash."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files couldn’t be backed up.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei konnte nicht gesichert werden."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien konnten nicht gesichert werden."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file couldn’t be backed up."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files couldn’t be backed up."
                 }
               }
             }
@@ -1014,6 +1144,86 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld Passkeys"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Foto"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Fotos"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos are missing on the server.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Foto fehlt auf dem Server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Fotos fehlen auf dem Server."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo is missing on the server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos are missing on the server."
                 }
               }
             }
@@ -1521,6 +1731,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein Gedächtniseintrag hat 1 bis 300 Zeichen."
+          }
+        }
+      }
+    },
+    "A name can’t begin with a dot.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Name darf nicht mit einem Punkt beginnen."
+          }
+        }
+      }
+    },
+    "A name can’t contain / or \\.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Name darf kein / und kein \\ enthalten."
           }
         }
       }
@@ -6351,6 +6581,16 @@
         }
       }
     },
+    "Deleted %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gelöscht"
+          }
+        }
+      }
+    },
     "Deleted for good after 30 days.": {
       "localizations": {
         "de": {
@@ -9861,6 +10101,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie gleicht sich von selbst ab, wenn du Ohana öffnest und wenn sich der Essensplan ändert."
+          }
+        }
+      }
+    },
+    "It took too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es hat zu lange gedauert."
           }
         }
       }
@@ -18393,6 +18643,16 @@
         }
       }
     },
+    "Something went wrong on the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Server ist etwas schiefgegangen."
+          }
+        }
+      }
+    },
     "Sort": {
       "localizations": {
         "de": {
@@ -19537,12 +19797,72 @@
         }
       }
     },
+    "The AI couldn’t be reached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die KI war nicht erreichbar."
+          }
+        }
+      }
+    },
     "The AI couldn’t sort: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die KI konnte nicht einsortieren: %@"
+          }
+        }
+      }
+    },
+    "The AI provider answered: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der KI-Anbieter antwortete: %@"
+          }
+        }
+      }
+    },
+    "The AI took too long to answer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die KI hat zu lange für die Antwort gebraucht."
+          }
+        }
+      }
+    },
+    "The AI’s answer couldn’t be used.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort der KI war nicht brauchbar."
+          }
+        }
+      }
+    },
+    "The AI’s answer was empty.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort der KI war leer."
+          }
+        }
+      }
+    },
+    "The AI’s answer was too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort der KI war zu lang."
           }
         }
       }
@@ -19637,6 +19957,46 @@
         }
       }
     },
+    "The backup isn’t set up correctly. The server’s log says why.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Backup ist nicht richtig eingerichtet. Den Grund nennt das Protokoll des Servers."
+          }
+        }
+      }
+    },
+    "The backup storage can’t be reached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Backup-Speicher ist nicht erreichbar."
+          }
+        }
+      }
+    },
+    "The backup storage doesn’t answer as it should.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Backup-Speicher antwortet nicht, wie er sollte."
+          }
+        }
+      }
+    },
+    "The backup storage refused it (%lld).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Backup-Speicher hat es abgelehnt (%lld)."
+          }
+        }
+      }
+    },
     "The calendar is gone.": {
       "localizations": {
         "de": {
@@ -19713,6 +20073,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Gerät konnte sich nicht für Benachrichtigungen anmelden. Versuch es später noch einmal."
+          }
+        }
+      }
+    },
+    "The document is gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Dokument ist nicht mehr da."
+          }
+        }
+      }
+    },
+    "The documents’ folder is empty. Is its disk connected?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner der Dokumente ist leer. Ist das Laufwerk verbunden?"
+          }
+        }
+      }
+    },
+    "The document’s text would be too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text des Dokuments würde zu lang."
           }
         }
       }
@@ -20257,6 +20647,16 @@
         }
       }
     },
+    "The page’s picture is gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Bild der Seite ist nicht mehr da."
+          }
+        }
+      }
+    },
     "The passwords don’t match.": {
       "localizations": {
         "de": {
@@ -20407,6 +20807,16 @@
         }
       }
     },
+    "The server can’t be reached right now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server ist gerade nicht erreichbar."
+          }
+        }
+      }
+    },
     "The server didn’t take it.": {
       "localizations": {
         "de": {
@@ -20427,6 +20837,16 @@
         }
       }
     },
+    "The server doesn’t take this name. With its folders it may be too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server nimmt diesen Namen nicht an. Mit den Ordnern davor ist er vielleicht zu lang."
+          }
+        }
+      }
+    },
     "The server sent something unexpected.": {
       "localizations": {
         "de": {
@@ -20443,6 +20863,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server hat etwas Unerwartetes geschickt: %@"
+          }
+        }
+      }
+    },
+    "The server was interrupted while at it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server wurde dabei unterbrochen."
+          }
+        }
+      }
+    },
+    "The server’s folder for files and photos is empty. Is its disk connected?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner für Dateien und Fotos auf dem Server ist leer. Ist das Laufwerk verbunden?"
+          }
+        }
+      }
+    },
+    "The server’s log says why.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Grund nennt das Protokoll des Servers."
           }
         }
       }
@@ -20877,6 +21327,16 @@
         }
       }
     },
+    "This isn’t on the server any more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht mehr auf dem Server."
+          }
+        }
+      }
+    },
     "This isn’t the family’s knowledge folder. Choose the folder an editor chose for the family.": {
       "localizations": {
         "de": {
@@ -20903,6 +21363,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Monat · %@"
+          }
+        }
+      }
+    },
+    "This name is too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Name ist zu lang."
           }
         }
       }
@@ -21003,6 +21473,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Version von Ohana kann diese Änderung nicht vornehmen."
+          }
+        }
+      }
+    },
+    "This was changed or deleted in the meantime.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das wurde inzwischen geändert oder gelöscht."
           }
         }
       }

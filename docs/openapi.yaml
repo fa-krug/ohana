@@ -3069,13 +3069,17 @@ paths:
                   backup:
                     type: object
                     description: The server's backup to S3-compatible storage.
-                    required: [configured, lastAt, databaseAt, pending, error]
+                    required: [configured, lastAt, databaseAt, pending, error, problem]
                     properties:
                       configured: {type: boolean}
                       lastAt: {type: [string, "null"], format: date-time, description: When the last one that went through began (what arrived since waits for the next).}
                       databaseAt: {type: [string, "null"], format: date-time, description: "When the newest copy of the database in the storage was made: every night, and within about an hour after files changed."}
                       pending: {type: integer, description: Files that wait for it.}
                       error: {type: [string, "null"], description: "Why the last one failed, or that documents are missing on the server: a plain sentence (English) without names or addresses, which are in the worker's log; null once all is well."}
+                      problem:
+                        oneOf:
+                          - $ref: "#/components/schemas/BackupProblem"
+                          - type: "null"
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/families/{familyId}/knowledge/cards:
@@ -8460,6 +8464,37 @@ components:
         for failed cards when the family's AI settings are saved; to `pending` keeping its card
         until the new one is written on `POST /knowledge/cards`.
       enum: [pending, ready, failed, none]
+    KnowledgeProblem:
+      type: object
+      description: >-
+        Why a document couldn't be indexed, its card not made or a page not read. `failed`: something
+        went wrong in the server (its log says what); `timeout`, `interrupted`: the worker took too long,
+        or stopped twice while at it; `picture_gone`, `document_gone`, `text_too_long` (with the page's
+        text): only for a page; `ai_timeout`, `ai_unreachable`: the family's AI didn't answer in time or
+        at all; `ai_bad_answer`, `ai_empty_answer`, `ai_long_answer`: its answer can't be used;
+        `ai_refused`: its provider refused, `detail` says what it answered. New codes may come.
+      required: [code]
+      properties:
+        code: {type: string, enum: [failed, timeout, interrupted, picture_gone, document_gone, text_too_long, ai_timeout, ai_unreachable, ai_bad_answer, ai_empty_answer, ai_long_answer, ai_refused]}
+        detail: {type: string, description: "The provider's own words, with its status (`401 Incorrect API key`; only with `ai_refused`)."}
+    BackupProblem:
+      type: object
+      description: >-
+        What is wrong with the server's backup, without paths, ids or addresses. `not_set_up`: half a setup;
+        `disk_full`: no space left on the server; `unreachable`, `bad_answer`, `refused` (with `status`): the
+        storage; `unreadable`: `files` files couldn't be read on the server; `media_empty`: the media folder
+        is empty although files were backed up from it (its disk isn't mounted?); `missing`: `documents`
+        documents and `photos` photos the database knows aren't on the server nor to be had from the
+        storage (`unmounted`: the documents' folder is empty); `failed`: anything else, which the server's log
+        says. New codes may come.
+      required: [code]
+      properties:
+        code: {type: string, enum: [not_set_up, disk_full, unreachable, bad_answer, refused, unreadable, media_empty, missing, failed]}
+        status: {type: integer, description: "The storage's HTTP status (`refused`)."}
+        files: {type: integer, description: "`unreadable`."}
+        documents: {type: integer, description: "`missing`."}
+        photos: {type: integer, description: "`missing`."}
+        unmounted: {type: boolean, description: "`missing`."}
     KnowledgeCardCounts:
       type: object
       description: The cards of the family's ready documents.
@@ -8542,7 +8577,7 @@ components:
         reader: {$ref: "#/components/schemas/KnowledgeFile/properties/reader"}
     KnowledgeDocumentSummary:
       type: object
-      required: [id, folderId, nodeId, isNew, unread, path, name, tags, size, mtime, hash, pages, aiPages, status, error, cardStatus, cardError, summary, keywords, docDate, person, indexedAt, missingSince, createdAt, updatedAt]
+      required: [id, folderId, nodeId, isNew, unread, path, name, tags, size, mtime, hash, pages, aiPages, status, error, problem, cardStatus, cardError, cardProblem, summary, keywords, docDate, person, indexedAt, missingSince, createdAt, updatedAt]
       properties:
         id: {type: string, format: uuid}
         folderId: {type: string}
@@ -8563,9 +8598,19 @@ components:
           description: The pages (from 1) whose text the family's AI transcribed from a page scan.
           items: {type: integer}
         status: {$ref: "#/components/schemas/KnowledgeStatus"}
-        error: {type: [string, "null"], description: "Why it failed."}
+        error: {type: [string, "null"], description: "Why it failed: an English sentence."}
+        problem:
+          description: The same as a code.
+          oneOf:
+            - $ref: "#/components/schemas/KnowledgeProblem"
+            - type: "null"
         cardStatus: {$ref: "#/components/schemas/KnowledgeCardStatus"}
-        cardError: {type: [string, "null"], description: "Why the card failed (only with `cardStatus` failed)."}
+        cardError: {type: [string, "null"], description: "Why the card failed (only with `cardStatus` failed): an English sentence."}
+        cardProblem:
+          description: The same as a code; null also for a reason without one.
+          oneOf:
+            - $ref: "#/components/schemas/KnowledgeProblem"
+            - type: "null"
         summary: {type: [string, "null"], description: "The card's: 2 to 4 sentences (from the worker, with the AI set up)."}
         keywords: {type: array, items: {type: string}, description: "The card's search words; empty without a card."}
         docDate: {type: [string, "null"], format: date, description: "The card's: the document's own date."}
@@ -8611,11 +8656,16 @@ components:
               description: The page scans not done yet (waiting, being read, or failed), by page.
               items:
                 type: object
-                required: [page, status, error]
+                required: [page, status, error, problem]
                 properties:
                   page: {type: integer}
                   status: {type: string, enum: [waiting, running, failed]}
-                  error: {type: [string, "null"], description: "Why it failed (only with status failed)."}
+                  error: {type: [string, "null"], description: "Why it failed (only with status failed): an English sentence."}
+                  problem:
+                    description: The same as a code; null also for a reason without one.
+                    oneOf:
+                      - $ref: "#/components/schemas/KnowledgeProblem"
+                      - type: "null"
             facts:
               type: [array, "null"]
               description: The card's facts (at most 12), each with its verbatim quote; null without a card.

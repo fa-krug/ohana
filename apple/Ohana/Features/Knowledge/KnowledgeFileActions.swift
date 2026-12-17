@@ -135,7 +135,10 @@ private struct KnowledgeFileActionsPresentation: ViewModifier {
     private func rename(_ target: KnowledgeFileActions.Target) {
         let name = KnowledgeFileName.kept(actions.newName, extensionOf: target.name)
         guard !name.isEmpty, name != target.name else { return }
-        perform { try await change(target, FilesPatch(name: name)) }
+        perform {
+            if let problem = FilesNameProblem(name) { throw problem }
+            try await change(target, FilesPatch(name: name))
+        }
     }
 
     private func trash(_ target: KnowledgeFileActions.Target) {
@@ -248,6 +251,7 @@ private struct KnowledgeFolderList: View {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let files = family.files else { return }
         perform {
+            if let problem = FilesNameProblem(name) { throw problem }
             _ = try await files.createFolder(name, in: folder?.id ?? FilesAPI.root)
             await load()
         }

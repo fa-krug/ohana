@@ -24,6 +24,7 @@ import { kbChunks, kbDocuments } from "@/lib/db/schema";
 import { moduleEnabled } from "@/lib/server-info";
 import { type TextChunk, chunkPages, storedPages } from "./chunk";
 import { CARD_RESET, UNREAD, deleteChunks } from "./documents";
+import { REASON } from "./reasons";
 import { JobRunner } from "@/lib/settle";
 
 /** How long one document's chunks may take. */
@@ -65,7 +66,7 @@ function held(d: Due) {
 }
 
 function shortError(err: unknown): string {
-  const message = err instanceof HttpError ? err.message : err instanceof Error && err.message ? err.message : "Indexing failed";
+  const message = err instanceof HttpError ? err.message : err instanceof Error && err.message ? err.message : REASON.indexingFailed;
   return message.length > MAX_ERROR ? `${message.slice(0, MAX_ERROR - 1)}…` : message;
 }
 
@@ -192,7 +193,7 @@ export class KnowledgeRunner extends JobRunner<Running> {
         if (this.stopped) this.release(doc, run);
         return;
       }
-      const message = timeout.aborted ? "Indexing took too long" : shortError(err);
+      const message = timeout.aborted ? REASON.indexingTimeout : shortError(err);
       if (!(err instanceof HttpError) && !timeout.aborted) console.error(`[knowledge] document ${doc.id} failed:`, err);
       this.fail(doc, run, message);
       return;
@@ -284,7 +285,7 @@ export class KnowledgeRunner extends JobRunner<Running> {
         const changed =
           tx
             .update(kbDocuments)
-            .set({ status: "failed", error: "Indexing was interrupted", indexedAt: null, runToken: null, runUntil: null, updatedAt: now })
+            .set({ status: "failed", error: REASON.indexingInterrupted, indexedAt: null, runToken: null, runUntil: null, updatedAt: now })
             .where(held(doc))
             .run().changes === 1;
         if (changed) deleteChunks(tx, doc.id);

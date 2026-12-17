@@ -610,8 +610,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   doesn't is never "gone" but fetched back; an empty media folder (an unmounted disk) is an error.
   `crypto.ts`: AES-256-GCM in chunks, per-object key, names hidden by HMAC, a folder per key
   (`encrypted-<key id>/`). `client.ts` / `sigv4.ts`: own S3 client over fetch (no SDK). `problem.ts`: what
-  members may read (`backup_state.error`, `GET /knowledge/status` `backup`) has no path, id or address;
-  the log has them. `restore.ts` (`scripts/restore-s3.ts`): only into a folder without a database, the
+  members may read (`GET /knowledge/status` `backup`: `backup_state.problem`, a code with its numbers the app
+  puts into words, `KnowledgeProblemText.swift`, and `error`, the same as an English sentence for older apps) has no path,
+  id or address; the log has them. `restore.ts` (`scripts/restore-s3.ts`): only into a folder without a database, the
   database gets its name last, hashes checked, epochs renewed, unknown contents into "Recovered". A new
   folder under `MEDIA_ROOT` is backed up unless it's in `TEMPORARY_FOLDERS`; a new column with a path into it
   belongs in `missing.ts` `PHOTOS`. Tests: a fake bucket, `lib/test/s3.ts`; files: `lib/test/files.ts`.
@@ -635,7 +636,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   /knowledge/folder` (created on first use; `{replace: true}`: a new id, the old folder's documents
   deleted; `last_manifest_at` / `_device`: the last non-empty manifest, the device name cut to 100),
   `GET /knowledge/status` (folder, `counts` by status, `files` {count, bytes, trashed, unread, new}, `backup`
-  {configured, lastAt, databaseAt, pending, error}, `chunks`, `cards`: the family's AI set up and
+  {configured, lastAt, databaseAt, pending, error, problem}, `chunks`, `cards`: the family's AI set up and
   the assistant on, `cardCounts` {ready, outdated (no keywords), pending, rewriting (pending with
   the earlier card still shown), failed}: `countCards`), `POST /knowledge/cards {all?}` (202
   `{queued, cardCounts}`, `rewriteCards`: the outdated and failed cards, or all, back to pending
@@ -726,7 +727,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   go by the newest version). `cleanup.ts` deletes
   documents gone for 30 days. `sources.ts`: `knowledgeForUser` (who gets the assistant's
   knowledge tools), `chunkSources` (the cited chunks with their card facts) and `excerptOf` (see
-  Assistant). The
+  Assistant). `reasons.ts`: every fixed sentence the runners store as an `error` (`REASON`) and its code, derived when
+  answering (`problem`, `cardProblem`, the scans' `problem`: `{code, detail?}`; `detail`: the AI provider's own words), which the
+  app says in its language (`KnowledgeProblemText.swift`); a new sentence gets a code there. The
   family search (`searchFamily`, `knowledge: true` for every member) has the kind `knowledge`: documents
   (not excluded) by name, folder, tags and their best FTS passage (one per document, `page`,
   `snippet` without the `**` marks), every word required as for the other kinds.

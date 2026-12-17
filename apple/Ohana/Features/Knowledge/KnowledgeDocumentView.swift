@@ -171,7 +171,7 @@ struct KnowledgeDocumentView: View {
     private func statusNote(_ document: KnowledgeDocumentSummary) -> some View {
         switch document.status {
         case .failed:
-            Label(document.error ?? String(localized: "Its text couldn’t be indexed."), systemImage: "exclamationmark.triangle")
+            Label(KnowledgeWording.failure(document), systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
                 .contentCard()
         case .pending where document.unread && !KnowledgeWording.canRead(document):
@@ -219,9 +219,8 @@ struct KnowledgeDocumentView: View {
         case .failed:
             VStack(alignment: .leading, spacing: 6) {
                 Text("No summary could be written.")
-                if let reason = document.cardError, !reason.isEmpty {
+                if let reason = KnowledgeProblem.reason(document.cardProblem, document.cardError) {
                     Text(verbatim: reason)
-                        .foregroundStyle(.tertiary)
                 }
                 if family.knowledgeEditable {
                     Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
@@ -268,9 +267,8 @@ struct KnowledgeDocumentView: View {
                 ForEach(failed, id: \.page) { scan in
                     VStack(alignment: .leading, spacing: 2) {
                         Text("The assistant couldn’t read page \(scan.page).")
-                        if let error = scan.error, !error.isEmpty {
-                            Text(verbatim: error)
-                                .foregroundStyle(.tertiary)
+                        if let reason = KnowledgeProblem.reason(scan.problem, scan.error) {
+                            Text(verbatim: reason)
                         }
                     }
                 }

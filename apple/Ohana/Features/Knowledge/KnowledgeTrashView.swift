@@ -54,7 +54,7 @@ struct KnowledgeTrashView: View {
             TintedIcon(systemImage: item.isFolder ? "folder" : KnowledgeFileKind(path: item.name).systemImage,
                        tint: ModuleTint.knowledge, size: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name)
+                Text(fileName: item.name)
                     .lineLimit(2)
                     .truncationMode(.middle)
                 if let folder = KnowledgePath.parent(item.path) {
@@ -63,8 +63,14 @@ struct KnowledgeTrashView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                if let deleted = item.deletedText() {
+                    Text(verbatim: deleted)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
             if family.knowledgeEditable {
                 Menu {
                     actions(item)

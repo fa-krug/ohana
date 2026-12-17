@@ -229,5 +229,76 @@
   "On My iPhone": "Auf meinem iPhone",
   "On My iPad": "Auf meinem iPad",
   "Turn it on in the Files app, under Browse.": "Schalte es in der Dateien-App unter „Durchsuchen“ ein.",
-  "Everything is on the server now.": "Jetzt ist alles auf dem Server."
+  "Everything is on the server now.": "Jetzt ist alles auf dem Server.",
+  "The backup isn’t set up correctly. The server’s log says why.": "Das Backup ist nicht richtig eingerichtet. Den Grund nennt das Protokoll des Servers.",
+  "The server’s log says why.": "Den Grund nennt das Protokoll des Servers.",
+  "The backup storage can’t be reached.": "Der Backup-Speicher ist nicht erreichbar.",
+  "The backup storage doesn’t answer as it should.": "Der Backup-Speicher antwortet nicht, wie er sollte.",
+  "The backup storage refused it (%lld).": "Der Backup-Speicher hat es abgelehnt (%lld).",
+  "The server’s folder for files and photos is empty. Is its disk connected?": "Der Ordner für Dateien und Fotos auf dem Server ist leer. Ist das Laufwerk verbunden?",
+  "%lld files couldn’t be backed up.": {
+    "en": {
+      "one": "%lld file couldn’t be backed up.",
+      "other": "%lld files couldn’t be backed up."
+    },
+    "de": {
+      "one": "%lld Datei konnte nicht gesichert werden.",
+      "other": "%lld Dateien konnten nicht gesichert werden."
+    }
+  },
+  "%lld documents are missing on the server.": {
+    "en": {
+      "one": "%lld document is missing on the server.",
+      "other": "%lld documents are missing on the server."
+    },
+    "de": {
+      "one": "%lld Dokument fehlt auf dem Server.",
+      "other": "%lld Dokumente fehlen auf dem Server."
+    }
+  },
+  "%lld photos are missing on the server.": {
+    "en": {
+      "one": "%lld photo is missing on the server.",
+      "other": "%lld photos are missing on the server."
+    },
+    "de": {
+      "one": "%lld Foto fehlt auf dem Server.",
+      "other": "%lld Fotos fehlen auf dem Server."
+    }
+  },
+  "%lld documents": {
+    "en": {
+      "one": "%lld document",
+      "other": "%lld documents"
+    },
+    "de": {
+      "one": "%lld Dokument",
+      "other": "%lld Dokumente"
+    }
+  },
+  "%lld photos": {
+    "en": {
+      "one": "%lld photo",
+      "other": "%lld photos"
+    },
+    "de": {
+      "one": "%lld Foto",
+      "other": "%lld Fotos"
+    }
+  },
+  "%@ and %@ are missing on the server.": "%@ und %@ fehlen auf dem Server.",
+  "The documents’ folder is empty. Is its disk connected?": "Der Ordner der Dokumente ist leer. Ist das Laufwerk verbunden?",
+  "Something went wrong on the server.": "Auf dem Server ist etwas schiefgegangen.",
+  "It took too long.": "Es hat zu lange gedauert.",
+  "The server was interrupted while at it.": "Der Server wurde dabei unterbrochen.",
+  "The page’s picture is gone.": "Das Bild der Seite ist nicht mehr da.",
+  "The document is gone.": "Das Dokument ist nicht mehr da.",
+  "The document’s text would be too long.": "Der Text des Dokuments würde zu lang.",
+  "The AI took too long to answer.": "Die KI hat zu lange für die Antwort gebraucht.",
+  "The AI couldn’t be reached.": "Die KI war nicht erreichbar.",
+  "The AI’s answer couldn’t be used.": "Die Antwort der KI war nicht brauchbar.",
+  "The AI’s answer was empty.": "Die Antwort der KI war leer.",
+  "The AI’s answer was too long.": "Die Antwort der KI war zu lang.",
+  "The AI provider answered: %@": "Der KI-Anbieter antwortete: %@",
+  "Deleted %@": "%@ gelöscht"
 }

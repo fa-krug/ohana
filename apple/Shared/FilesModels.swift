@@ -28,6 +28,9 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
     /// The item whose trashing took it there: its own id, or that of a folder above it. Nil outside
     /// the trash, and from a server that doesn't say.
     var trashedWith: String?
+    /// When it was put in the trash; nil outside it, for what only lies in a trashed folder, and from a
+    /// server that doesn't say.
+    var trashedAt: Date?
     /// Brought by an inbox, no editor has looked yet.
     var isNew: Bool
     /// Its document in the knowledge base.
@@ -45,16 +48,15 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
     var modified: Date { Date(timeIntervalSince1970: Double(mtime) / 1000) }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedWith, isNew,
+        case id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedWith, trashedAt, isNew,
             documentId, excluded, canEdit, version
     }
 
     init(
         id: String, parentId: String?, kind: Kind, name: String, path: String = "", hash: String? = nil,
         size: Int64 = 0, mtime: Int64 = 0, createdAt: Date? = nil, tags: [String] = [], trashed: Bool = false,
-        trashedWith: String? = nil, isNew: Bool = false, documentId: String? = nil, excluded: Bool = false,
-        canEdit: Bool = true,
-        version: String = ""
+        trashedWith: String? = nil, trashedAt: Date? = nil, isNew: Bool = false, documentId: String? = nil,
+        excluded: Bool = false, canEdit: Bool = true, version: String = ""
     ) {
         self.id = id
         self.parentId = parentId
@@ -68,6 +70,7 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         self.tags = tags
         self.trashed = trashed
         self.trashedWith = trashedWith
+        self.trashedAt = trashedAt
         self.isNew = isNew
         self.documentId = documentId
         self.excluded = excluded
@@ -91,6 +94,7 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         tags = (try? values.decodeIfPresent([String].self, forKey: .tags)) ?? []
         trashed = (try? values.decodeIfPresent(Bool.self, forKey: .trashed)) ?? false
         trashedWith = try? values.decodeIfPresent(String.self, forKey: .trashedWith)
+        trashedAt = FilesDate.decode(values, .trashedAt)
         isNew = (try? values.decodeIfPresent(Bool.self, forKey: .isNew)) ?? false
         documentId = try? values.decodeIfPresent(String.self, forKey: .documentId)
         excluded = (try? values.decodeIfPresent(Bool.self, forKey: .excluded)) ?? false

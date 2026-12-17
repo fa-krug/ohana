@@ -28,6 +28,7 @@ import { familyNames } from "@/lib/families/people";
 import { cardsOn } from "./card";
 import { bumpNodes, type FilesTx } from "./files/changes";
 import { type FileInfo, nameOf } from "./input";
+import { type Reason, indexingReason, reasonOf } from "./reasons";
 import { deleteScanFiles, scanPaths, takeScans } from "./scan-files";
 
 export type DocumentRow = typeof kbDocuments.$inferSelect;
@@ -105,9 +106,13 @@ export interface KnowledgeDocumentSummary {
   aiPages: number[];
   status: DocumentStatus;
   error: string | null;
+  /** Why it couldn't be indexed, as a code (`error` is the sentence). */
+  problem: Reason | null;
   cardStatus: CardStatus;
   /** Why the card failed (with `cardStatus` failed). */
   cardError: string | null;
+  /** The same as a code; null also for a reason without one. */
+  cardProblem: Reason | null;
   summary: string | null;
   /** The card's search words; empty without a card (or with one made before them). */
   keywords: string[];
@@ -133,6 +138,8 @@ export interface KnowledgePageScan {
   status: "waiting" | "running" | "failed";
   /** Why it failed (with status failed). */
   error: string | null;
+  /** The same as a code; null also for a reason without one. */
+  problem: Reason | null;
 }
 
 /** A document with its card's facts and values, its chunks and its page scans that aren't done. */
@@ -198,6 +205,7 @@ function documentDto(db: Db, row: DocumentRow): KnowledgeDocumentSummary {
 
 function summaryDto(row: DocumentRow, people: People, fresh: Set<string>): KnowledgeDocumentSummary {
   const personId = row.personUserId ?? row.personPersonId;
+  const cardError = row.cardStatus === "failed" ? row.cardError : null;
   return {
     id: row.id,
     folderId: row.folderId,
@@ -214,8 +222,10 @@ function summaryDto(row: DocumentRow, people: People, fresh: Set<string>): Knowl
     aiPages: (parseJsonArray<unknown>(row.aiPages) ?? []).filter((p): p is number => Number.isSafeInteger(p)),
     status: row.status as DocumentStatus,
     error: row.error,
+    problem: indexingReason(row.error),
     cardStatus: (CARD_STATUSES as readonly string[]).includes(row.cardStatus) ? (row.cardStatus as CardStatus) : "pending",
-    cardError: row.cardStatus === "failed" ? row.cardError : null,
+    cardError,
+    cardProblem: reasonOf(cardError),
     summary: row.summary,
     keywords: parseJsonArray<string>(row.keywords) ?? [],
     docDate: row.docDate,
@@ -258,7 +268,10 @@ export function getDocument(db: Db, familyId: string, id: string): KnowledgeDocu
     .where(and(eq(kbPageScans.documentId, id), ne(kbPageScans.status, "done")))
     .orderBy(kbPageScans.page)
     .all()
-    .map((s) => ({ page: s.page, status: s.status as KnowledgePageScan["status"], error: s.status === "failed" ? s.error : null }));
+    .map((s) => {
+      const error = s.status === "failed" ? s.error : null;
+      return { page: s.page, status: s.status as KnowledgePageScan["status"], error, problem: reasonOf(error) };
+    });
   return {
     ...documentDto(db, row),
     facts: parseJsonArray<KnowledgeFact>(row.facts),

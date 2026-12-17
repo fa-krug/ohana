@@ -32,7 +32,7 @@ import { BETWEEN_KEEP, BETWEEN_MS, type BetweenCopy, type DatabaseCopy, copySign
 import { fetchBack, isReferred, lackingContents, looksUnmounted, neededFiles } from "./missing";
 import { isMarkedMediaRoot, listMedia, markMediaRoot, type MediaFile } from "./media";
 import { BackupObjects, blobHash, checked } from "./objects";
-import { BackupProblem, NOT_SET_UP, logMessage, publicMessage } from "./problem";
+import { BackupProblem, type Problem, logMessage, problemText, publicProblem } from "./problem";
 
 /** How long what is gone here stays in the bucket. */
 export const GONE_DAYS = 30;
@@ -58,7 +58,7 @@ export interface BackupRun {
   /** Documents and photos that were missing here and came back from the bucket. */
   fetched: number;
   /** What isn't as it should be although the run went through: documents or photos missing on the server. */
-  problem: string | null;
+  problem: Problem | null;
 }
 
 export interface BackupRunOptions {
@@ -87,16 +87,12 @@ export function saveState(db: Db, values: Partial<typeof backupState.$inferInser
     .run();
 }
 
-/** "1 document and 2 photos are missing on the server"; null when nothing is. */
-function missingText(paths: string[]): string | null {
-  const documents = paths.filter((p) => blobHash(p)).length;
-  const photos = paths.length - documents;
-  const parts = [
-    ...(documents ? [`${documents} ${documents === 1 ? "document" : "documents"}`] : []),
-    ...(photos ? [`${photos} ${photos === 1 ? "photo" : "photos"}`] : []),
-  ];
-  return parts.length ? `${parts.join(" and ")} ${paths.length === 1 ? "is" : "are"} missing on the server` : null;
-}
+/** The state's columns for a problem: the code for the app, the sentence for older ones; null: none. */
+const problemColumns = (problem: Problem | null) => ({
+  problem: problem && JSON.stringify(problem),
+  error: problem && problemText(problem),
+});
+
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 
 /** "3 files and ohana-2026-01-02.db uploaded, 1 old objects deleted". */
@@ -202,7 +198,7 @@ async function runWith(opts: RunOptions, prepared: Prepared): Promise<BackupRun>
   } finally {
     progress.tell(true);
   }
-  if (unreadable.length) throw new BackupProblem(`${files(unreadable.length)} couldn't be backed up`, unreadable[0]);
+  if (unreadable.length) throw new BackupProblem({ code: "unreadable", files: unreadable.length }, unreadable[0]);
   if (prepared.copyError) throw prepared.copyError;
   return run;
 }
@@ -213,7 +209,7 @@ async function mediaHere(root: string, rows: Map<string, Row>): Promise<MediaFil
   const onDisk = await listMedia(root, (path) => rows.get(path));
   if (onDisk.length) await markMediaRoot(root);
   else if ([...rows.values()].some((r) => !r.goneSince) && !(await isMarkedMediaRoot(root))) {
-    throw new BackupProblem("The media folder is empty: is its disk mounted?", "files were backed up from it before");
+    throw new BackupProblem({ code: "media_empty" }, "files were backed up from it before");
   }
   if (onDisk.some((f) => blobHash(f.path))) await markMediaRoot(join(root, FILES_DIR));
   return onDisk;
@@ -282,8 +278,9 @@ async function bringBack(opts: RunOptions, objects: BackupObjects, lacking: stri
     lacking.filter((p) => !away.includes(p)),
   );
   run.fetched = fetched.back;
-  run.problem = missingText([...away, ...fetched.missing]);
-  if (run.problem && away.length) run.problem += ": the documents' folder is empty, is its disk mounted?";
+  const missing = [...away, ...fetched.missing];
+  const documents = missing.filter((p) => blobHash(p)).length;
+  if (missing.length) run.problem = { code: "missing", documents, photos: missing.length - documents, unmounted: away.length > 0 };
 }
 
 /** Uploads a file and remembers it; false when it was deleted meanwhile. */
@@ -425,7 +422,7 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
         if (opts.keep <= 0) this.log("warning: without database copies (BACKUP_KEEP=0) only the files are backed up, and can't be restored to a working server");
       }
     } catch (err) {
-      this.fail(new BackupProblem(NOT_SET_UP, logMessage(err)));
+      this.fail(new BackupProblem({ code: "not_set_up" }, logMessage(err)));
     }
   }
 
@@ -466,10 +463,11 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
     const now = this.now();
     const state = readState(this.db);
     const changed = done.uploaded || done.deleted || done.database || done.fetched;
-    if (done.problem && done.problem !== state?.error) this.log(done.problem);
-    if (changed || (state?.error ?? null) !== done.problem || !state?.lastAt || done.problem || now.getTime() - state.lastAt.getTime() >= RENEW_MS) {
+    const told = problemColumns(done.problem);
+    if (told.error && told.error !== state?.error) this.log(told.error);
+    if (changed || (state?.error ?? null) !== told.error || !state?.lastAt || told.error || now.getTime() - state.lastAt.getTime() >= RENEW_MS) {
       // The run's start: what arrived while it went on waits for the next one.
-      saveState(this.db, { lastAt: started, pending: 0, error: done.problem }, now);
+      saveState(this.db, { lastAt: started, pending: 0, ...told }, now);
     }
     if (done.uploaded || done.deleted || done.database) this.log(doneText(done));
   }
@@ -477,7 +475,7 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
   private fail(err: unknown): void {
     this.log(`failed: ${logMessage(err)}`);
     try {
-      saveState(this.db, { error: publicMessage(err) }, this.now());
+      saveState(this.db, problemColumns(publicProblem(err)), this.now());
     } catch (e) {
       this.log(`couldn't record it: ${e instanceof Error ? e.message : String(e)}`);
     }

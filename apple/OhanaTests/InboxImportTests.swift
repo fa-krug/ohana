@@ -65,6 +65,10 @@ struct InboxImportTests {
         default:
             // Only this file: listed with the reason, and not sent again and again.
             #expect(end == .done && parts.inbox.left.map(\.path) == ["a.txt"])
+            // In the app's words, not the server's.
+            let left = try #require(parts.inbox.left.first)
+            #expect(left.problem == .changing
+                || left.reason == FilesError(status: status, body: Data()).errorDescription)
             let before = device.server.lines(Self.uploadLine).count
             _ = await parts.inbox.run()
             #expect(device.server.lines(Self.uploadLine).count == before)

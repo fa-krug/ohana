@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@/lib/api/http";
 import type { Db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { backupObjects, backupState, familyMembers, familyPeople, kbFilesState, kbNodes, kbVersions, recipes } from "@/lib/db/schema";
@@ -16,9 +17,11 @@ import { rootOf } from "@/lib/knowledge/files/tree";
 import { checkFilesState } from "@/lib/knowledge/files/watermark";
 import { backupDatabase } from "@/lib/maintenance/backup";
 import { S3BackupRunner } from "@/lib/maintenance/s3/backup";
-import { S3Client } from "@/lib/maintenance/s3/client";
+import { S3Client, S3Error } from "@/lib/maintenance/s3/client";
 import type { BackupS3Config } from "@/lib/maintenance/s3/config";
+import { BackupProblem, type Problem, logMessage, problemText, publicProblem } from "@/lib/maintenance/s3/problem";
 import { restoreBackup, type RestoreOptions } from "@/lib/maintenance/s3/restore";
+import { applyMigrations } from "@/lib/test/db";
 import { makeFamily, makeUser } from "@/lib/test/factories";
 import { FakeS3, S3_CONFIG, s3Error } from "@/lib/test/s3";
 
@@ -104,6 +107,11 @@ async function tick(r: S3BackupRunner): Promise<boolean> {
   return started;
 }
 const state = () => db.select().from(backupState).get();
+/** What members get to see: the code for the app, the sentence for older ones. */
+const told = () => {
+  const { error, problem } = state()!;
+  return { error, problem: problem && JSON.parse(problem) };
+};
 const row = (path: string) => db.select().from(backupObjects).all().find((r) => r.path === path);
 const restore = (opts: Partial<RestoreOptions> = {}, config = S3_CONFIG) =>
   restoreBackup({
@@ -127,7 +135,7 @@ describe("a run", () => {
     expect(s3.keys()).toEqual(["db/ohana-2026-11-01.db", "media/members/f/a.webp", "media/recipes/1_1.webp", `media/${doc}`].sort());
     const puts = s3.requests.filter((q) => q.method !== "GET").map((q) => q.key);
     expect(puts.findIndex((k) => k.includes("/db/"))).toBeGreaterThan(puts.findLastIndex((k) => k.includes("/media/")));
-    expect(state()).toMatchObject({ lastAt: now, lastDatabase: "ohana-2026-11-01.db", pending: 0, error: null });
+    expect(state()).toMatchObject({ lastAt: now, lastDatabase: "ohana-2026-11-01.db", pending: 0, error: null, problem: null });
     expect(row(doc)).toMatchObject({ size: 2500, uploadedAt: now, goneSince: null });
 
     // Nothing new: not a single request, nothing written.
@@ -163,7 +171,8 @@ describe("a run", () => {
       },
     });
     expect(await tick(half)).toBe(false);
-    expect(state()).toMatchObject({ error: "The backup isn't set up correctly: the server's log says why", lastAt: null });
+    expect(state()!.lastAt).toBeNull();
+    expect(told()).toEqual({ error: "The backup isn't set up correctly: the server's log says why", problem: { code: "not_set_up" } });
     expect(logs.join("\n")).toContain("BACKUP_S3_BUCKET missing");
   });
 
@@ -205,7 +214,7 @@ describe("failures", () => {
     s3.intercept = (q) => (q.key.endsWith("/2.webp") ? s3Error(403, "AccessDenied", "Not yours") : undefined);
     await tick(r);
     expect(s3.keys().filter((k) => k.startsWith("db/"))).toEqual([]);
-    expect(state()).toMatchObject({ error: "The backup storage refused it (403)", lastAt: null, lastDatabase: null });
+    expect(state()).toMatchObject({ error: "The backup storage refused it (403)", problem: '{"code":"refused","status":403}', lastAt: null, lastDatabase: null });
     expect(state()!.pending).toBeGreaterThanOrEqual(2); // the file and the copy
     expect(logs.join("\n")).toContain("The storage refused PUT: 403 AccessDenied: Not yours");
     expect(logs.join("\n")).not.toContain(S3_CONFIG.secretAccessKey);
@@ -219,7 +228,7 @@ describe("failures", () => {
     later(2 * 60_000);
     s3.intercept = () => undefined;
     expect(await tick(r)).toBe(true);
-    expect(state()).toMatchObject({ error: null, pending: 0, lastAt: now, lastDatabase: "ohana-2026-11-01.db" });
+    expect(state()).toMatchObject({ error: null, problem: null, pending: 0, lastAt: now, lastDatabase: "ohana-2026-11-01.db" });
     later(60_000);
     expect(await tick(r)).toBe(true); // no wait any more
   });
@@ -233,7 +242,7 @@ describe("failures", () => {
     expect(s3.keys()).toEqual(["db/ohana-2026-11-01.db", "media/recipes/1.webp"]);
     expect(s3.uploads.size).toBe(0);
     expect(state()).toMatchObject({ lastAt: null, pending: 1, lastDatabase: "ohana-2026-11-01.db" });
-    expect(state()!.error).toBe("1 file couldn't be backed up");
+    expect(told()).toEqual({ error: "1 file couldn't be backed up", problem: { code: "unreadable", files: 1 } });
     expect(logs.join("\n")).toContain(`${doc}: The contents don't have their SHA-256: the file is damaged`);
   });
 
@@ -246,7 +255,7 @@ describe("failures", () => {
       if (there) mkdirSync(media); // the empty mount point
       later(DAY);
       await tick(r);
-      expect(state()!.error).toBe("The media folder is empty: is its disk mounted?");
+      expect(told()).toEqual({ error: "The media folder is empty: is its disk mounted?", problem: { code: "media_empty" } });
       expect(row("recipes/1.webp")!.goneSince).toBeNull();
     }
     rmSync(media, { recursive: true });
@@ -355,7 +364,8 @@ describe("documents the database knows", () => {
     s3.intercept = (q) => (q.method === "GET" && q.key.endsWith(doc.slice(-64)) ? s3Error(403, "AccessDenied") : undefined);
     later(60_000);
     await tick(r);
-    expect(state()).toMatchObject({ error: "1 document is missing on the server", lastAt: now, pending: 0 });
+    expect(state()).toMatchObject({ lastAt: now, pending: 0 });
+    expect(told()).toEqual({ error: "1 document is missing on the server", problem: { code: "missing", documents: 1, photos: 0, unmounted: false } });
     // It doesn't hold up the rest: no waiting, nothing asked for again every minute.
     s3.forget();
     put("recipes/1.webp", "soup");
@@ -431,7 +441,7 @@ describe("documents the database knows", () => {
     later(DAY);
     await tick(r);
     expect(s3.keys()).toContain(`media/${doc}`);
-    expect(state()!.error).toBe("The backup failed: the server's log says why");
+    expect(told()).toEqual({ error: "The backup failed: the server's log says why", problem: { code: "failed" } });
   });
 
   it("aren't fetched into the empty mount point of a disk that isn't mounted", async () => {
@@ -445,7 +455,10 @@ describe("documents the database knows", () => {
     later(60_000);
     await tick(r);
     expect(s3.count("GET")).toBe(0);
-    expect(state()!.error).toBe("1 document is missing on the server: the documents' folder is empty, is its disk mounted?");
+    expect(told()).toEqual({
+      error: "1 document is missing on the server: the documents' folder is empty, is its disk mounted?",
+      problem: { code: "missing", documents: 1, photos: 0, unmounted: true },
+    });
     expect(row(doc)!.goneSince).toBeNull();
     // The folder itself gone is no mount point.
     rmSync(join(media, "files"), { recursive: true });
@@ -500,7 +513,7 @@ describe("photos the database knows", () => {
     s3.intercept = (q) => (q.method === "GET" && q.key && !q.key.endsWith(paths[0]) ? s3Error(403, "AccessDenied") : undefined);
     later(60_000);
     await tick(r);
-    expect(state()!.error).toBe("1 document and 4 photos are missing on the server");
+    expect(told()).toEqual({ error: "1 document and 4 photos are missing on the server", problem: { code: "missing", documents: 1, photos: 4, unmounted: false } });
     expect(there(paths[0])).toBeNull();
     later(40 * DAY);
     await tick(r);
@@ -765,21 +778,60 @@ describe("contents the restored database doesn't know", () => {
 });
 
 describe("what members are told", () => {
-  it("is a plain sentence: no path, no family, no address; the log has the rest", async () => {
+  it("is a code and a plain sentence: no path, no family, no address; the log has the rest", async () => {
     const doc = document("contract");
     put(doc, "damaged!");
     await tick(runner());
-    expect(state()!.error).toBe("1 file couldn't be backed up");
+    expect(told()).toEqual({ error: "1 file couldn't be backed up", problem: { code: "unreadable", files: 1 } });
     expect(logs.join("\n")).toContain(doc);
-    const told = async (failure: Response | Error) => {
+    const after = async (failure: Response | Error) => {
       later(2 * 60 * 60_000);
       s3.intercept = () => failure;
       await tick(runner());
-      return state()!.error;
+      return told();
     };
-    expect(await told(s3Error(403, "AccessDenied", "arn:aws:iam::1234:user/anna on family-backup"))).toBe("The backup storage refused it (403)");
+    expect(await after(s3Error(403, "AccessDenied", "arn:aws:iam::1234:user/anna on family-backup"))).toEqual({
+      error: "The backup storage refused it (403)", problem: { code: "refused", status: 403 },
+    });
     expect(logs.join("\n")).toContain("arn:aws:iam::1234");
-    expect(await told(new TypeError("fetch failed"))).toBe("The backup storage can't be reached");
+    expect(await after(new TypeError("fetch failed"))).toEqual({ error: "The backup storage can't be reached", problem: { code: "unreachable" } });
+    expect(await after(new Response("<html>", { status: 200 }))).toEqual({ error: "The backup storage doesn't answer as it should", problem: { code: "bad_answer" } });
+  });
+
+  it("has a code for every failure, and nothing of its details", () => {
+    const secret = "/data/files/family-aaaa/secret.pdf at s3.example.com";
+    const failures: [unknown, Problem, string][] = [
+      [new BackupProblem({ code: "not_set_up" }, secret), { code: "not_set_up" }, "The backup isn't set up correctly: the server's log says why"],
+      [new HttpError(507, secret), { code: "disk_full" }, "The server's disk is full"],
+      [new S3Error(secret, 0), { code: "unreachable" }, "The backup storage can't be reached"],
+      [new S3Error(secret, 200), { code: "bad_answer" }, "The backup storage doesn't answer as it should"],
+      [new S3Error(secret, 503, "SlowDown"), { code: "refused", status: 503 }, "The backup storage refused it (503)"],
+      [new BackupProblem({ code: "unreadable", files: 3 }, secret), { code: "unreadable", files: 3 }, "3 files couldn't be backed up"],
+      [new BackupProblem({ code: "media_empty" }, secret), { code: "media_empty" }, "The media folder is empty: is its disk mounted?"],
+      [new Error(secret), { code: "failed" }, "The backup failed: the server's log says why"],
+      [secret, { code: "failed" }, "The backup failed: the server's log says why"],
+    ];
+    for (const [failure, problem, sentence] of failures) {
+      expect(publicProblem(failure)).toEqual(problem);
+      expect(problemText(publicProblem(failure))).toBe(sentence);
+      expect(logMessage(failure)).toContain(secret);
+    }
+    const missing = (documents: number, photos: number, unmounted = false) => problemText({ code: "missing", documents, photos, unmounted });
+    expect(missing(2, 0)).toBe("2 documents are missing on the server");
+    expect(missing(0, 1)).toBe("1 photo is missing on the server");
+    expect(missing(1, 1, true)).toBe("1 document and 1 photo are missing on the server: the documents' folder is empty, is its disk mounted?");
+  });
+
+  it("keeps the sentence of a database from before the codes, until the next run", async () => {
+    const before = new Database(":memory:");
+    applyMigrations(before, (tag) => tag < "0045");
+    before.exec("insert into backup_state(id, pending, error, updated_at) values (1, 2, 'The server''s disk is full', 1)");
+    applyMigrations(before, (tag) => tag >= "0045");
+    expect(before.prepare("select pending, error, problem from backup_state").all()).toEqual([{ pending: 2, error: "The server's disk is full", problem: null }]);
+    // Once a run goes through or fails, both are its own.
+    db.insert(backupState).values({ id: 1, error: "The server's disk is full", updatedAt: START }).run();
+    await tick(runner());
+    expect(told()).toEqual({ error: null, problem: null });
   });
 });
 

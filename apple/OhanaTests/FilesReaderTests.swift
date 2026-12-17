@@ -148,7 +148,8 @@ struct FilesReaderTests {
         try await scans.add(scan())
         try await scans.add(scan("Zweiter.pdf"))
         #expect(await scans.flush() == .done)
-        #expect(scans.refused.map(\.error) == ["Bad name"] && device.server.files.map(\.path) == ["Zweiter.pdf"])
+        let reason = FilesError.http(status: 400, message: nil).errorDescription
+        #expect(scans.refused.map(\.error) == [reason] && device.server.files.map(\.path) == ["Zweiter.pdf"])
         _ = await scans.flush()
         #expect(scans.waiting.count == 1)
         _ = await scans.flush(retry: true)

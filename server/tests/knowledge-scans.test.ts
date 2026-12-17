@@ -411,7 +411,7 @@ describe("scans: the route", () => {
     expect(row).toMatchObject({ familyId: t.familyId, hash: doc(id).hash, forced: false, status: "waiting", attempts: 0 });
     expect(row.path).toBe(`knowledge/${t.familyId}/${id}_2_${now.getTime()}.jpg`);
     expect(existsSync(fileOf(row.path))).toBe(true);
-    expect((await call("GET", `/knowledge/documents/${id}`)).data.document).toMatchObject({ aiPages: [], scans: [{ page: 2, status: "waiting", error: null }] });
+    expect((await call("GET", `/knowledge/documents/${id}`)).data.document).toMatchObject({ aiPages: [], scans: [{ page: 2, status: "waiting", error: null, problem: null }] });
 
     // The same page again replaces it (row and file).
     now = new Date(NOW.getTime() + 1000);
@@ -588,7 +588,7 @@ describe("scans: the worker", () => {
       expect(scanRow(id, 1)).toMatchObject({ status: "waiting", retries: i + 1, attempts: 0, runToken: null });
       expect(scanRow(id, 1)!.runUntil).toEqual(new Date(now.getTime() + minutes * MIN));
       expect(existsSync(fileOf(path))).toBe(true);
-      expect((await call("GET", `/knowledge/documents/${id}`)).data.document.scans).toEqual([{ page: 1, status: "waiting", error: null }]);
+      expect((await call("GET", `/knowledge/documents/${id}`)).data.document.scans).toEqual([{ page: 1, status: "waiting", error: null, problem: null }]);
       expect(await scans(r)).toBe(0);
       now = new Date(now.getTime() + minutes * MIN);
     }
@@ -597,13 +597,15 @@ describe("scans: the worker", () => {
     expect(scanRow(id, 1)).toMatchObject({ status: "failed", retries: 5, error: expect.stringContaining("502") });
     expect(existsSync(fileOf(path))).toBe(false);
     expect(doc(id)).toMatchObject({ text: JSON.stringify(["OCR-Text"]), aiPages: "[]" });
-    expect((await call("GET", `/knowledge/documents/${id}`)).data.document.scans).toEqual([{ page: 1, status: "failed", error: expect.stringContaining("502") }]);
+    expect((await call("GET", `/knowledge/documents/${id}`)).data.document.scans).toEqual([
+      { page: 1, status: "failed", error: expect.stringContaining("502"), problem: { code: "ai_refused", detail: expect.stringMatching(/^502/) } },
+    ]);
     expect(logs).toContainEqual(expect.stringMatching(/failed for now .*429.*tried again in 5 min/));
   });
 
   it("fails at once when the model refuses the picture or answers nothing; the page keeps the device's text", async () => {
     await configure(t);
-    const { upload, scan } = await setup();
+    const { call, upload, scan } = await setup();
     const id = (await upload("a.pdf", ["OCR-Text", "Transcribe: nothing"])).data.id;
     await scan(id, 1, { force: true });
     const first = scanRow(id, 1)!.path;
@@ -613,6 +615,9 @@ describe("scans: the worker", () => {
     await scan(id, 2, { force: true });
     await scans();
     expect(scanRow(id, 2)).toMatchObject({ status: "failed", error: "The AI model's answer was empty" });
+    expect((await call("GET", `/knowledge/documents/${id}`)).data.document.scans.map((s: { problem: unknown }) => s.problem)).toEqual([
+      { code: "ai_refused", detail: expect.stringMatching(/^400/) }, { code: "ai_empty_answer" },
+    ]);
     expect(doc(id)).toMatchObject({ text: JSON.stringify(["OCR-Text", "Transcribe: nothing"]), aiPages: "[]", status: "pending" });
   });
 

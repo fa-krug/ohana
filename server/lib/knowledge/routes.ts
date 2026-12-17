@@ -25,6 +25,7 @@ import { HttpError, json } from "@/lib/api/http";
 import type { Db } from "@/lib/db";
 import { backupState } from "@/lib/db/schema";
 import { backupConfigured } from "@/lib/maintenance/s3/config";
+import type { Problem } from "@/lib/maintenance/s3/problem";
 import { cardsEnabled, cardsOn } from "./card";
 import {
   STATUSES,
@@ -173,8 +174,9 @@ async function statusRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise
 }
 
 /** The server's backup to S3-compatible storage: whether it is set up, when one last went through,
- *  when the newest database copy went up, how many files wait for it and the last error (null once one
- *  goes through; a sentence without a path or an address: lib/maintenance/s3/problem.ts). */
+ *  when the newest database copy went up, how many files wait for it and the last problem (null once one
+ *  goes through), without a path or an address: a code with its numbers, and as an English sentence
+ *  (lib/maintenance/s3/problem.ts). */
 function backupStatus(db: Db) {
   const row = db.select().from(backupState).where(eq(backupState.id, 1)).get();
   return {
@@ -183,6 +185,7 @@ function backupStatus(db: Db) {
     databaseAt: row?.databaseAt?.toISOString() ?? null,
     pending: row?.pending ?? 0,
     error: row?.error ?? null,
+    problem: row?.problem ? (JSON.parse(row.problem) as Problem) : null,
   };
 }
 

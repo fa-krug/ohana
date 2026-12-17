@@ -851,6 +851,15 @@ enum KnowledgeWording {
         return unreadable == nil ? .pending : .failed
     }
 
+    /// Why a document failed: that its text couldn't be indexed, and the reason where there is one.
+    static func failure(_ document: KnowledgeDocumentSummary) -> String {
+        let what = String(localized: "Its text couldn’t be indexed.")
+        // An older server's own sentence says all of it.
+        guard let problem = document.problem else { return document.error ?? what }
+        guard problem.code != "failed", let why = problem.text() else { return what }
+        return "\(what) \(why)"
+    }
+
     /// Whether Ohana reads text from files of its kind.
     static func canRead(_ document: KnowledgeDocumentSummary) -> Bool {
         KnowledgeText.canRead(URL(filePath: "/" + document.name))

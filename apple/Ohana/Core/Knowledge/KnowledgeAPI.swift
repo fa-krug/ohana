@@ -98,8 +98,22 @@ nonisolated struct KnowledgeStatusInfo: Codable, Equatable, OffMainDecodable {
         var databaseAt: String?
         /// Files that wait for it.
         var pending: Int?
+        /// What is wrong, as an English sentence; nil once all is well.
         var error: String?
+        /// The same as a code (`text(in:)`); nil from an older server.
+        var problem: KnowledgeBackupProblem?
     }
+}
+
+/// What is wrong with the server's backup. The codes are the server's
+/// (`server/lib/maintenance/s3/problem.ts`); each has its numbers.
+nonisolated struct KnowledgeBackupProblem: Codable, Equatable, Sendable {
+    var code: String
+    var status: Int?
+    var files: Int?
+    var documents: Int?
+    var photos: Int?
+    var unmounted: Bool?
 }
 
 /// POST /knowledge/cards: how many cards wait for the worker now, and the counts.

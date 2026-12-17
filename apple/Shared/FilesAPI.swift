@@ -18,6 +18,8 @@ nonisolated struct FilesAPI: Sendable {
     static let root = "root"
     /// The server takes files up to this size (blobs.ts `MAX_FILE_BYTES`).
     static let maxFileSize: Int64 = 100 * 1024 * 1024
+    /// … and names up to this length, in UTF-8 (names.ts `MAX_NAME_BYTES`).
+    static let maxNameBytes = 255
     /// How long the server may take to answer a question about metadata, in seconds.
     static let metadataTimeout: TimeInterval = 20
     /// How long a transfer may stand still.
@@ -187,7 +189,7 @@ nonisolated struct FilesAPI: Sendable {
         } catch {
             throw Self.failure(error)
         }
-        guard let http = response as? HTTPURLResponse else { throw FilesError.unreachable("No HTTP response") }
+        guard let http = response as? HTTPURLResponse else { throw FilesError.unreachable(FilesError.noAnswer) }
         guard (200..<300).contains(http.statusCode) else { throw FilesError(status: http.statusCode, body: data) }
         return data
     }
@@ -206,7 +208,7 @@ nonisolated struct FilesAPI: Sendable {
                     Result {
                         if let error { throw error }
                         guard let http = response as? HTTPURLResponse else {
-                            throw FilesError.unreachable("No HTTP response")
+                            throw FilesError.unreachable(FilesError.noAnswer)
                         }
                         let body = data ?? Data()
                         guard (200..<300).contains(http.statusCode) else {
@@ -280,7 +282,7 @@ nonisolated extension FilesAPI {
                     Result {
                         if let error { throw error }
                         guard let file, let http = response as? HTTPURLResponse else {
-                            throw FilesError.unreachable("No HTTP response")
+                            throw FilesError.unreachable(FilesError.noAnswer)
                         }
                         guard (200..<300).contains(http.statusCode) else {
                             throw FilesError(status: http.statusCode, body: Self.start(of: file))

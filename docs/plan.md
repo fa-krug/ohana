@@ -566,7 +566,7 @@ is the content's version; `root` works as an id).
 | `PUT /items/{id}/text` `{hash, reader, pages, reread?, scansChecked?}` | 202 `{id, status}` as the document upload; 409 for another hash |
 
 A full disk answers 507. `GET /knowledge/status` gains `files: {count, bytes, trashed, unread, new}` and `backup: {configured,
-lastAt, databaseAt, pending, error}`; `GET /knowledge/documents` gains `new=1` and `nodeId` in its DTOs; `GET
+lastAt, databaseAt, pending, error, problem}`; `GET /knowledge/documents` gains `new=1` and `nodeId` in its DTOs; `GET
 /api/v1/server` gains `files: true`, by which the app tells an older server.
 
 **Backup to S3-compatible storage** (`lib/maintenance/s3/`, the worker)

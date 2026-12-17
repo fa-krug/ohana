@@ -73,7 +73,7 @@ nonisolated extension FilesProvider {
                 // Not `find`: if it is gone this very moment, the next call rescues the contents.
                 let latest = if let item, item.id == current.id { item } else { try await api.item(current.id) }
                 // Nothing changed: refused for another reason.
-                if latest.hash == base, !latest.trashed { throw FilesError.conflict(message, item: item) }
+                if latest.hash == base, !latest.trashed { throw FilesError.conflict(message, item: nil) }
                 current = latest
             }
         }

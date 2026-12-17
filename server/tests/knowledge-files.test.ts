@@ -4,7 +4,7 @@
 // documents that follow the files (an existing one taken over, unread ones, older apps).
 
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -22,7 +22,7 @@ import { KnowledgeRunner } from "@/lib/knowledge/runner";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { chunkSources } from "@/lib/knowledge/sources";
 import { cleanup } from "@/lib/maintenance/cleanup";
-import { createTestDb } from "@/lib/test/db";
+import { applyMigrations, createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import { filesCaller, filesOnDisk, mediaFolder, sha } from "@/lib/test/files";
 
@@ -802,7 +802,11 @@ describe("files: their documents", () => {
 
   it("reports the backup", async () => {
     db.insert(backupState).values({ id: 1, lastAt: NOW, databaseAt: NOW, pending: 3, error: "refused", updatedAt: NOW }).run();
-    expect((await view("GET", "/knowledge/status")).data.backup).toEqual({ configured: false, lastAt: NOW.toISOString(), databaseAt: NOW.toISOString(), pending: 3, error: "refused" });
+    const backup = async () => (await view("GET", "/knowledge/status")).data.backup;
+    expect(await backup()).toEqual({ configured: false, lastAt: NOW.toISOString(), databaseAt: NOW.toISOString(), pending: 3, error: "refused", problem: null });
+    const problem = { code: "missing", documents: 2, photos: 0, unmounted: true };
+    db.update(backupState).set({ problem: JSON.stringify(problem) }).run();
+    expect(await backup()).toMatchObject({ error: "refused", problem });
   });
 
   it("the family search gives the file of a document, none left out or trashed", async () => {
@@ -991,20 +995,15 @@ describe("files: documents of a linked folder", () => {
 });
 
 it("the migration keeps the documents there are, their chunks and the index", () => {
-  const { entries } = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
   const sqlite = new Database(":memory:");
   sqlite.pragma("foreign_keys = ON");
-  const apply = (tags: string[]) => {
-    for (const tag of tags) for (const part of readFileSync(`drizzle/${tag}.sql`, "utf8").split("--> statement-breakpoint")) if (part.trim()) sqlite.exec(part);
-  };
-  const tags = entries.map((e) => e.tag);
-  apply(tags.filter((t) => t < "0042"));
+  applyMigrations(sqlite, (tag) => tag < "0042");
   sqlite.exec(`
     insert into families(id, name, created_at, updated_at) values ('f', 'F', 1, 1);
     insert into kb_folders(id, family_id, created_at) values ('k', 'f', 1);
     insert into kb_documents(id, family_id, folder_id, path, name, hash, status, created_at, updated_at) values ('d', 'f', 'k', 'a.pdf', 'a.pdf', 'h', 'ready', 1, 1);
     insert into kb_chunks(document_id, family_id, seq, page, text) values ('d', 'f', 0, 1, 'Kündigung');`);
-  apply(tags.filter((t) => t >= "0042"));
+  applyMigrations(sqlite, (tag) => tag >= "0042");
   const found = () => sqlite.prepare("select count(*) from kb_chunks_fts where kb_chunks_fts match 'kundigung'").pluck().get();
   expect(sqlite.prepare("select id, node_id, trashed, reader from kb_documents").all()).toEqual([{ id: "d", node_id: null, trashed: 0, reader: 1 }]);
   expect(found()).toBe(1);
