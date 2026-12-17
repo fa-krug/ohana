@@ -46,6 +46,21 @@ import Testing
         #expect(context.takeRoute(for: .meals) == .mealPlan)
     }
 
+    @Test func theShellHearsOfEveryPageOpenedWhoeverTakesTheRoute() {
+        context.open(.mealPlan)
+        _ = context.takeRoute(for: .meals)
+        #expect(context.pagesOpened == 1)
+        // The assistant's own route keeps its sheet.
+        context.open(.assistantChat(id: nil))
+        #expect(context.pagesOpened == 1)
+        // Over a pushed page: once the new stack is there.
+        root.isOnScreen = false
+        context.open(.recipe(id: "r1"))
+        #expect(context.pagesOpened == 1)
+        context.pageStackReplaced()
+        #expect(context.pagesOpened == 2)
+    }
+
     @Test func fromTheFamilyPageTheStackStays() {
         root.isOnScreen = false
         context.pageStack.showsFamilyPage = true

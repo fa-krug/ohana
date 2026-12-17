@@ -123,6 +123,15 @@ struct AppShell: View {
             .onReceive(NotificationCenter.default.publisher(for: .openModule)) { note in
                 if let target = note.object as? Module, context.isEnabled(target) { show(target) }
             }
+            .onChange(of: context.pagesOpened) {
+                routeAt = .now
+                #if os(iOS)
+                // The page would open behind the assistant's sheet (which keeps what is typed), or
+                // under the family page.
+                if Module.onPhone || sizeClass == .compact { showAssistant = false }
+                if Module.onPhone { app.showsFamilySidebar = false }
+                #endif
+            }
             .onChange(of: context.pendingRoute, initial: true) {
                 guard let route = context.pendingRoute else { return }
                 routeAt = .now

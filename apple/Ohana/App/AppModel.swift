@@ -604,9 +604,18 @@ final class FamilyContext {
         if !Module.notPages.contains(route.module), pageStack.uncover() || routeForNewStack != nil {
             routeForNewStack = route
         } else {
-            pendingRoute = route
+            send(route)
         }
     }
+
+    private func send(_ route: AppRoute) {
+        pendingRoute = route
+        if route.module != .assistant { pagesOpened += 1 }
+    }
+
+    /// Grows with every route to a page (not the assistant's): the shell clears what covers the pages
+    /// then. It can't go by `pendingRoute` for that: the page on screen may take it first.
+    private(set) var pagesOpened = 0
 
     /// iPhone: the shell's stack, another one when a route leads away from a pushed page.
     let pageStack = PhonePageStack()
@@ -617,7 +626,7 @@ final class FamilyContext {
     func pageStackReplaced() {
         guard let route = routeForNewStack else { return }
         routeForNewStack = nil
-        pendingRoute = route
+        send(route)
     }
 
     // MARK: Searching
