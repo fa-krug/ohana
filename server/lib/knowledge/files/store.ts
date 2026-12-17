@@ -10,9 +10,9 @@ import { kbDocuments, kbFilesState, kbNodes, kbNodeTombstones, kbPageScans, kbVe
 import { HttpError } from "@/lib/api/http";
 import { parseJsonArray } from "../documents";
 import { deleteScanFiles, scanPaths } from "../scan-files";
-import { collectBlobs, discardTemp, placeBlob, type TempFile } from "./blobs";
+import { collectBlobs, discardTemp, diskFull, placeBlob, type TempFile } from "./blobs";
 import { bumpNodes, takeChanges, type FilesTx } from "./changes";
-import { addEntry, entryContentsChanged, knownDocument, updateEntry } from "./entries";
+import { addEntry, documentAtPath, dropLeftover, entryContentsChanged, knownDocument, updateEntry } from "./entries";
 import { fileWithHash } from "./items";
 import { checkPathLength, freeName, joinPath, nameKey } from "./names";
 import {
@@ -132,14 +132,19 @@ export interface AddFile {
   ifNew?: boolean;
   /** A taken name gets a number (else 409). */
   rename?: boolean;
-  /** From the inbox: *New* until an editor has looked (not a file the family already knew). */
-  imported?: boolean;
+  /** inbox: *New* until an editor has looked (not a file the family already knew). folder: from the
+   *  linked folder as it moves to the server; never *New*, and the folder's document at this very
+   *  path becomes the file's even when the contents are others by now. (Not for the inbox: an
+   *  unrelated "scan.pdf" would take over the one before.) */
+  source?: "inbox" | "folder" | null;
 }
 
 /** Adds a file with the contents received in `temp` (which is used up, whatever happens). */
 export async function addFile(...args: Parameters<typeof addReceived>): Promise<ReturnType<typeof addReceived>> {
   try {
     return addReceived(...args);
+  } catch (err) {
+    throw diskFull(err);
   } finally {
     await discardTemp(args[2]);
   }
@@ -154,32 +159,41 @@ export function addReceived(
   userId: string | null,
   now: Date,
 ): { node: NodeRow; duplicate: boolean } {
-  return db.transaction(
+  let dropped: string[] = [];
+  const added = db.transaction(
     (tx) => {
       const top = requireFolderNode(tx, familyId, input.parentId);
+      const moving = input.source === "folder";
+      // Where the linked folder has it: a number the name may get here isn't part of that.
+      const there = joinPath(input.folder ?? "", input.name);
       const same = input.ifNew ? fileWithHash(tx, familyId, temp.hash) : null;
-      if (same) return { node: same, duplicate: true };
+      if (same) {
+        if (moving) dropped = dropLeftover(tx, familyId, temp.hash, there);
+        return { node: same, duplicate: true };
+      }
       const parent = folderAt(tx, familyId, top, input.folder ?? "", userId, now);
       const name = nameIn(tx, parent.id, input.name, "file", { rename: input.rename });
       const path = joinPath(pathOf(tx, parent), name);
       checkPathLength(path);
-      const known = knownDocument(tx, familyId, temp.hash, path);
+      const known = knownDocument(tx, familyId, temp.hash, moving ? there : path) ?? (moving ? documentAtPath(tx, familyId, there) : null);
       const tags = input.tags?.length ? input.tags : known ? (parseJsonArray<string>(known.tags) ?? []) : [];
       const mtime = input.mtime ?? now.getTime();
       const node = insertNode(
         tx,
         familyId,
         parent.id,
-        { kind: "file", name, hash: temp.hash, size: temp.size, mtime, tags, importedAt: input.imported && !known ? now : null },
+        { kind: "file", name, hash: temp.hash, size: temp.size, mtime, tags, importedAt: input.source === "inbox" && !known ? now : null },
         userId,
         now,
       );
-      addEntry(tx, node, { path, hash: temp.hash, size: temp.size, mtime, tags }, known, userId, now);
+      dropped = addEntry(tx, node, { path, hash: temp.hash, size: temp.size, mtime, tags }, known, userId, now);
       placeBlob(familyId, temp);
       return { node, duplicate: false };
     },
     { behavior: "immediate" },
   );
+  deleteScanFiles(dropped);
+  return added;
 }
 
 /** The contents a file has now become an earlier version; `hash` is what it has from now on. */
@@ -200,6 +214,8 @@ function setContents(tx: FilesTx, node: NodeRow, next: { hash: string; size: num
 export async function replaceContents(...args: Parameters<typeof replaceReceived>): Promise<NodeRow> {
   try {
     return replaceReceived(...args);
+  } catch (err) {
+    throw diskFull(err);
   } finally {
     await discardTemp(args[3]);
   }

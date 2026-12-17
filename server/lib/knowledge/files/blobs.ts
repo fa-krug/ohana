@@ -56,10 +56,18 @@ export async function discardTemp(temp: Pick<TempFile, "path">): Promise<void> {
 
 const tooLarge = (max: number) => new HttpError(413, `The file is too large (max. ${Math.floor(max / 1024 / 1024)} MB)`);
 
+/** A full disk (or quota, or database file) as what the client should hear: 507; anything else as it is. */
+export function diskFull(err: unknown): unknown {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (code !== "ENOSPC" && code !== "EDQUOT" && code !== "SQLITE_FULL") return err;
+  console.error("[files] the disk is full:", err);
+  return new HttpError(507, "The server's disk is full: the file couldn't be stored");
+}
+
 /**
  * Writes `source` into a temporary file, at most `maxBytes` (413 as soon as there is more), and
  * onto the disk for good (the app puts the original in the trash once the server has it). A
- * failure, also the client going away, leaves no file behind.
+ * failure, also the client going away or a full disk (507), leaves no file behind.
  */
 export async function receive(
   familyId: string,
@@ -67,12 +75,12 @@ export async function receive(
   maxBytes = MAX_FILE_BYTES,
 ): Promise<TempFile> {
   const dir = join(familyDir(familyId), TEMP_DIR);
-  await mkdir(dir, { recursive: true });
   const path = join(dir, `${randomUUID()}.part`);
   const sha = createHash("sha256");
   let size = 0;
   let file: FileHandle | null = null;
   try {
+    await mkdir(dir, { recursive: true });
     file = await open(path, "wx");
     for await (const chunk of source) {
       size += chunk.byteLength;
@@ -87,7 +95,7 @@ export async function receive(
   } catch (err) {
     await file?.close().catch(() => {});
     await discardTemp({ path });
-    throw err;
+    throw diskFull(err);
   }
 }
 

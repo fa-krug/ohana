@@ -3619,6 +3619,7 @@ paths:
         "409": {$ref: "#/components/responses/FileConflict"}
         "413": {$ref: "#/components/responses/PayloadTooLarge"}
         "422": {$ref: "#/components/responses/FileHashMismatch"}
+        "507": {$ref: "#/components/responses/StorageFull"}
   /api/v1/families/{familyId}/knowledge/files/items/{itemId}/text:
     parameters:
       - $ref: "#/components/parameters/FamilyId"
@@ -3829,8 +3830,14 @@ paths:
           schema: {type: string, enum: ["1", "true"]}
         - name: source
           in: query
-          description: "`inbox`: the file is *New* until an editor has looked at it."
-          schema: {type: string, enum: [inbox]}
+          description: >-
+            `inbox`: the file is *New* until an editor has looked at it. `folder`: it comes from the
+            family's linked folder, which moves to the server: never *New*; without a document
+            with its contents, the folder's document at exactly `folder` + `name` becomes the
+            file's (keeping its id, whose it is and whether it is left out, its text and card gone
+            until a device has read the file); and with `ifNew`, when the family has the contents
+            already, the folder's document at that path with the same contents is deleted.
+          schema: {type: string, enum: [inbox, folder]}
       requestBody:
         required: true
         description: The raw bytes, whatever the content type; at most 100 MB (104857600 bytes).
@@ -3865,6 +3872,43 @@ paths:
         "409": {$ref: "#/components/responses/FileConflict"}
         "413": {$ref: "#/components/responses/PayloadTooLarge"}
         "422": {$ref: "#/components/responses/FileHashMismatch"}
+        "507": {$ref: "#/components/responses/StorageFull"}
+  /api/v1/families/{familyId}/knowledge/files/folder-moved:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    post:
+      tags: [Files]
+      operationId: finishFolderMove
+      summary: The linked folder's files are all on the server now
+      description: >-
+        After its last upload with `source=folder`. Deletes the folder's documents without a file on
+        the server whose file was gone from the folder before (`missing`, or with `missingSince`). The
+        other ones without a file stay and are counted. Documents with a file are never touched. An
+        agent token can't (403).
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folderId]
+              properties:
+                folderId: {type: string, description: "The folder's id (`GET /knowledge/folder`); 404 for another."}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed, left]
+                properties:
+                  removed: {type: integer}
+                  left: {type: integer, description: Documents of the folder still without a file on the server.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/families/{familyId}/knowledge/files/lookup:
     parameters:
       - $ref: "#/components/parameters/FamilyId"
@@ -7316,6 +7360,11 @@ components:
               item: {$ref: "#/components/schemas/FileItem"}
     FileHashMismatch:
       description: The bytes don't have the hash given (`{error}`); nothing was stored.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    StorageFull:
+      description: The server's disk is full; nothing was stored (`{error}`).
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}

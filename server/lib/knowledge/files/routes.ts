@@ -9,6 +9,8 @@
 // GET    /items/{id}/content[?version=<hash>] the bytes (Range, ETag: "<hash>", an attachment)
 // POST   /folders                             {parentId, name} → 201 {item}
 // PUT    /upload?parentId=&name=&hash=&mtime=&tags=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
+//                                             (source: inbox = *New*; folder = the linked folder moving here)
+// POST   /folder-moved                        {folderId} → {removed, left} (the linked folder is on the server now)
 // GET    /lookup?hash=                        {item} | 404
 // PUT    /items/{id}/content?base=&hash=&mtime=   (bytes) → {item}
 // PATCH  /items/{id}                          {name?, parentId?, tags?, mtime?, reviewed?} → {item}
@@ -21,17 +23,18 @@
 // PUT    /items/{id}/text                     {hash, reader, pages, reread?, scansChecked?} → 202 {id, status}
 //
 // A 409 about another file (a taken name, other contents than `base`) is {error, item}: the file
-// in the way, or the file as it is now. Only editors get there, who see everything.
+// in the way, or the file as it is now. Only editors get there, who see everything. 507: the disk is full.
 
 import { and, eq } from "drizzle-orm";
 import type { Ctx, Loaded } from "@/lib/api/family-api";
 import { HttpError, json } from "@/lib/api/http";
 import { kbVersions } from "@/lib/db/schema";
 import { cleanPages } from "../documents";
+import { requireFolder } from "../folders";
 import { cleanCount, cleanFolderFilter, cleanHash, cleanReader, cleanTags, readLimitedBody } from "../input";
 import { receiveBody } from "./blobs";
 import { serveContents } from "./content";
-import { storeFileText } from "./entries";
+import { folderMoved, storeFileText } from "./entries";
 import { DEFAULT_PAGE, MAX_PAGE, type Viewer, anchorOf, changesSince, childrenOf, itemOf, lookup, trashOf, unreadOf, versionsOf, visibleNode } from "./items";
 import { cleanNodeName } from "./names";
 import { FileConflict, addFile, createFolder, patchNode, purgeNode, replaceContents, restoreNode, restoreVersion, trashNode } from "./store";
@@ -90,6 +93,11 @@ async function route(ctx: Ctx, familyId: string, viewer: Viewer): Promise<Respon
         const body = await readLimitedBody(ctx.req, 10_000);
         const node = createFolder(db, familyId, cleanId(body.parentId, "parentId"), cleanNodeName(body.name), ctx.requireUser().id, now);
         return answer(node, 201);
+      }
+      case "folder-moved": {
+        only("POST");
+        const body = await readLimitedBody(ctx.req, 10_000);
+        return json(folderMoved(db, requireFolder(db, familyId, body.folderId)));
       }
       case "upload":
         only("PUT");
@@ -199,8 +207,8 @@ function cleanPatch(body: Record<string, unknown>) {
  *  (an answer before the upload's end may not reach the app). */
 async function uploadRoute(ctx: Ctx, familyId: string, viewer: Viewer): Promise<Response> {
   const p = ctx.url.searchParams;
-  const source = p.get("source");
-  if (source !== null && source !== "inbox") throw new HttpError(400, "source can only be inbox");
+  const source = p.get("source") as "inbox" | "folder" | null;
+  if (source !== null && source !== "inbox" && source !== "folder") throw new HttpError(400, "source can only be inbox or folder");
   const input = {
     parentId: p.get("parentId") ? cleanId(p.get("parentId"), "parentId") : ROOT,
     name: cleanNodeName(p.get("name")),
@@ -209,7 +217,7 @@ async function uploadRoute(ctx: Ctx, familyId: string, viewer: Viewer): Promise<
     tags: tagsParam(p.get("tags")),
     ifNew: flag(p, "ifNew"),
     rename: flag(p, "rename"),
-    imported: source === "inbox",
+    source,
   };
   input.folder?.split("/").forEach((part) => cleanNodeName(part, "folder"));
   const hash = p.get("hash") ? cleanHash(p.get("hash")) : null;

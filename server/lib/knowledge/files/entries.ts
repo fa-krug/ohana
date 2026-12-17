@@ -4,9 +4,9 @@
 // *unread* (`reader` 0). All of it inside the transactions of store.ts.
 
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, gt, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, ne, or, gt, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { kbDocuments, kbNodes } from "@/lib/db/schema";
+import { kbDocuments, kbNodes, kbPageScans } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import {
   type DocumentRow,
@@ -21,7 +21,7 @@ import {
 } from "../documents";
 import { ensureFolder, getFolder } from "../folders";
 import { nameOf } from "../input";
-import { deleteScanFiles } from "../scan-files";
+import { deleteScanFiles, scanPaths } from "../scan-files";
 import { scansEnabled } from "../scans";
 import type { FilesTx } from "./changes";
 import { type NodeRow, requireNode } from "./tree";
@@ -63,7 +63,21 @@ export function knownDocument(tx: Pick<Db, "select">, familyId: string, hash: st
   );
 }
 
-/** Makes `known` the new file's entry, else a new one. */
+/** The linked folder's document at exactly this path, whatever its contents: while the folder moves
+ *  to the server (`source=folder`), its file there changed since a device last read it. */
+export function documentAtPath(tx: Pick<Db, "select">, familyId: string, path: string): DocumentRow | null {
+  return (
+    tx
+      .select()
+      .from(kbDocuments)
+      .where(and(eq(kbDocuments.familyId, familyId), isNull(kbDocuments.nodeId), eq(kbDocuments.path, path)))
+      .get() ?? null
+  );
+}
+
+/** Makes `known` the new file's entry, else a new one. With other contents than the file it keeps
+ *  its id, whose it is and whether it is left out; its text, card and page scans go, a device has
+ *  to read the file. Returns the scans' files to delete after the transaction. */
 export function addEntry(
   tx: FilesTx,
   node: Pick<NodeRow, "id" | "familyId">,
@@ -71,7 +85,7 @@ export function addEntry(
   known: DocumentRow | null,
   userId: string | null,
   now: Date,
-): void {
+): string[] {
   if (known) {
     tx.update(kbDocuments)
       .set({
@@ -86,7 +100,13 @@ export function addEntry(
       })
       .where(eq(kbDocuments.id, known.id))
       .run();
-    return;
+    if (known.hash === file.hash) return [];
+    const { dropped } = replaceText(tx, known, unread(file), now);
+    tx.update(kbDocuments)
+      .set({ personUserId: known.personUserId, personPersonId: known.personPersonId })
+      .where(eq(kbDocuments.id, known.id))
+      .run();
+    return dropped;
   }
   const { folder } = ensureFolder(tx, node.familyId, userId, now);
   tx.insert(kbDocuments)
@@ -103,6 +123,39 @@ export function addEntry(
       updatedAt: now,
     })
     .run();
+  return [];
+}
+
+/** Deletes the documents `where` picks, of linked folders only (never one with a file on the
+ *  server); how many, and their page scans' files to delete after the transaction. */
+function dropDocuments(tx: FilesTx, where: SQL | undefined): { removed: number; dropped: string[] } {
+  const gone = and(isNull(kbDocuments.nodeId), where);
+  const dropped = scanPaths(tx, inArray(kbPageScans.documentId, tx.select({ id: kbDocuments.id }).from(kbDocuments).where(gone)));
+  return { removed: tx.delete(kbDocuments).where(gone).run().changes, dropped };
+}
+
+/** The linked folder's document of a file the server has already under another name (the folder held
+ *  it twice): gone, so that it isn't found beside the one with the file. Only at this very path
+ *  and with these very contents. */
+export function dropLeftover(tx: FilesTx, familyId: string, hash: string, path: string): string[] {
+  return dropDocuments(tx, and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.path, path), eq(kbDocuments.hash, hash))).dropped;
+}
+
+/** The linked folder has moved to the server (POST …/folder-moved): its documents whose file was
+ *  gone from it before (`missing`, or `missingSince`) go. The others without a file stay (`left`):
+ *  their files weren't moved, so they may still be in the folder. */
+export function folderMoved(db: Db, folder: { id: string; familyId: string }): { removed: number; left: number } {
+  const { removed, dropped, left } = db.transaction(
+    (tx) => {
+      const own = and(eq(kbDocuments.familyId, folder.familyId), eq(kbDocuments.folderId, folder.id));
+      const gone = dropDocuments(tx, and(own, or(eq(kbDocuments.status, "missing"), isNotNull(kbDocuments.missingSince))));
+      const left = tx.select({ n: count() }).from(kbDocuments).where(and(own, isNull(kbDocuments.nodeId))).get()?.n ?? 0;
+      return { ...gone, left };
+    },
+    { behavior: "immediate" },
+  );
+  deleteScanFiles(dropped);
+  return { removed, left };
 }
 
 /** The file has other contents: its text, card and page scans go, a device has to read it again.

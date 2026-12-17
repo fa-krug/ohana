@@ -134,6 +134,7 @@ describe("agent tokens", () => {
       ["PUT", `${f}/knowledge/files/upload?name=x.pdf`],
       ["POST", `${f}/knowledge/files/folders`, { parentId: "root", name: "x" }],
       ["POST", `${f}/knowledge/files/items/x/trash`],
+      ["POST", `${f}/knowledge/files/folder-moved`, { folderId: "x" }],
       ["DELETE", `${f}/knowledge/files/items/x`],
     ];
     for (const [method, path, body] of held) {

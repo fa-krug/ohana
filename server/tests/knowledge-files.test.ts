@@ -5,6 +5,7 @@
 
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
@@ -98,6 +99,7 @@ describe("files: access", () => {
     const writes: [string, string, unknown?][] = [
       ["POST", "/folders", { parentId: "root", name: "x" }],
       ["PUT", "/upload?name=x.txt", "x"],
+      ["POST", "/folder-moved", { folderId: "x" }],
       ["PUT", `/items/${a.id}/content?base=${a.hash}`, "x"],
       ["PUT", `/items/${a.id}/text`, { hash: a.hash, reader: 1, pages: [] }],
       ["PATCH", `/items/${a.id}`, { name: "b.txt" }],
@@ -196,6 +198,25 @@ describe("files: uploading", () => {
     // A length that says so is refused before a byte comes.
     const res = await edit("PUT", `${F}/upload?name=a.bin`, "x", { "content-length": String(200 * 1024 * 1024) });
     expect(res.status).toBe(413);
+  });
+
+  it("says so when the disk is full, and leaves nothing behind", async () => {
+    const { item: a } = await upload("a.txt", "a");
+    const probe = await open(join(media.dir, "probe"), "w");
+    const handles = Object.getPrototypeOf(probe);
+    await probe.close();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const code of ["ENOSPC", "EDQUOT"]) {
+      const full = vi.spyOn(handles, "writeFile").mockRejectedValue(Object.assign(new Error("no space left on device"), { code }));
+      const res = await edit("PUT", `${F}/upload?name=b.txt`, "b");
+      expect(res).toMatchObject({ status: 507, data: { error: "The server's disk is full: the file couldn't be stored" } });
+      expect((await edit("PUT", `${F}/items/${a.id}/content?base=${a.hash}`, "b")).status).toBe(507);
+      full.mockRestore();
+    }
+    log.mockRestore();
+    expect(disk()).toEqual({ blobs: [a.hash], temps: 0 });
+    expect(await item(a.id)).toEqual(a);
+    expect((await upload("b.txt", "b")).status).toBe(201);
   });
 
   it("takes a body that arrives in pieces, and an empty one", async () => {
@@ -851,6 +872,78 @@ describe("files: documents of a linked folder", () => {
     const o = await upload("out.pdf", "out");
     expect(o.item).toMatchObject({ documentId: out, excluded: true });
     expect((await view("GET", `${F}/items/${o.item.id}`)).status).toBe(404);
+  });
+
+  it("the folder moving over: a file changed since it was read keeps its document at that path", async () => {
+    const id = await linked("Auto/Police.pdf", "old", ["Auto"]);
+    db.update(kbDocuments).set({ summary: "Old", cardStatus: "ready", personUserId: editorId }).where(eq(kbDocuments.id, id)).run();
+    // Not for the inbox: an unrelated file of that name.
+    const other = await upload("Police.pdf", "unrelated", { folder: "Auto", source: "inbox" });
+    expect(other.item.isNew).toBe(true);
+    expect(other.item.documentId).not.toBe(id);
+    // The name is taken here by now: the number isn't part of where the folder has it.
+    const res = await upload("Police.pdf", "new", { folder: "Auto", source: "folder", rename: 1, ifNew: 1 });
+    expect(res.item).toMatchObject({ documentId: id, path: "Auto/Police 2.pdf", tags: ["Auto"], isNew: false });
+    expect(byId(id)).toMatchObject({
+      nodeId: res.item.id,
+      path: "Auto/Police 2.pdf",
+      hash: sha("new"),
+      status: "pending",
+      reader: 0,
+      text: "[]",
+      summary: null,
+      cardStatus: "pending",
+      personUserId: editorId,
+    });
+    expect(db.select().from(kbChunks).where(eq(kbChunks.documentId, id)).all()).toEqual([]);
+    // Never New, also without a document; the contents count before the path; left out stays so.
+    expect((await upload("fresh.pdf", "fresh", { source: "folder" })).item.isNew).toBe(false);
+    const byHash = await linked("x.pdf", "X");
+    const byPath = await linked("y.pdf", "Y");
+    expect((await upload("y.pdf", "X", { source: "folder" })).item.documentId).toBe(byHash);
+    expect(byId(byPath).nodeId).toBeNull();
+    const out = await linked("out.pdf", "out");
+    await edit("POST", `/knowledge/documents/${out}/exclude`, { excluded: true });
+    expect((await upload("out.pdf", "out 2", { source: "folder" })).item).toMatchObject({ documentId: out, excluded: true });
+  });
+
+  it("the folder moving over: a file it held twice leaves one document, the one with the file", async () => {
+    const a = await linked("a.pdf", "same");
+    const b = await linked("Kopie/b.pdf", "same");
+    const other = await linked("c.pdf", "same");
+    const first = await upload("a.pdf", "same", { source: "folder", ifNew: 1 });
+    expect(first.item.documentId).toBe(a);
+    // From the inbox nothing of the folder goes.
+    expect((await upload("b.pdf", "same", { folder: "Kopie", source: "inbox", ifNew: 1 })).data.duplicate).toBe(true);
+    expect(byId(b)).toBeDefined();
+    const again = await upload("b.pdf", "same", { folder: "Kopie", source: "folder", ifNew: 1 });
+    expect([again.status, again.data.duplicate, again.item.id]).toEqual([200, true, first.item.id]);
+    expect(byId(b)).toBeUndefined();
+    expect(byId(a).nodeId).toBe(first.item.id);
+    expect(byId(other)).toBeDefined(); // its own upload is still to come
+    // Other contents at the path aren't that file's.
+    const changed = await linked("d.pdf", "D");
+    await upload("d.pdf", "same", { source: "folder", ifNew: 1 });
+    expect(byId(changed)).toBeDefined();
+  });
+
+  it("folder-moved removes what was gone from the folder before, nothing else", async () => {
+    const kept = await linked("kept.pdf", "kept");
+    const gone = await linked("gone.pdf", "gone");
+    const unlisted = await linked("unlisted.pdf", "unlisted");
+    const { item: a } = await upload("a.pdf", "a", { source: "folder" });
+    db.update(kbDocuments).set({ status: "missing", missingSince: NOW }).where(eq(kbDocuments.id, gone)).run();
+    db.update(kbDocuments).set({ missingSince: NOW }).where(eq(kbDocuments.id, unlisted)).run();
+    db.update(kbDocuments).set({ missingSince: NOW }).where(eq(kbDocuments.id, a.documentId)).run();
+    const moved = (id: unknown) => edit("POST", `${F}/folder-moved`, { folderId: id });
+    expect((await moved("another")).status).toBe(404);
+    expect((await moved(undefined)).status).toBe(404);
+    expect((await edit("GET", `${F}/folder-moved`)).status).toBe(405);
+    expect(await moved(folderId)).toMatchObject({ status: 200, data: { removed: 2, left: 1 } });
+    expect([gone, unlisted].map(byId)).toEqual([undefined, undefined]);
+    expect(byId(kept).status).toBe("ready");
+    expect(byId(a.documentId).nodeId).toBe(a.id);
+    expect((await moved(folderId)).data).toEqual({ removed: 0, left: 1 });
   });
 
   it("an older app's manifest and uploads leave the files' documents alone", async () => {
