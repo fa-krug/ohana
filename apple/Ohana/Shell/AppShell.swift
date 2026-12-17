@@ -211,7 +211,9 @@ struct AppShell: View {
                 #endif
             }
             .tabViewStyle(.sidebarAdaptable)
-            .tabViewSidebarHeader { FamilySwitcher() }
+            // With its environment: turned to landscape, an iPad builds the sidebar without the shell's,
+            // and the app crashed.
+            .tabViewSidebarHeader { FamilySwitcher().environment(app).environment(context) }
             #if os(iOS)
             .tabViewSidebarBottomBar {
                 SidebarSettingsButton(selected: selection.wrappedValue == .settings) { module = .settings }

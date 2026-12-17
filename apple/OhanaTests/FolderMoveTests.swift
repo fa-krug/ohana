@@ -43,6 +43,8 @@ struct FolderMoveTests {
         #expect(Set(device.trashed.names).isSuperset(of: ["a.txt", "b.txt", "empty.txt", "Auto", "Vertr\u{00E4}ge"]))
         #expect(try FileManager.default.contentsOfDirectory(atPath: device.root.path).isEmpty)
         #expect(!indexer.folder.isLinked && parts.move.job == nil && parts.move.finished)
+        parts.move.seen()
+        #expect(!parts.move.finished)
         #expect(device.server.lines(Self.manifestLine).isEmpty)
     }
 

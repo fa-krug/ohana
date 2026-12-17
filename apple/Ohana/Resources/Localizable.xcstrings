@@ -1960,7 +1960,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tags hinzufügen"
+            "value": "Hinzufügen"
           }
         }
       }
@@ -7786,7 +7786,17 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles in diesem Ordner wird zu den Dateien der Familie importiert und dann in den Papierkorb gelegt."
+            "value": "Alles in diesem Ordner kommt zu den Dateien der Familie, danach in den Papierkorb."
+          }
+        }
+      }
+    },
+    "Everything is on the server now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt ist alles auf dem Server."
           }
         }
       }
@@ -8091,12 +8101,12 @@
         }
       }
     },
-    "Files: %@ · Names and folders: %@": {
+    "Files: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dateien: %@ · Namen und Ordner: %@"
+            "value": "Dateien: %@"
           }
         }
       }
@@ -11455,6 +11465,16 @@
         }
       }
     },
+    "Names and folders: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Namen und Ordner: %@"
+          }
+        }
+      }
+    },
     "Needs cover": {
       "localizations": {
         "de": {
@@ -12605,6 +12625,16 @@
         }
       }
     },
+    "None yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keins"
+          }
+        }
+      }
+    },
     "None yet: the import remembers the format of a bank’s files.": {
       "localizations": {
         "de": {
@@ -13267,6 +13297,16 @@
         }
       }
     },
+    "Ohana can’t read this kind of file. It’s found by its name and tags.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Art von Datei kann Ohana nicht lesen. Du findest sie über Namen und Tags."
+          }
+        }
+      }
+    },
     "Ohana checks on its own and tells you when an appointment frees up. Within (days): how far ahead an appointment may be.": {
       "localizations": {
         "de": {
@@ -13433,6 +13473,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Am Datum"
+          }
+        }
+      }
+    },
+    "On My iPad": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf meinem iPad"
+          }
+        }
+      }
+    },
+    "On My iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf meinem iPhone"
           }
         }
       }
@@ -21447,6 +21507,16 @@
         }
       }
     },
+    "Turn it on in the Files app, under Browse.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalte es in der Dateien-App unter „Durchsuchen“ ein."
+          }
+        }
+      }
+    },
     "Turn it on, then tap days to add or remove them; long-press + drag adds a range": {
       "localizations": {
         "de": {
@@ -21732,7 +21802,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Namen übernehmen"
+            "value": "Übernehmen"
           }
         }
       }

@@ -42,7 +42,10 @@ struct KnowledgeServerSettings: View {
                 if !Task.isCancelled { await loadStatus() }
             }
         }
-        .onDisappear { server?.backup.seen() }
+        .onDisappear {
+            server?.backup.seen()
+            server?.move.seen()
+        }
     }
 
     private var filesSection: some View {
@@ -81,7 +84,14 @@ private struct KnowledgePlaceRow: View {
     var body: some View {
         if let place = domains.record(familyID: family.api.familyID) {
             if domains.turnedOff.contains(place.id) {
-                LabeledContent { Text("Turned off") } label: { title }
+                VStack(alignment: .leading, spacing: 2) {
+                    LabeledContent { Text("Turned off") } label: { title }
+                    #if os(iOS)
+                    Text("Turn it on in the Files app, under Browse.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    #endif
+                }
             } else {
                 LabeledContent { FilesShowButton().labelStyle(.titleOnly) } label: { title }
             }
@@ -104,18 +114,34 @@ private struct KnowledgeBackupRow: View {
     let state: ImportBackup.State
 
     var body: some View {
-        LabeledContent("Server backup") {
-            if backup.configured {
-                Text(verbatim: Self.times(backup)).multilineTextAlignment(.trailing)
-            } else {
-                Text("Not set up").foregroundStyle(.orange)
+        if backup.configured, backup.lastAt != nil || backup.databaseAt != nil {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Server backup")
+                Group {
+                    Text("Files: \(Self.when(backup.lastAt))")
+                    Text("Names and folders: \(Self.when(backup.databaseAt))")
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            LabeledContent("Server backup") {
+                if backup.configured { Text("None yet") } else { Text("Not set up").foregroundStyle(.orange) }
             }
         }
         if backup.configured {
             if let error = backup.error {
-                Label(error.isEmpty ? String(localized: "Failed") : error, systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Failed")
+                        if !error.isEmpty { Text(verbatim: error).font(.footnote) }
+                    }
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(.orange)
             }
             switch state {
             case .none:
@@ -128,11 +154,8 @@ private struct KnowledgeBackupRow: View {
         }
     }
 
-    private static func times(_ backup: KnowledgeStatusInfo.Backup) -> String {
-        func when(_ text: String?) -> String {
-            text.flatMap(Date.server)?.formatted(.relative(presentation: .named)) ?? String(localized: "not yet")
-        }
-        return String(localized: "Files: \(when(backup.lastAt)) · Names and folders: \(when(backup.databaseAt))")
+    private static func when(_ text: String?) -> String {
+        text.flatMap(Date.server)?.formatted(.relative(presentation: .named)) ?? String(localized: "not yet")
     }
 }
 
@@ -143,7 +166,7 @@ private struct KnowledgeScansSection: View {
     var body: some View {
         Group {
             if !scans.waiting.isEmpty {
-                Section("Scans to send") {
+                Section {
                     ForEach(scans.waiting) { scan in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: scan.name).lineLimit(1).truncationMode(.middle)
@@ -154,6 +177,10 @@ private struct KnowledgeScansSection: View {
                     }
                     Button("Send Again") { Task { _ = await scans.flush(retry: true) } }
                         .disabled(scans.sending)
+                } header: {
+                    Text("Scans to send")
+                } footer: {
+                    if let outage = scans.outage { Text(verbatim: outage) }
                 }
             }
         }
@@ -179,16 +206,20 @@ private struct KnowledgeIndexSection: View {
     var body: some View {
         Section {
             progress
-            if let status { KnowledgeCountRows(counts: status.counts, unread: status.files?.unread ?? 0) }
+            if let status {
+                // Those this device can't read are listed below.
+                KnowledgeCountRows(counts: status.counts,
+                                   unread: max((status.files?.unread ?? 0) - server.reader.unreadable.count, 0))
+            }
             unreadableList
             if status?.readsScans == true {
                 Toggle("Read with the assistant", isOn: Binding(get: { chosen ?? (status?.aiScans == true) },
                                                                 set: { turn($0) }))
                     .disabled(saving)
             }
-            HStack(spacing: 12) {
-                Button("Read Now") { family.indexKnowledge(force: true) }
-                Button("Read All") { askingReadAll = true }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { readButtons }
+                VStack(alignment: .leading, spacing: 8) { readButtons }
             }
             .buttonStyle(.bordered)
             .disabled(server.reader.reading)
@@ -208,6 +239,11 @@ private struct KnowledgeIndexSection: View {
         } message: {
             Text("This device loads and reads every file again, and every summary is written anew.")
         }
+    }
+
+    @ViewBuilder private var readButtons: some View {
+        Button("Read Now") { family.indexKnowledge(force: true) }
+        Button("Read All") { askingReadAll = true }
     }
 
     @ViewBuilder private var progress: some View {

@@ -63,6 +63,22 @@ struct KnowledgeFilesModeTests {
                                        pending: 4, error: "Denied"))
     }
 
+    /// A file no device can read doesn't wait for one; one this device couldn't read has failed.
+    @Test func whatWaitsToBeRead() throws {
+        func file(_ name: String, _ status: String = "pending",
+                  unread: Bool = true) throws -> KnowledgeDocumentSummary {
+            let json = #"{"id":"d1","path":"A/\#(name)","hash":"ab","status":"\#(status)","unread":\#(unread)}"#
+            return try JSONDecoder().decode(KnowledgeDocumentSummary.self, from: Data(json.utf8))
+        }
+        #expect(KnowledgeWording.status(try file("a.pdf"), unreadable: nil) == .pending)
+        #expect(KnowledgeWording.status(try file("a.pdf"), unreadable: .failed) == .failed)
+        #expect(KnowledgeWording.status(try file("plans.zip"), unreadable: .format) == .ready)
+        #expect(KnowledgeWording.status(try file("plans.zip"), unreadable: nil) == .ready)
+        // The server's own states stay.
+        #expect(KnowledgeWording.status(try file("a.pdf", unread: false), unreadable: .failed) == .pending)
+        #expect(KnowledgeWording.status(try file("plans.zip", "excluded"), unreadable: .format) == .excluded)
+    }
+
     @Test func fileNames() {
         #expect(KnowledgeFileName.kept(" Police 2026 ", extensionOf: "scan.pdf") == "Police 2026.pdf")
         #expect(KnowledgeFileName.kept("Police.txt", extensionOf: "scan.pdf") == "Police.txt")

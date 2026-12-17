@@ -468,11 +468,16 @@ private extension KnowledgeFolderError {
 }
 
 /// Where a folder is, for people.
-nonisolated enum KnowledgeFolderPlace {
-    /// "iCloud Drive › Family" for a folder in iCloud Drive (its own name left out), else the name
-    /// of the folder it's in; nil for iCloud Drive itself and the top of a disk.
+enum KnowledgeFolderPlace {
+    /// "iCloud Drive › Family" for a folder in iCloud Drive (its own name left out), "On My iPhone ›
+    /// Family" for one on an iPhone or iPad, else the name of the folder it's in; nil for iCloud Drive
+    /// itself and the top of a disk.
     static func describe(_ folder: URL) -> String? {
         let parts = folder.standardizedFileURL.pathComponents
+        if let top = deviceStorage(parts) {
+            guard top < parts.count - 1 else { return nil }
+            return ([onMyDevice] + parts[(top + 1)..<(parts.count - 1)]).joined(separator: " › ")
+        }
         if let drive = parts.lastIndex(of: "com~apple~CloudDocs"), drive > 0, parts[drive - 1] == "Mobile Documents" {
             guard drive < parts.count - 1 else { return nil }
             return (["iCloud Drive"] + parts[(drive + 1)..<(parts.count - 1)]).joined(separator: " › ")
@@ -480,5 +485,22 @@ nonisolated enum KnowledgeFolderPlace {
         let parent = folder.standardizedFileURL.deletingLastPathComponent()
         guard parent.path != "/", parent.path != folder.standardizedFileURL.path else { return nil }
         return FileManager.default.displayName(atPath: parent.path)
+    }
+
+    /// Where *On My iPhone* (or an app's folder in it) begins in a path on iOS; its folders' own names
+    /// say nothing to people.
+    static func deviceStorage(_ parts: [String]) -> Int? {
+        guard let containers = parts.firstIndex(of: "Containers") else { return nil }
+        return parts.indices.dropFirst(containers).first { index in
+            parts[index] == "File Provider Storage"
+                || parts[index] == "Documents" && UUID(uuidString: parts[index - 1]) != nil
+        }
+    }
+
+    private static var onMyDevice: String {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad { return String(localized: "On My iPad") }
+        #endif
+        return String(localized: "On My iPhone")
     }
 }

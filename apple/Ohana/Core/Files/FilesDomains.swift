@@ -249,6 +249,11 @@ final class FilesDomains {
 
     func record(familyID: String) -> FilesDomainRecord? { records.first { $0.familyID == familyID } }
 
+    /// Whether the family's files show in Finder / Files here: their place is there and turned on.
+    func shows(familyID: String) -> Bool {
+        record(familyID: familyID).map { !turnedOff.contains($0.id) } ?? false
+    }
+
     /// Where a file or folder of the family shows on this device (nil: the family's own folder). Take
     /// its security scope and coordinate to read it.
     func userVisibleURL(familyID: String, itemID: String? = nil) async throws -> URL {

@@ -18,7 +18,13 @@ struct KnowledgeMoveSection: View {
 
     var body: some View {
         Group {
-            if folder != .none { section }
+            if folder != .none {
+                section
+            } else if move?.finished == true {
+                Section("Linked Folder") {
+                    Label("Everything is on the server now.", systemImage: "checkmark.circle").foregroundStyle(.green)
+                }
+            }
         }
         .task(id: move?.finished) { await refresh() }
         .onChange(of: indexer.phase) { Task { await refresh() } }

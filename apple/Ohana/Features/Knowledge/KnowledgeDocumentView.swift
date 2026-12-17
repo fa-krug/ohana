@@ -65,6 +65,7 @@ struct KnowledgeDocumentView: View {
     /// The document, whether cards are made (the status' copy on the device, else the server's)
     /// and the members, side by side.
     private func load() async {
+        guard !fileActions.trashed else { return }
         async let status = statusInfo()
         async let found = loadMembers()
         await LoadState.run($state, family.api.knowledgeDocument(target.id)) { $0.document }
@@ -102,9 +103,10 @@ struct KnowledgeDocumentView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    header(detail.document)
                     if let server = family.knowledgeFiles, filesNew || detail.document.isNew {
-                        KnowledgeNewNote(detail: detail, server: server)
+                        KnowledgeNewNote(detail: detail, server: server) { header(detail.document) }
+                    } else {
+                        header(detail.document)
                     }
                     statusNote(detail.document)
                     rereadStatus
@@ -172,6 +174,14 @@ struct KnowledgeDocumentView: View {
             Label(document.error ?? String(localized: "Its text couldn’t be indexed."), systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
                 .contentCard()
+        case .pending where document.unread && !KnowledgeWording.canRead(document):
+            Label("Ohana can’t read this kind of file. It’s found by its name and tags.", systemImage: "info.circle")
+                .foregroundStyle(.secondary)
+                .contentCard()
+        case .pending where document.unread && unreadable(document) != nil:
+            Label(unreadable(document)?.reason ?? "", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .contentCard()
         case .pending where document.unread:
             Label("A device of the family’s editors reads its text next.", systemImage: "clock")
                 .foregroundStyle(.secondary)
@@ -191,6 +201,11 @@ struct KnowledgeDocumentView: View {
         case .ready:
             cardNote(document)
         }
+    }
+
+    /// Why this device can't read it, if it tried.
+    private func unreadable(_ document: KnowledgeDocumentSummary) -> KnowledgeIndexer.Unreadable? {
+        family.knowledgeFiles?.reader.unreadable[document.path]
     }
 
     /// The card of a document that is there: being written, or why it couldn't be.
@@ -428,7 +443,7 @@ struct KnowledgeDocumentView: View {
                             if detail.document.aiPages.contains(page.page) {
                                 Label("Read by the assistant", systemImage: "sparkles")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                             }
                         }
                     }
@@ -496,7 +511,7 @@ struct KnowledgeDocumentView: View {
             #endif
         }
         if family.knowledgeEditable {
-            if document.status != .excluded, document.status != .missing {
+            if ![.excluded, .missing].contains(document.status), KnowledgeWording.canRead(document) {
                 Button("Read Again", systemImage: "arrow.clockwise") { reread(document, assistant: false) }
                     .disabled(state.isSaved || rereading)
                 if readsScans {

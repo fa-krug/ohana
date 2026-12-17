@@ -27,10 +27,16 @@ final class KnowledgeFileActions {
     var moving: Target?
     var tagging: Target?
     var trashing: Target?
+    /// It's in the trash: the page closes and asks the server nothing more.
+    private(set) var trashed = false
 
     func rename(_ target: Target) {
         newName = target.name
         renaming = target
+    }
+
+    func movedToTrash() {
+        trashed = true
     }
 }
 
@@ -44,9 +50,7 @@ struct KnowledgeFileMenu: View {
 
     var body: some View {
         if let target = KnowledgeFileActions.Target(document) {
-            if let place = domains.record(familyID: family.api.familyID), !domains.turnedOff.contains(place.id) {
-                FilesShowButton(itemID: target.node)
-            }
+            if domains.shows(familyID: family.api.familyID) { FilesShowButton(itemID: target.node) }
             if family.knowledgeEditable {
                 Section {
                     Button("Rename", systemImage: "pencil") { actions.rename(target) }
@@ -138,8 +142,9 @@ private struct KnowledgeFileActionsPresentation: ViewModifier {
         perform {
             guard let files = family.files else { return }
             try await files.trash(target.node)
-            family.didChange(.knowledge)
+            actions.movedToTrash()
             dismiss()
+            family.didChange(.knowledge)
         }
     }
 }
@@ -161,13 +166,11 @@ struct KnowledgeFolderPicker: View {
     let name: String
     let move: (_ folderID: String) async throws -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var path: [FilesItem] = []
 
     var body: some View {
-        NavigationStack(path: $path) {
-            KnowledgeFolderList(folder: nil)
-                .navigationDestination(for: FilesItem.self) { KnowledgeFolderList(folder: $0) }
-                .toolbar { toolbar }
+        NavigationStack {
+            page(nil)
+                .navigationDestination(for: FilesItem.self) { page($0) }
         }
         .errorBanner()
         #if os(macOS)
@@ -175,17 +178,23 @@ struct KnowledgeFolderPicker: View {
         #endif
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) { CancelButton(hasChanges: false) }
-        ToolbarItem(placement: .confirmationAction) {
-            Button("Move Here") {
-                perform {
-                    try await move(path.last?.id ?? FilesAPI.root)
-                    dismiss()
+    /// A folder (nil: the family's own). Each page has its buttons: a pushed one doesn't show the first's.
+    private func page(_ folder: FilesItem?) -> some View {
+        KnowledgeFolderList(folder: folder)
+            .toolbar {
+                if folder == nil {
+                    ToolbarItem(placement: .cancellationAction) { CancelButton(hasChanges: false) }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Move Here") {
+                        perform {
+                            try await move(folder?.id ?? FilesAPI.root)
+                            dismiss()
+                        }
+                    }
+                    .keyboardShortcut(.defaultAction)
                 }
             }
-            .keyboardShortcut(.defaultAction)
-        }
     }
 }
 

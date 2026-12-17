@@ -15,6 +15,7 @@ nonisolated final class FakePlatform: FilesPlatform, @unchecked Sendable {
     private var names: [String: String] = [:]
     private var log: [String] = []
     private var dirtyIDs: Set<String> = []
+    private var offIDs: Set<String> = []
     private var refusal = false
     private var full = false
 
@@ -41,6 +42,11 @@ nonisolated final class FakePlatform: FilesPlatform, @unchecked Sendable {
         get { lock.withLock { dirtyIDs } }
         set { lock.withLock { dirtyIDs = newValue } }
     }
+    /// Places the user turned off.
+    var turnedOff: Set<String> {
+        get { lock.withLock { offIDs } }
+        set { lock.withLock { offIDs = newValue } }
+    }
     var refusesRemoval: Bool {
         get { lock.withLock { refusal } }
         set { lock.withLock { refusal = newValue } }
@@ -60,7 +66,9 @@ nonisolated final class FakePlatform: FilesPlatform, @unchecked Sendable {
     }
 
     func domains() async throws -> [FilesDomainInfo] {
-        existing.sorted { $0.key < $1.key }.map { FilesDomainInfo(id: $0.key, name: $0.value) }
+        let off = turnedOff
+        return existing.sorted { $0.key < $1.key }
+            .map { FilesDomainInfo(id: $0.key, name: $0.value, enabled: !off.contains($0.key)) }
     }
     func add(id: String, name: String) async throws {
         lock.withLock {
@@ -177,6 +185,15 @@ struct FilesDomainsTests {
 
     private func until(_ condition: () -> Bool) async {
         for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test func aPlaceTurnedOffDoesntShow() async {
+        let platform = FakePlatform()
+        let domains = await signedIn(platform)
+        #expect(domains.shows(familyID: "f1") && !domains.shows(familyID: "f2"))
+        platform.turnedOff = ["d1"]
+        #expect(await domains.apply(owner, families: [krug]))
+        #expect(!domains.shows(familyID: "f1") && domains.record(familyID: "f1") != nil)
     }
 
     // MARK: What doesn't remove a place

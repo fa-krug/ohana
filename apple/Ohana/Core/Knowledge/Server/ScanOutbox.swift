@@ -27,6 +27,8 @@ nonisolated struct OutboxScan: Codable, Equatable, Identifiable, Sendable {
 final class ScanOutbox {
     private(set) var waiting: [OutboxScan] = []
     private(set) var sending = false
+    /// Why the last attempt to send ended early (no connection, the server down or full).
+    private(set) var outage: String?
 
     let files: FilesAPI
     private let directory: URL
@@ -69,6 +71,7 @@ final class ScanOutbox {
         await load()
         guard !sending, signOuts == KnowledgeDiskGate.signOuts.current else { return .done }
         sending = true
+        outage = nil
         defer { sending = false }
         var tried = Set<String>()
         while let scan = waiting.first(where: { !tried.contains($0.id) && (retry || $0.error == nil) }) {
@@ -79,7 +82,11 @@ final class ScanOutbox {
                 await Self.remove(scan, in: directory)
                 sent()
             } catch {
-                guard Self.isRefusal(error) else { return FilesWorkEnd(error) }
+                guard Self.isRefusal(error) else {
+                    let end = FilesWorkEnd(error)
+                    if case let .outage(message) = end { outage = message }
+                    return end
+                }
                 var refused = waiting.first { $0.id == scan.id } ?? scan
                 refused.error = error.localizedDescription
                 await keep(refused)

@@ -147,9 +147,9 @@ extension View {
 
 private struct ReadableWidth: ViewModifier {
     let maxWidth: CGFloat
-    /// The margin on each side; nil (the system's) until the page is wide enough to need one.
-    /// Only changes past `maxWidth`, so a narrow page never updates it while it's resized.
-    @State private var margin: CGFloat?
+    /// The margins; nil (the system's) until the page is wide enough to need one. Only changes past
+    /// `maxWidth`, so a narrow page never updates it while it's resized.
+    @State private var margins: ReadableMargins?
 
     func body(content: Content) -> some View {
         let maxWidth = maxWidth
@@ -157,17 +157,32 @@ private struct ReadableWidth: ViewModifier {
             #if os(macOS)
             // The Mac's lists ignore content margins; both they and forms take the padding
             // (on top of their own margins).
-            .safeAreaPadding(.horizontal, margin ?? 0)
+            .safeAreaPadding(.horizontal, margins?.side ?? 0)
             #else
-            .contentMargins(.horizontal, margin, for: .scrollContent)
+            .contentMargins(.leading, margins?.leading, for: .scrollContent)
+            .contentMargins(.trailing, margins?.trailing, for: .scrollContent)
             #endif
-            .onGeometryChange(for: CGFloat?.self) { proxy in
-                ReadableWidth.margin(width: proxy.size.width, maxWidth: maxWidth)
-            } action: { margin = $0 }
+            .onGeometryChange(for: ReadableMargins?.self) { proxy in
+                ReadableMargins(width: proxy.size.width, maxWidth: maxWidth,
+                                leadingInset: proxy.safeAreaInsets.leading,
+                                trailingInset: proxy.safeAreaInsets.trailing)
+            } action: { margins = $0 }
     }
+}
 
-    nonisolated static func margin(width: CGFloat, maxWidth: CGFloat) -> CGFloat? {
+/// The margins of a readable column. A scroll view's content margins count from its edges, also from
+/// those under the iPad's sidebar: what the sidebar covers comes on top of the column's side.
+nonisolated struct ReadableMargins: Equatable {
+    let side: CGFloat
+    let leading: CGFloat
+    let trailing: CGFloat
+
+    /// `width`: what is free between the insets. Nil when the column needs no margin.
+    init?(width: CGFloat, maxWidth: CGFloat, leadingInset: CGFloat = 0, trailingInset: CGFloat = 0) {
         let side = ((width - maxWidth) / 2).rounded()
-        return side > 24 ? side : nil
+        guard side > 24 else { return nil }
+        self.side = side
+        leading = side + leadingInset
+        trailing = side + trailingInset
     }
 }

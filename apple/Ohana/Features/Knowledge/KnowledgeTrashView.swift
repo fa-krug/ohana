@@ -69,7 +69,10 @@ struct KnowledgeTrashView: View {
                 Menu {
                     actions(item)
                 } label: {
-                    Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+                    Label("More", systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 32)
+                        .contentShape(.rect)
                 }
                 .menuIndicator(.hidden)
                 .fixedSize()

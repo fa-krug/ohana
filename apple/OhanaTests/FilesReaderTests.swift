@@ -125,7 +125,7 @@ struct FilesReaderTests {
         device.server.offline = true
         try await scans.add(scan())
         #expect(await scans.flush().isOutage)
-        #expect(scans.waiting.map(\.name) == ["Brief.pdf"])
+        #expect(scans.waiting.map(\.name) == ["Brief.pdf"] && scans.outage != nil)
         // The app quit, and later there is a connection; the text fails at first.
         device.server.offline = false
         device.server.answer("PUT /knowledge/files/items/n1/text", 503)
@@ -133,7 +133,7 @@ struct FilesReaderTests {
         #expect(await again.flush().isOutage)
         #expect(again.waiting.count == 1 && device.server.files.count == 1)
         let last = try device.parts().scans
-        #expect(await last.flush() == .done)
+        #expect(await last.flush() == .done && last.outage == nil)
         #expect(device.server.files.count == 1 && device.server.file("Brief.pdf")?.pages == ["Hallo"])
         #expect(
             try await ScanOutbox(files: device.server.filesAPI, directory: device.base.appending(path: "scans"))

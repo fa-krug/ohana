@@ -337,7 +337,8 @@ private struct KnowledgeList: View {
     }
 
     private func row(_ document: KnowledgeDocumentSummary) -> some View {
-        KnowledgeDocumentRow(document: document, members: members, marksNew: family.knowledgeEditable)
+        KnowledgeDocumentRow(document: document, members: members, marksNew: family.knowledgeEditable,
+                             unreadable: family.knowledgeFiles?.reader.unreadable[document.path])
     }
 
     /// *Mark as Reviewed* on what the inbox brought.
@@ -401,6 +402,7 @@ private struct KnowledgeList: View {
     private var filterBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                if query.excluded { leftOutChip }
                 if newFiles > 0 || query.new { newChip }
                 folderMenu
                 if !members.isEmpty { personMenu }
@@ -418,19 +420,29 @@ private struct KnowledgeList: View {
 
     /// What the inbox brought, on and off.
     private var newChip: some View {
+        toggleChip(newFiles > 0 ? Text("New: \(newFiles)") : Text("New"), systemImage: "tray.and.arrow.down",
+                   isOn: $query.new)
+    }
+
+    /// Only the left-out ones show (the More menu's *Show Left Out*): said here, and taken back.
+    private var leftOutChip: some View {
+        toggleChip(Text("Left Out"), systemImage: "eye.slash", isOn: $query.excluded)
+    }
+
+    private func toggleChip(_ title: Text, systemImage: String, isOn: Binding<Bool>) -> some View {
         Button {
-            query.new.toggle()
+            isOn.wrappedValue.toggle()
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "tray.and.arrow.down")
-                if newFiles > 0 { Text("New: \(newFiles)") } else { Text("New") }
+                Image(systemName: systemImage)
+                title
             }
             .font(.subheadline)
-            .foregroundStyle(query.new ? ModuleTint.knowledge : .primary)
-            .chip(tint: query.new ? ModuleTint.knowledge : nil)
+            .foregroundStyle(isOn.wrappedValue ? ModuleTint.knowledge : .primary)
+            .chip(tint: isOn.wrappedValue ? ModuleTint.knowledge : nil)
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(query.new ? .isSelected : [])
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 
     private var folderMenu: some View {
@@ -589,7 +601,7 @@ private struct KnowledgeList: View {
                 Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
                 Button("Recently Deleted", systemImage: "trash") { showsTrash = true }
             }
-            if FilesDomains.shared.record(familyID: family.api.familyID) != nil {
+            if FilesDomains.shared.shows(familyID: family.api.familyID) {
                 FilesShowButton().environment(family)
             }
         }
@@ -657,7 +669,10 @@ struct KnowledgeDocumentRow: View {
     let members: [KnowledgeMember]
     /// Says which ones an inbox just brought (an editor's to look at).
     var marksNew = false
+    /// Why this device can't read it, if it tried.
+    var unreadable: KnowledgeIndexer.Unreadable?
 
+    private var status: KnowledgeDocumentStatus { KnowledgeWording.status(document, unreadable: unreadable) }
     private var isNew: Bool { marksNew && document.isNew }
 
     var body: some View {
@@ -704,10 +719,10 @@ struct KnowledgeDocumentRow: View {
                     .accessibilityElement(children: .combine)
                     .padding(.top, 1)
                 }
-                if document.status != .ready || !document.tags.isEmpty || isNew {
+                if status != .ready || !document.tags.isEmpty || isNew {
                     RecipeFlowLayout(spacing: 4) {
                         if isNew { KnowledgeNewBadge() }
-                        KnowledgeStatusBadge(status: document.status)
+                        KnowledgeStatusBadge(status: status)
                         ForEach(document.tags, id: \.self) { tag in
                             Text(verbatim: tag)
                                 .font(.caption2)
@@ -725,7 +740,7 @@ struct KnowledgeDocumentRow: View {
     }
 
     private var name: some View {
-        Text(verbatim: document.name)
+        Text(fileName: document.name)
             .font(.body.weight(.semibold))
     }
 
@@ -807,6 +822,15 @@ struct KnowledgeStatusBadge: View {
     }
 }
 
+extension Text {
+    /// A file's name, broken after "_" or anywhere, never with a hyphen it doesn't have.
+    init(fileName: String) {
+        var name = AttributedString(fileName.replacingOccurrences(of: "_", with: "_\u{200B}"))
+        name.languageIdentifier = "zxx"
+        self.init(name)
+    }
+}
+
 /// How the knowledge base words a document's details.
 enum KnowledgeWording {
     /// The document's own date (the card's), else its file's.
@@ -816,6 +840,20 @@ enum KnowledgeWording {
 
     static func dateText(_ document: KnowledgeDocumentSummary) -> String {
         date(document).formatted(date: .abbreviated, time: .omitted)
+    }
+
+    /// How it is marked in the list: a file whose kind has no text to read doesn't wait for a reader,
+    /// and one this device couldn't read has failed.
+    static func status(_ document: KnowledgeDocumentSummary,
+                       unreadable: KnowledgeIndexer.Unreadable?) -> KnowledgeDocumentStatus {
+        guard document.status == .pending, document.unread else { return document.status }
+        if !canRead(document) { return .ready }
+        return unreadable == nil ? .pending : .failed
+    }
+
+    /// Whether Ohana reads text from files of its kind.
+    static func canRead(_ document: KnowledgeDocumentSummary) -> Bool {
+        KnowledgeText.canRead(URL(filePath: "/" + document.name))
     }
 
     /// The folders it's in, "Insurance › Car"; nil at the folder's top.

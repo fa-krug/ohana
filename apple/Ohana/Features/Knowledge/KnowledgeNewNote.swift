@@ -2,11 +2,13 @@ import SwiftUI
 
 /// On a document an inbox brought: a name that says what it is and tags that suit it, from its text, to
 /// accept with a tap. Worked out on the device (the rules, then Apple's on-device model where there is
-/// one); nothing better than what the file has: only that it's new.
-struct KnowledgeNewNote: View {
+/// one); nothing better than what the file has: only the `header`, which it goes under.
+struct KnowledgeNewNote<Header: View>: View {
     let detail: KnowledgeDocumentDetail
     let server: KnowledgeServerFiles
+    @ViewBuilder let header: Header
     @Environment(FamilyContext.self) private var family
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var name: String?
     @State private var tags: [String] = []
     @State private var saving = false
@@ -14,7 +16,9 @@ struct KnowledgeNewNote: View {
     private var document: KnowledgeDocumentSummary { detail.document }
 
     var body: some View {
-        Group {
+        // Never an empty view: its task wouldn't start.
+        VStack(alignment: .leading, spacing: 20) {
+            header
             if name != nil || !tags.isEmpty { suggestion }
         }
         .task(id: "\(document.hash) \(detail.textByPage.count)") { await suggest() }
@@ -25,7 +29,7 @@ struct KnowledgeNewNote: View {
             Label("New from the inbox", systemImage: "tray.and.arrow.down")
                 .font(.subheadline.weight(.semibold))
             if let name {
-                offer("Use Name", Text(verbatim: name)) { FilesPatch(name: name) }
+                offer("Use Name", Text(fileName: name)) { FilesPatch(name: name) }
             }
             if !tags.isEmpty {
                 offer("Add Tags", Text(verbatim: tags.joined(separator: ", "))) {
@@ -37,12 +41,15 @@ struct KnowledgeNewNote: View {
     }
 
     private func offer(_ title: LocalizedStringKey, _ what: Text, patch: @escaping () -> FilesPatch) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        return layout {
             what
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(title) { accept(patch()) }
                 .buttonStyle(.bordered)
+                .fixedSize()
                 .disabled(saving)
         }
     }

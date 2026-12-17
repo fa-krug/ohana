@@ -247,6 +247,11 @@ final class FolderMove {
         }
     }
 
+    /// The settings closed: that everything moved was seen.
+    func seen() {
+        finished = false
+    }
+
     /// The folder was removed from this device by hand.
     func forget() async {
         task?.cancel()
