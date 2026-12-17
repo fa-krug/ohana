@@ -6,9 +6,10 @@ import SwiftUI
 /// their page); where it stands when it isn't simply there; and its text page by page
 /// (collapsed; a route's page open, its quote marked; pages the family's AI transcribed from their
 /// image marked "Read by the assistant"). *Open Original* in the toolbar, the rest in its More menu:
-/// *Show in Finder* (Mac), *Read Again* and *Read Again with the Assistant* (this device reads the
-/// file now and sends it, `KnowledgeIndexer.reread`; the latter sends every page's image to the
-/// family's AI too), *Leave Out* / *Include Again*: those only for editors (`knowledgeEditable`),
+/// *Share*, *History* (`KnowledgeHistoryView`) and what else a file on the server has
+/// (`KnowledgeFileMenu`), *Show in Finder* (Mac), *Read Again* and *Read Again with the Assistant*
+/// (this device reads the file now and sends it, `KnowledgeIndexer.reread`; the latter sends every
+/// page's image to the family's AI too), *Leave Out* / *Include Again*: those only for editors (`knowledgeEditable`),
 /// a viewer reads.
 struct KnowledgeDocumentView: View {
     let target: KnowledgeDocumentTarget
@@ -49,6 +50,9 @@ struct KnowledgeDocumentView: View {
         .onAppear { if let page = target.page { expanded.insert(page) } }
         .knowledgeOriginal(opener)
         .knowledgeFileActions(fileActions)
+        .navigationDestination(isPresented: $fileActions.showsHistory) {
+            if let document = state.value?.document { KnowledgeHistoryView(document: document).shellPageItems() }
+        }
         .alert(Text("Leave “\(state.value?.document.name ?? "")” out of the knowledge base?"),
                isPresented: $leavingOut) {
             Button("Leave Out", role: .destructive) { setExcluded(true) }
@@ -478,30 +482,20 @@ struct KnowledgeDocumentView: View {
             }
             .disabled(opener.loading)
         }
-        // A viewer changes nothing: on iOS no More menu at all, on the Mac only Show in Finder.
-        if moreMenu {
-            ToolbarItem(placement: .primaryAction) {
-                Menu { moreItems(document) } label: {
-                    Label("More", systemImage: "ellipsis")
-                }
+        ToolbarItem(placement: .primaryAction) {
+            Menu { moreItems(document) } label: {
+                Label("More", systemImage: "ellipsis")
             }
         }
     }
 
-    private var moreMenu: Bool {
-        #if os(macOS)
-        true
-        #else
-        family.knowledgeEditable || state.value?.document.nodeId != nil
-        #endif
-    }
-
     @ViewBuilder
     private func moreItems(_ document: KnowledgeDocumentSummary) -> some View {
+        Button("Share", systemImage: "square.and.arrow.up") {
+            opener.share(family.original(of: document), name: document.name)
+        }
+        .disabled(opener.loading)
         if family.files != nil, document.nodeId != nil {
-            Button("Share", systemImage: "square.and.arrow.up") {
-                opener.share(family.original(of: document), name: document.name)
-            }
             KnowledgeFileMenu(document: document, actions: fileActions)
         } else {
             #if os(macOS)

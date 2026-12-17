@@ -108,10 +108,9 @@ nonisolated struct FilesAPI: Sendable {
         )
     }
 
-    func versions(of id: String) async throws -> [FilesVersion] {
-        struct Answer: Decodable { var versions: [FilesVersion] }
-        let answer: Answer = try await json("GET", "/items/\(Self.segment(id))/versions")
-        return answer.versions
+    /// The contents a file has, and those of the last 30 days.
+    func history(of id: String) async throws -> FilesHistory {
+        try await json("GET", "/items/\(Self.segment(id))/versions")
     }
 
     // MARK: Requests

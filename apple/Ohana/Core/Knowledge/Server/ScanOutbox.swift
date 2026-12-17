@@ -62,7 +62,9 @@ final class ScanOutbox {
 
     /// Keeps the PDF on the device; `flush` sends it. Throws when it can't be written.
     func add(_ new: ScanToSend) async throws {
-        let scan = try await Self.keep(new, in: directory)
+        // Later than the one before, also within a millisecond: that is the order they're sent in.
+        let earliest = waiting.map(\.mtime).max().map { $0 + 1 } ?? 0
+        let scan = try await Self.keep(new, in: directory, notBefore: earliest)
         if !waiting.contains(where: { $0.id == scan.id }) { waiting.append(scan) }
     }
 
@@ -148,7 +150,8 @@ final class ScanOutbox {
 
     /// Written beside its place, then moved there: a scan in the folder is whole.
     @concurrent
-    nonisolated private static func keep(_ new: ScanToSend, in directory: URL) async throws -> OutboxScan {
+    nonisolated private static func keep(_ new: ScanToSend, in directory: URL,
+                                         notBefore earliest: Int64) async throws -> OutboxScan {
         let manager = FileManager.default
         let temporary = directory.appending(path: ".\(UUID().uuidString)", directoryHint: .isDirectory)
         try manager.createDirectory(at: temporary, withIntermediateDirectories: true)
@@ -156,7 +159,7 @@ final class ScanOutbox {
             let file = temporary.appending(path: fileName)
             try new.pdf.write(to: file)
             let scan = OutboxScan(name: new.name, tags: new.tags, hash: try FilesHash.sha256(of: file).hash,
-                                  mtime: FilesDate.milliseconds(Date()), pages: new.pages)
+                                  mtime: max(FilesDate.milliseconds(Date()), earliest), pages: new.pages)
             try JSONEncoder().encode(scan).write(to: temporary.appending(path: infoName))
             try manager.moveItem(at: temporary, to: folder(of: scan, in: directory))
             return scan

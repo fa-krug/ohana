@@ -27,6 +27,8 @@ final class KnowledgeFileActions {
     var moving: Target?
     var tagging: Target?
     var trashing: Target?
+    /// Its versions are shown.
+    var showsHistory = false
     /// It's in the trash: the page closes and asks the server nothing more.
     private(set) var trashed = false
 
@@ -40,8 +42,8 @@ final class KnowledgeFileActions {
     }
 }
 
-/// The file's part of a document's More menu: *Show in Finder* / *Show in Files* for everyone, the
-/// changes for editors.
+/// The file's part of a document's More menu: *History* and *Show in Finder* / *Show in Files* for
+/// everyone, the changes for editors.
 struct KnowledgeFileMenu: View {
     let document: KnowledgeDocumentSummary
     let actions: KnowledgeFileActions
@@ -50,6 +52,7 @@ struct KnowledgeFileMenu: View {
 
     var body: some View {
         if let target = KnowledgeFileActions.Target(document) {
+            Button("History", systemImage: "clock.arrow.circlepath") { actions.showsHistory = true }
             if domains.shows(familyID: family.api.familyID) { FilesShowButton(itemID: target.node) }
             if family.knowledgeEditable {
                 Section {

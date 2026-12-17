@@ -208,7 +208,8 @@ export const kbFilesState = sqliteTable("kb_files_state", {
  *  lib/knowledge/files/blobs.ts). `trashedAt`: when it was put in the trash itself;
  *  `trashedWith`: the node whose trashing took it there (its own id, or that of a folder above
  *  it), null outside the trash. `importedAt` without `reviewedAt`: *New* (the inbox brought it,
- *  no editor has looked yet). */
+ *  no editor has looked yet). `writtenById` / `writtenAt`: who gave it the contents it has, and when
+ *  (by an upload, new contents or a restore); null for a folder, and where it isn't known. */
 export const kbNodes = sqliteTable(
   "kb_nodes",
   {
@@ -228,6 +229,8 @@ export const kbNodes = sqliteTable(
     size: integer("size").notNull().default(0),
     /** ms since 1970. */
     mtime: integer("mtime").notNull().default(0),
+    writtenById: text("written_by_id").references(() => users.id, { onDelete: "set null" }),
+    writtenAt: integer("written_at", { mode: "timestamp_ms" }),
     /** JSON array of Finder tags. */
     tags: text("tags").notNull().default("[]"),
     trashedAt: integer("trashed_at", { mode: "timestamp_ms" }),
@@ -266,7 +269,8 @@ export const kbNodeTombstones = sqliteTable(
   }),
 );
 
-/** Contents a file had before (one row per hash), kept for 30 days after they were replaced. */
+/** Contents a file had before (one row per hash), kept for 30 days after they were replaced, with who
+ *  wrote them and when (as kbNodes had it). */
 export const kbVersions = sqliteTable(
   "kb_versions",
   {
@@ -279,6 +283,8 @@ export const kbVersions = sqliteTable(
     hash: text("hash").notNull(),
     size: integer("size").notNull(),
     mtime: integer("mtime").notNull(),
+    writtenById: text("written_by_id").references(() => users.id, { onDelete: "set null" }),
+    writtenAt: integer("written_at", { mode: "timestamp_ms" }),
     replacedAt: integer("replaced_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => ({

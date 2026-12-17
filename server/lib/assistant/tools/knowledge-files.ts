@@ -1,26 +1,28 @@
 // The assistant's tools for the family's files on the server (lib/knowledge/files/): listing
-// folders, the trash and the *New* files (every member), and with changes allowed filing them
-// (folders, names, tags, the trash) and writing notes. Everything happens at once, all of a call's
-// changes or none, with undo steps on the family API. What an editor left out of the knowledge
-// base isn't there for the assistant, whoever asks.
+// folders, the trash, the *New* files and a file's earlier versions (every member), and with changes
+// allowed filing them (folders, names, tags, the trash), bringing an earlier version back and
+// writing notes. Everything happens at once, all of a call's changes or none, with undo steps on
+// the family API. What an editor left out of the knowledge base isn't there for the assistant,
+// whoever asks.
 // Offered only when the files are on the server (ToolContext.filesOnServer); with a folder linked
 // on the device instead, notes are the app's to write (notes.ts, edit_knowledge_notes).
 
 import { readFileSync } from "node:fs";
 import { and, eq } from "drizzle-orm";
 import { HttpError } from "@/lib/api/http";
+import { localMoment } from "@/lib/chores/badge";
 import type { Db } from "@/lib/db";
 import { kbDocuments } from "@/lib/db/schema";
 import { type TempFile, blobPath, discardTemp, receive } from "@/lib/knowledge/files/blobs";
 import { entryOf, storeFileText } from "@/lib/knowledge/files/entries";
-import { type FileItem, childrenOf, findFiles, isNewNode, itemOf, trashOf } from "@/lib/knowledge/files/items";
+import { type FileItem, childrenOf, findFiles, isNewNode, itemOf, trashOf, versionsOf } from "@/lib/knowledge/files/items";
 import { cleanNodeName } from "@/lib/knowledge/files/names";
-import { addReceived, createFolder, patchNode, replaceReceived, restoreNode, trashNode } from "@/lib/knowledge/files/store";
+import { addReceived, createFolder, patchNode, replaceReceived, restoreNode, restoreVersion, trashNode } from "@/lib/knowledge/files/store";
 import { type NodeRow, ROOT, findNode, nodeAtPath, pathOf, rootOf, subtree } from "@/lib/knowledge/files/tree";
-import { cleanPath, cleanTags, nameOf } from "@/lib/knowledge/input";
+import { cleanHash, cleanPath, cleanTags, nameOf } from "@/lib/knowledge/input";
 import { getRole } from "@/lib/families/roles";
 import { parseJsonArray } from "@/lib/knowledge/documents";
-import { fitting, needConfirm, opsSchema, type Tool, type ToolContext, type UndoStep } from "./common";
+import { fitting, needConfirm, opsSchema, type Tool, type ToolContext, type ToolResult, type UndoStep } from "./common";
 import { requireKnowledge } from "./knowledge";
 import { MAX_NOTE_BYTES, type NoteDocument, type NoteIndex, NOTE_OPS_SCHEMA, resolveNoteOps } from "./notes";
 
@@ -45,6 +47,7 @@ const PHRASES = {
       trash: (n: string) => `Moved “${n}” to the trash`,
       restore: (n: string) => `Restored “${n}”`,
       reviewed: (n: string) => `Marked “${n}” as looked at`,
+      restore_version: (n: string) => `Brought an earlier version of “${n}” back`,
     },
     several: (n: number) => `${n} changes to the family's files`,
     note: (n: string) => `Wrote the note “${n}”`,
@@ -59,6 +62,7 @@ const PHRASES = {
       trash: (n: string) => `„${n}“ in den Papierkorb gelegt`,
       restore: (n: string) => `„${n}“ wiederhergestellt`,
       reviewed: (n: string) => `„${n}“ als angesehen markiert`,
+      restore_version: (n: string) => `Frühere Version von „${n}“ wiederhergestellt`,
     },
     several: (n: number) => `${n} Änderungen an den Dateien der Familie`,
     note: (n: string) => `Notiz „${n}“ geschrieben`,
@@ -112,6 +116,29 @@ function out(i: FileItem) {
 
 const itemPath = (id: string, action = "") => `/knowledge/files/items/${encodeURIComponent(id)}${action}`;
 
+/** The step that gives a file back the contents it had with `hash`. */
+const versionBack = (id: string, hash: string): UndoStep => ({ method: "POST", path: itemPath(id, `/versions/${hash}/restore`) });
+
+/** On the server's clock ("2026-11-02 14:10"). */
+function clock(at: string | number): string {
+  const { day, time } = localMoment(new Date(at));
+  return `${day} ${time}`;
+}
+
+/** A file's contents now and before, for the model. */
+function listVersions(db: Db, familyId: string, node: NodeRow): ToolResult {
+  const { current, versions } = versionsOf(db, familyId, node.id, AS_VIEWER);
+  const file = out(itemOf(db, node, AS_VIEWER));
+  const all = [current, ...versions].map((v) => ({
+    version: v.hash,
+    ...(v.replacedAt ? { replaced: clock(v.replacedAt) } : { current: true }),
+    written: clock(v.writtenAt ?? v.mtime),
+    ...(v.author ? { by: v.author.name } : {}),
+    bytes: v.size,
+  }));
+  return { result: { file, versions: fitting({ file }, all) }, summary: `${all.length} ${all.length === 1 ? "version" : "versions"}` };
+}
+
 /** One op done: what it changed, and the step that undoes it (null: nothing changed). */
 interface Done {
   node: NodeRow;
@@ -143,6 +170,17 @@ function makeFolders(db: Db, familyId: string, path: string, userId: string | nu
   return { node: folder, undo: first && { method: "POST", path: itemPath(first.id, "/trash") } };
 }
 
+/** Takes a node out of the trash; the undo puts it back there. */
+function restored(db: Db, familyId: string, node: NodeRow, now: Date): Done {
+  const after = restoreNode(db, familyId, node.id, now);
+  if (!node.trashedWith) return { node: after, undo: null };
+  // Back to its very place, when that isn't where it would go by itself.
+  const alone = node.trashedWith === node.id;
+  const moved = !alone || after.parentId !== node.parentId || after.name !== node.name;
+  const body = { parentId: node.parentId, name: node.name, withParent: !alone };
+  return { node: after, undo: { method: "POST", path: itemPath(node.id, "/trash"), ...(moved ? { body } : {}) } };
+}
+
 function applyOp(db: Db, familyId: string, o: Record<string, unknown>, userId: string | null, now: Date): Done {
   switch (o.op) {
     case "create_folder":
@@ -161,18 +199,15 @@ function applyOp(db: Db, familyId: string, o: Record<string, unknown>, userId: s
       const after = trashNode(db, familyId, node.id, now);
       return { node: after, undo: node.trashedWith ? null : { method: "POST", path: itemPath(node.id, "/restore") } };
     }
-    case "restore": {
+    case "restore":
+      return restored(db, familyId, nodeOf(db, familyId, o.item), now);
+    case "restore_version": {
       const node = nodeOf(db, familyId, o.item);
-      const after = restoreNode(db, familyId, node.id, now);
-      if (!node.trashedWith) return { node: after, undo: null };
-      // Back to its very place, when that isn't where it would go by itself.
-      const alone = node.trashedWith === node.id;
-      const moved = !alone || after.parentId !== node.parentId || after.name !== node.name;
-      const body = { parentId: node.parentId, name: node.name, withParent: !alone };
-      return { node: after, undo: { method: "POST", path: itemPath(node.id, "/trash"), ...(moved ? { body } : {}) } };
+      const after = restoreVersion(db, familyId, node.id, cleanHash(o.version, "version"), userId, now);
+      return { node: after, undo: after.hash === node.hash ? null : versionBack(node.id, node.hash!) };
     }
     default:
-      throw new HttpError(400, "op must be create_folder, rename, move, tag, trash, restore or reviewed");
+      throw new HttpError(400, "op must be create_folder, rename, move, tag, trash, restore, reviewed or restore_version");
   }
 }
 
@@ -219,7 +254,7 @@ export const knowledgeFileTools: Record<string, Tool> = {
     spec: {
       name: "list_knowledge_files",
       description:
-        "Lists the family's document files and folders: a folder's contents (folder; none: the top folder), or with name every file and folder whose name holds it, with new the files imported from the inbox that nobody has looked at yet, with trash what is in the trash. Each with its id, path, tags, date and, for a file, the documentId for read_knowledge (its text may not be read yet). To find something by what it says use search_knowledge.",
+        "Lists the family's document files and folders: a folder's contents (folder; none: the top folder), or with name every file and folder whose name holds it, with new the files imported from the inbox that nobody has looked at yet, with trash what is in the trash, or with versions the contents a file has had in the last 30 days. Each file or folder with its id, path, tags, date and, for a file, the documentId for read_knowledge (its text may not be read yet). To find something by what it says use search_knowledge.",
       parameters: {
         type: "object",
         properties: {
@@ -227,6 +262,7 @@ export const knowledgeFileTools: Record<string, Tool> = {
           name: { type: "string", description: "Part of a file's or folder's name, in all folders" },
           new: { type: "boolean", description: "true: only new files, in all folders" },
           trash: { type: "boolean", description: "true: what is in the trash" },
+          versions: { type: "string", description: "A file (id, path or documentId): its current and earlier versions, the latest first, each with when and by whom it was written" },
           cursor: { type: "string", description: "The nextCursor of the list before, for the rest of it" },
           limit: { type: "integer", minimum: 1, maximum: MAX_LIST, description: `At most (default ${DEFAULT_LIST})` },
         },
@@ -234,8 +270,9 @@ export const knowledgeFileTools: Record<string, Tool> = {
     },
     async run(args, ctx) {
       requireFiles(ctx);
-      const limit = args.limit === undefined || args.limit === null ? DEFAULT_LIST : Number(args.limit);
+      const limit = Number(args.limit ?? DEFAULT_LIST);
       if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIST) throw new HttpError(400, `limit must be 1–${MAX_LIST}`);
+      if (args.versions) return listVersions(ctx.db, ctx.familyId, nodeOf(ctx.db, ctx.familyId, args.versions, "versions"));
       const name = trimmed(args.name);
       const page = { cursor: typeof args.cursor === "string" && args.cursor ? args.cursor : null, limit };
       if (name || args.new === true) {
@@ -269,16 +306,17 @@ export const knowledgeFileTools: Record<string, Tool> = {
     spec: {
       name: "change_knowledge_files",
       description:
-        'Files the family\'s documents: makes folders, renames, moves and tags files or folders, puts them in the trash (kept for 30 days) or back, marks new ones as looked at. ops, in order: {"op": "create_folder", "path": "Versicherungen/Auto"}, {"op": "rename", "item", "name": with the extension}, {"op": "move", "item", "folder": a path or id, "" for the top folder}, {"op": "tag", "item", "tags": all tags it has then}, {"op": "trash", "item"}, {"op": "restore", "item"}, {"op": "reviewed", "item"}. item is an id or path from list_knowledge_files, or a documentId. All of them happen or, when one can\'t, none. The user can undo it.',
+        'Files the family\'s documents: makes folders, renames, moves and tags files or folders, puts them in the trash (kept for 30 days) or back, marks new ones as looked at, brings an earlier version of a file back. ops, in order: {"op": "create_folder", "path": "Versicherungen/Auto"}, {"op": "rename", "item", "name": with the extension}, {"op": "move", "item", "folder": a path or id, "" for the top folder}, {"op": "tag", "item", "tags": all tags it has then}, {"op": "trash", "item"}, {"op": "restore", "item"}, {"op": "reviewed", "item"}, {"op": "restore_version", "item", "version": from list_knowledge_files with versions; the current one is kept as an earlier version}. item is an id or path from list_knowledge_files, or a documentId. All of them happen or, when one can\'t, none. The user can undo it.',
       parameters: opsSchema({
         type: "object",
         properties: {
-          op: { type: "string", enum: ["create_folder", "rename", "move", "tag", "trash", "restore", "reviewed"] },
+          op: { type: "string", enum: ["create_folder", "rename", "move", "tag", "trash", "restore", "reviewed", "restore_version"] },
           item: { type: "string", description: "The file or folder: its id, path or documentId" },
           path: { type: "string", description: "create_folder: the new folder's path" },
           name: { type: "string", description: "rename: the new name" },
           folder: { type: "string", description: "move: where to" },
           tags: { type: "array", items: { type: "string" }, description: "tag: replaces its tags" },
+          version: { type: "string", description: "restore_version: which one" },
         },
         required: ["op"],
       }),
@@ -360,8 +398,8 @@ export const knowledgeFileTools: Record<string, Tool> = {
               } else {
                 node = findNode(db, ctx.familyId, db.select({ nodeId: kbDocuments.nodeId }).from(kbDocuments).where(eq(kbDocuments.id, op.documentId)).get()!.nodeId!)!;
                 if (temp && temp.hash !== node.hash) {
-                  node = replaceReceived(db, ctx.familyId, node.id, temp, { base: op.baseHash }, now);
-                  undo.push({ method: "POST", path: itemPath(node.id, `/versions/${op.baseHash}/restore`) });
+                  node = replaceReceived(db, ctx.familyId, node.id, temp, { base: op.baseHash }, ctx.userId ?? null, now);
+                  undo.push(versionBack(node.id, op.baseHash));
                 }
                 if (op.tags) {
                   const tagged = patched(db, ctx.familyId, node, { tags: op.tags }, now);

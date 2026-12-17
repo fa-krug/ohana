@@ -63,34 +63,34 @@ nonisolated enum FilesConflictName {
     /// "Budget (Conflict MacBook 2026-12-17 09.30).xlsx". The date is the local contents' own, so
     /// trying again after a crash makes the same name.
     static func make(_ name: String, device: String, date: Date, timeZone: TimeZone = .current) -> String {
-        let source = name as NSString
-        let ext = source.pathExtension
-        let stem = ext.isEmpty ? name : source.deletingPathExtension
         let device = String(device.map { "/\\:".contains($0) || $0.isNewline ? "-" : $0 }.prefix(40))
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let style = Date.VerbatimFormatStyle(
+        let time = stamp(date, timeZone: timeZone)
+        return adding(String(localized: "(Conflict \(device.isEmpty ? "Ohana" : device) \(time))"), to: name)
+    }
+
+    /// "2026-12-17 09.30", for a file's name.
+    static func stamp(_ date: Date, timeZone: TimeZone = .current) -> String {
+        date.formatted(Date.VerbatimFormatStyle(
             format: """
                 \(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \
                 \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)
                 """,
-            locale: Locale(identifier: "en_US_POSIX"), timeZone: timeZone, calendar: Calendar(identifier: .gregorian))
-        let tail =
-            " " + String(localized: "(Conflict \(device.isEmpty ? "Ohana" : device) \(date.formatted(style)))")
-            + (ext.isEmpty ? "" : "." + ext)
-        // A name may have 255 bytes.
-        var short = stem
-        while !short.isEmpty, short.utf8.count + tail.utf8.count > 255 { short.removeLast() }
-        return short + tail
+            locale: Locale(identifier: "en_US_POSIX"), timeZone: timeZone, calendar: Calendar(identifier: .gregorian)))
+    }
+
+    /// "Budget \(addition).xlsx": the addition before the extension, the name cut to the 255 bytes it may have.
+    static func adding(_ addition: String, to name: String) -> String {
+        let ext = (name as NSString).pathExtension
+        var stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        let tail = " " + addition + (ext.isEmpty ? "" : "." + ext)
+        while !stem.isEmpty, stem.utf8.count + tail.utf8.count > 255 { stem.removeLast() }
+        return stem + tail
     }
 
     /// "Budget 2.xlsx": the same name with a number, when something else has it.
     static func numbered(_ name: String, _ number: Int) -> String {
-        guard number > 1 else { return name }
-        let ext = (name as NSString).pathExtension
-        var stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
-        let tail = " \(number)" + (ext.isEmpty ? "" : "." + ext)
-        while !stem.isEmpty, stem.utf8.count + tail.utf8.count > 255 { stem.removeLast() }
-        return stem + tail
+        number > 1 ? adding(String(number), to: name) : name
     }
 }
 

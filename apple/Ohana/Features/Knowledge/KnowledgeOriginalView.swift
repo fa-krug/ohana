@@ -9,12 +9,18 @@ import SwiftUI
 /// and offers Settings → Knowledge. Pages show it with `.knowledgeOriginal(opener)`.
 @Observable
 final class KnowledgeOriginalOpener {
+    /// What a PDF is headed with, when not just its name: an earlier version says that it is one.
+    struct Heading {
+        var title: String
+        var note: String
+    }
+
     /// A PDF on screen.
     struct ShownPDF: Identifiable {
         let id = UUID()
         let file: KnowledgeOriginalFile
         let document: PDFDocument
-        let name: String
+        let heading: Heading
         /// From 1.
         let page: Int?
         /// Where the quote is (found off the main actor: a long PDF's text takes a while).
@@ -27,19 +33,21 @@ final class KnowledgeOriginalOpener {
     /// Another kind of file, in Quick Look.
     var preview: URL?
     /// In the system's share sheet.
-    var shared: KnowledgeOriginalFile?
+    var shared: KnowledgeSharedFiles?
     var failure: KnowledgeOriginalError?
     @ObservationIgnored private var previewFile: KnowledgeOriginalFile?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var loader: KnowledgeOriginalLoader?
 
     /// Opens the original of the document called `name`, at `page` (from 1) with `quote` marked.
-    func open(_ source: KnowledgeOriginalSource, name: String, page: Int? = nil, quote: String? = nil) {
+    func open(_ source: KnowledgeOriginalSource, name: String, page: Int? = nil, quote: String? = nil,
+              heading: Heading? = nil) {
         load(source, name: name) { [self] file in
             let match = file.isPDF ? await KnowledgePDFHighlight.locate(in: file.url, page: page, quote: quote) : nil
             guard !Task.isCancelled else { return file.discard() }
             if file.isPDF, let pdfDocument = PDFDocument(url: file.url) {
-                pdf = ShownPDF(file: file, document: pdfDocument, name: name, page: page, match: match)
+                pdf = ShownPDF(file: file, document: pdfDocument, heading: heading ?? Heading(title: name, note: ""),
+                               page: page, match: match)
             } else {
                 previewClosed()
                 previewFile = file
@@ -50,7 +58,7 @@ final class KnowledgeOriginalOpener {
 
     /// Hands the original to the system's share sheet.
     func share(_ source: KnowledgeOriginalSource, name: String) {
-        load(source, name: name) { [self] in shared = $0 }
+        load(source, name: name) { [self] in shared = KnowledgeSharedFiles(files: [$0]) }
     }
 
     /// Loads the original (copied for the viewer), then `use`s it.
@@ -64,12 +72,7 @@ final class KnowledgeOriginalOpener {
         task = Task {
             defer { if !Task.isCancelled { loading = false } }
             do {
-                let file = switch source {
-                case let .folder(folder, path):
-                    try await loader.fetch(path: path, folder: folder, online: online)
-                case let .server(files, id, hash):
-                    try await FilesCache(server: files.server).copy(of: id, hash: hash, name: name, files: files)
-                }
+                let file = try await source.fetch(name: name, online: online, loader: loader)
                 guard !Task.isCancelled else { return file.discard() }
                 await use(file)
             } catch let error as KnowledgeOriginalError {
@@ -104,23 +107,8 @@ private struct KnowledgeOriginalPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .bottom) {
-                if opener.loading {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        Text("Loading the original…")
-                            .font(.callout)
-                        Button("Cancel") { opener.cancel() }
-                            .font(.callout.weight(.semibold))
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.bottom, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .animation(.spring(duration: 0.35), value: opener.loading)
+            .modifier(KnowledgeLoadingNote(text: opener.loading ? Text("Loading the original…") : nil,
+                                           cancel: opener.cancel))
             .sheet(item: $opener.pdf) { shown in
                 KnowledgePDFViewer(shown: shown)
             }
@@ -128,7 +116,7 @@ private struct KnowledgeOriginalPresentation: ViewModifier {
             .onChange(of: opener.preview) { _, url in
                 if url == nil { opener.previewClosed() }
             }
-            .modifier(KnowledgeShareSheet(file: $opener.shared))
+            .modifier(KnowledgeShareSheet(shared: $opener.shared))
             .alert(Text(verbatim: opener.failure?.localizedDescription ?? ""),
                    isPresented: Binding(get: { opener.failure != nil }, set: { if !$0 { opener.failure = nil } }),
                    presenting: opener.failure) { failure in
@@ -157,7 +145,8 @@ struct KnowledgePDFViewer: View {
         NavigationStack {
             KnowledgePDFView(document: shown.document, page: shown.page, match: shown.match)
                 .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(Text(verbatim: shown.name))
+                .navigationTitle(Text(verbatim: shown.heading.title))
+                .navigationSubtitleCompat(shown.heading.note)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif

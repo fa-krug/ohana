@@ -32,16 +32,19 @@ nonisolated struct FilesCache: Sendable {
     }
 
     /// A copy of the family's file `id` (`hash`: its contents as last known) named `name`, for a viewer
-    /// or the share sheet: from here, else downloaded. Throws `KnowledgeOriginalError`.
+    /// or the share sheet: from here, else downloaded (not when `online` is false). `exactly`: these
+    /// contents, also when the file has others by now (an earlier version). Throws `KnowledgeOriginalError`.
     @concurrent
-    func copy(of id: String, hash: String, name: String, files: FilesAPI) async throws -> KnowledgeOriginalFile {
+    func copy(of id: String, hash: String, name: String, files: FilesAPI, exactly: Bool = false,
+              online: Bool = true) async throws -> KnowledgeOriginalFile {
         if let file = file(hash) { return try Self.copy(file, name: name) }
+        guard online else { throw KnowledgeOriginalError.notLoaded }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let temporary = directory.appending(path: ".\(UUID().uuidString)", directoryHint: .notDirectory)
             defer { try? FileManager.default.removeItem(at: temporary) }
             // Without a version: the file may have other contents by now, and those are wanted.
-            try await files.download(id, to: temporary)
+            try await files.download(id, version: exactly ? hash : nil, to: temporary)
             let contents = try FilesHash.sha256(of: temporary).hash
             let target = directory.appending(path: contents, directoryHint: .notDirectory)
             if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {

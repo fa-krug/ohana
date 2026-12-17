@@ -531,7 +531,8 @@ turned out different from the plan is under *Built* at the end of this section.
   took it there), `imported_at` / `reviewed_at` (*New*:
   imported, not reviewed), `change`. `kb_files_state` per family: `epoch`, `change` (a counter every
   write raises), `pruned_change`. Purged nodes leave a tombstone (`kb_node_tombstones`) for 90 days.
-  `kb_versions`: earlier contents.
+  `kb_versions`: earlier contents. Both keep who wrote the contents and when (`written_by_id`,
+  `written_at`; null for older ones, and the account once it's deleted).
 - Contents are stored by hash: `MEDIA_ROOT/files/<familyId>/<first 2>/<hash>`, written to a temporary
   file, hashed on the way, then renamed. One goes when no node or version needs it.
 - `kb_documents.node_id`: the index entry of a file; its `path` / `name` follow the node (a renamed
@@ -561,7 +562,8 @@ is the content's version; `root` works as an id).
 | `PATCH /items/{id}` `{name?, parentId?, tags?, mtime?, reviewed?}` | `{item}`; 409 name taken or a folder into itself |
 | `POST /items/{id}/trash`, `/restore` | `{item}`; `trash {parentId, name, withParent}` undoes a restore |
 | `DELETE /items/{id}` | for good; only from the trash |
-| `GET /trash`, `GET /items/{id}/versions`, `POST /items/{id}/versions/{hash}/restore` | |
+| `GET /trash`, `POST /items/{id}/versions/{hash}/restore` | |
+| `GET /items/{id}/versions` | `{current, versions}`, the latest first, each `{hash, size, mtime, writtenAt, author: {id, name} or null, replacedAt}` (`replacedAt` null for `current`) |
 | `GET /unread?reader=&cursor=&limit=` | `{items, nextCursor}`: files whose text no device has read yet, or an older reader did |
 | `PUT /items/{id}/text` `{hash, reader, pages, reread?, scansChecked?}` | 202 `{id, status}` as the document upload; 409 for another hash |
 
@@ -617,8 +619,11 @@ of their own. A file is shared from Finder, Files or Ohana with the system's sha
   Contents missing on the disk are fetched back from the bucket. After an older database was put in
   place (noticed by `files-state.json` beside it) every device reads its files anew, and files it
   doesn't know become *Recovered* ones.
-- **Earlier versions are in the API only:** the app has no list of them. The assistant's notes use them
-  for undo.
+- **History** (added later): the app lists a file's versions with who and when, opens, shares and restores
+  them; the assistant lists and restores them, and its notes use them for undo. A restore counts as
+  written by who restored, at that moment, so the newest contents are always the newest entry.
+- **Sharing to other apps** (added later): one document, several at once (`KnowledgeShareBatch`, at most 50
+  files / 500 MB) and dragging one out of the list, all as copies with the files' own names.
 - **The inbox reads a file's text before the original goes** and sends it along, except in iOS's
   background refresh: there the next open editor's app reads it from the server.
 - **Edits on both sides** keep the server's contents; the device's become "Name (Conflict Device Date)".

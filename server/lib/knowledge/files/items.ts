@@ -6,6 +6,7 @@ import { and, asc, count, desc, eq, gt, isNotNull, isNull, ne, notExists, or, sq
 import type { Db } from "@/lib/db";
 import { kbDocuments, kbFilesState, kbNodes, kbNodeTombstones, kbVersions } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
+import { familyNames } from "@/lib/families/people";
 import { parseJsonArray, UNREAD } from "../documents";
 import { hasBlob } from "./blobs";
 import { entriesOf, entryOf, unreadFiles } from "./entries";
@@ -238,20 +239,30 @@ export interface FileVersion {
   hash: string;
   size: number;
   mtime: number;
-  replacedAt: string;
+  /** When these contents came (an upload, a change, a restore); null when that isn't known. */
+  writtenAt: string | null;
+  /** Who brought them, by the family's name for them; null when that isn't known or they aren't in
+   *  the family (any more). */
+  author: { id: string; name: string } | null;
+  /** When others took their place; null for the contents the file has. */
+  replacedAt: string | null;
 }
 
-/** The contents a file had before, the latest first. */
-export function versionsOf(db: Db, familyId: string, id: string, viewer: Viewer): FileVersion[] {
+/** The contents a file has, and those it had before, the latest first. */
+export function versionsOf(db: Db, familyId: string, id: string, viewer: Viewer): { current: FileVersion; versions: FileVersion[] } {
   const node = visibleNode(db, familyId, id, viewer);
   if (node.kind !== "file") throw new HttpError(400, "A folder has no versions");
-  return db
-    .select()
-    .from(kbVersions)
-    .where(eq(kbVersions.nodeId, node.id))
-    .orderBy(desc(kbVersions.replacedAt), kbVersions.hash)
-    .all()
-    .map((v) => ({ hash: v.hash, size: v.size, mtime: v.mtime, replacedAt: v.replacedAt.toISOString() }));
+  const authors = new Map(familyNames(db, familyId).map(({ id, name }) => [id, { id, name }]));
+  const out = (v: Pick<NodeRow, "size" | "mtime" | "writtenAt" | "writtenById">, hash: string, replacedAt: Date | null): FileVersion => ({
+    hash,
+    size: v.size,
+    mtime: v.mtime,
+    writtenAt: v.writtenAt?.toISOString() ?? null,
+    author: (v.writtenById && authors.get(v.writtenById)) || null,
+    replacedAt: replacedAt?.toISOString() ?? null,
+  });
+  const earlier = db.select().from(kbVersions).where(eq(kbVersions.nodeId, node.id)).orderBy(desc(kbVersions.replacedAt), kbVersions.hash).all();
+  return { current: out(node, node.hash!, null), versions: earlier.map((v) => out(v, v.hash, v.replacedAt)) };
 }
 
 // ---- changes ----

@@ -432,15 +432,35 @@ struct AssistantSourceSheet: View {
 
     private var actions: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { buttons }
-            VStack(alignment: .leading, spacing: 10) { buttons }
+            HStack(spacing: 10) {
+                fileButtons
+                showButton
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) { fileButtons }
+                showButton
+            }
         }
     }
 
-    @ViewBuilder private var buttons: some View {
-        Button("Open Original", systemImage: "arrow.up.forward.square") { openOriginal() }
-            .buttonStyle(.glassProminent)
-            .disabled(refused || opener.loading)
+    @ViewBuilder private var fileButtons: some View {
+        Button("Open Original", systemImage: "arrow.up.forward.square") {
+            withOriginal {
+                opener.open($0, name: name, page: source.page, quote: AssistantSourceExcerpt.highlight(source))
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .disabled(refused || opener.loading)
+        Button("Share", systemImage: "square.and.arrow.up") {
+            withOriginal { opener.share($0, name: name) }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.glass)
+        .help("Share")
+        .disabled(refused || opener.loading)
+    }
+
+    private var showButton: some View {
         Button("Show in Knowledge Base", systemImage: "books.vertical") {
             show(.knowledgeDocument(id: source.documentId, page: source.page, quote: AssistantSourceExcerpt.highlight(source)))
         }
@@ -472,12 +492,12 @@ struct AssistantSourceSheet: View {
         }
     }
 
-    private func openOriginal() {
+    /// Where the original is, once it is known to be there.
+    private func withOriginal(_ use: @escaping (KnowledgeOriginalSource) -> Void) {
         Task {
             if availability == .checking { await check() }
             guard !refused else { return }
-            let original = document.map(family.original(of:)) ?? .folder(family.knowledge.folder, path: path)
-            opener.open(original, name: name, page: source.page, quote: AssistantSourceExcerpt.highlight(source))
+            use(document.map(family.original(of:)) ?? .folder(family.knowledge.folder, path: path))
         }
     }
 }

@@ -3721,29 +3721,23 @@ paths:
     get:
       tags: [Files]
       operationId: listFileVersions
-      summary: The contents a file had before, the latest first
+      summary: A file's contents now and before, the latest first
       description: >-
-        Without the current ones; kept for 30 days after they were replaced.
+        Who brought each of them and when. Earlier ones are kept for 30 days after they were replaced.
       x-ohana-role: viewer
       responses:
         "200":
-          description: The earlier versions.
+          description: The current and the earlier versions.
           content:
             application/json:
               schema:
                 type: object
-                required: [versions]
+                required: [current, versions]
                 properties:
+                  current: {$ref: "#/components/schemas/FileVersion"}
                   versions:
                     type: array
-                    items:
-                      type: object
-                      required: [hash, size, mtime, replacedAt]
-                      properties:
-                        hash: {type: string}
-                        size: {type: integer}
-                        mtime: {type: integer}
-                        replacedAt: {type: string, format: date-time}
+                    items: {$ref: "#/components/schemas/FileVersion"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -3760,7 +3754,8 @@ paths:
       operationId: restoreFileVersion
       summary: Bring earlier contents back
       description: >-
-        The current ones become an earlier version in turn.
+        As the newest contents, by the caller. The current ones become an earlier version in turn, so
+        a restore can be undone the same way.
       x-ohana-role: editor
       responses:
         "200": {$ref: "#/components/responses/FileItemResult"}
@@ -8623,6 +8618,22 @@ components:
         missingSince: {type: [string, "null"], format: date-time}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+    FileVersion:
+      type: object
+      required: [hash, size, mtime, writtenAt, author, replacedAt]
+      properties:
+        hash: {type: string, description: SHA-256 of the contents}
+        size: {type: integer}
+        mtime: {type: integer, description: "The file's own date, in ms since 1970."}
+        writtenAt: {type: [string, "null"], format: date-time, description: "When these contents came (an upload, a change, a restore); null when that isn't known."}
+        author:
+          type: [object, "null"]
+          description: Who brought them, by the family's name for them; null when that isn't known or they aren't in the family any more.
+          required: [id, name]
+          properties:
+            id: {type: string}
+            name: {type: string}
+        replacedAt: {type: [string, "null"], format: date-time, description: When others took their place; null for the contents the file has.}
     FileItem:
       type: object
       required: [id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedAt, trashedWith, isNew, documentId, excluded, canEdit, version]

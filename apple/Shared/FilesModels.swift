@@ -159,23 +159,52 @@ nonisolated struct FilesChanges: Decodable, Equatable, Sendable {
     }
 }
 
-/// An earlier content of a file.
-nonisolated struct FilesVersion: Decodable, Equatable, Sendable {
+/// The contents a file has or had.
+nonisolated struct FilesVersion: Decodable, Equatable, Identifiable, Sendable {
+    /// Who brought a version, by the family's name for them.
+    nonisolated struct Author: Decodable, Equatable, Sendable {
+        var id: String
+        var name: String
+    }
+
     var hash: String
     var size: Int64
     var mtime: Int64
-    /// When another content took its place.
+    /// When these contents came; nil when that isn't known (also from an older server).
+    var writtenAt: Date?
+    /// Nil when that isn't known, or they aren't in the family any more.
+    var author: Author?
+    /// When another content took its place; nil for the one the file has.
     var replacedAt: Date?
 
-    private enum CodingKeys: String, CodingKey { case hash, size, mtime, replacedAt }
+    var id: String { hash }
+    /// When it came, else the file's own date.
+    var date: Date { writtenAt ?? Date(timeIntervalSince1970: Double(mtime) / 1000) }
+
+    private enum CodingKeys: String, CodingKey { case hash, size, mtime, writtenAt, author, replacedAt }
+
+    init(hash: String, size: Int64, mtime: Int64) {
+        self.hash = hash
+        self.size = size
+        self.mtime = mtime
+    }
 
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         hash = try values.decode(String.self, forKey: .hash)
         size = (try? values.decodeIfPresent(Int64.self, forKey: .size)) ?? 0
         mtime = (try? values.decodeIfPresent(Double.self, forKey: .mtime)).map { Int64($0) } ?? 0
+        writtenAt = FilesDate.decode(values, .writtenAt)
+        author = try? values.decodeIfPresent(Author.self, forKey: .author)
         replacedAt = FilesDate.decode(values, .replacedAt)
     }
+}
+
+/// A file's contents now and before, the latest first.
+nonisolated struct FilesHistory: Decodable, Equatable, Sendable {
+    /// Nil from a server that tells only the earlier ones.
+    var current: FilesVersion?
+    var versions: [FilesVersion]
 }
 
 /// A file to upload (`FilesAPI.upload`).

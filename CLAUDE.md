@@ -382,9 +382,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `POST /ai/chats/{id}/calendar`; the waiting-item code (`openEdit`, `waitingFor`) is shared by
   all of them. **Files and notes on the server** (`tools/knowledge-files.ts`, phase 14; offered with
   `ToolContext.filesOnServer`: the family has files there (`hasFiles`), or the app says `knowledgeFiles:
-  true` in the context and has no folder linked): `list_knowledge_files` (a folder, by name, *New*, the trash;
+  true` in the context and has no folder linked): `list_knowledge_files` (a folder, by name, *New*, the trash, with `versions` a file's history;
   always as a viewer sees them, so left-out ones never), `change_knowledge_files` (create_folder,
-  rename, move, tag, trash, restore, reviewed; ≤ 50 ops, all or none in one immediate transaction,
+  rename, move, tag, trash, restore, reviewed, restore_version; ≤ 50 ops, all or none in one immediate transaction,
   undo steps on the files API in reverse order; `needConfirm` from 11 files to the trash),
   `write_knowledge_notes` (the ops of `resolveNoteOps`, text read from the blob, written at once with its
   text stored; undo: trash / the earlier version restored); the writing ones check the role again and
@@ -567,7 +567,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `kb_nodes` (folders and files; the root row has no parent, is made on first use by `rootOf`; `name_key`
   unique among a parent's untrashed children, `names.ts`; `trashed_with` = the node whose trashing took
   it there, `trashed_at` only on that one; *New* = `imported_at` without `reviewed_at`),
-  `kb_versions` (earlier contents), `kb_node_tombstones`, `kb_files_state` (`epoch`, `change`,
+  `kb_versions` (earlier contents; both tables with who wrote the contents and when, `written_by_id` /
+  `written_at`, migration `0046_files_author`: null for older ones; `set null` with the account),
+  `kb_node_tombstones`, `kb_files_state` (`epoch`, `change`,
   `pruned_change`). **Blobs** (`blobs.ts`): `MEDIA_ROOT/files/<familyId>/<2>/<sha256>`, one per content;
   received into `.tmp/`, hashed, fsynced, then renamed *inside* the immediate transaction that writes the
   row (`placeBlob`), deleted only inside one that just found no row needing it (`collectBlobs`): never
@@ -583,7 +585,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   place: new epochs, and contents it doesn't know become *New* files in "Recovered" (`recover.ts`).
   **Writes** (`store.ts`): immediate transactions (or inside the one given: the assistant's), `addFile`
   (`ifNew`, `rename`, `source` inbox | folder), `replaceContents` (409 `FileConflict` with the item unless
-  `base` is the current hash; the old contents become a version), `patchNode` (a rename or move counts as
+  `base` is the current hash; the old contents become a version), `restoreVersion` (the restored ones are
+  the newest, written by who restored; those before become a version, so it undoes itself), `patchNode` (a rename or move counts as
   reviewed), `trashNode` / `restoreNode` (nearest untrashed folder, a number for a taken name) /
   `purgeNode` (only from the trash; what was trashed on its own before stays). `cleanup.ts`: trash and
   versions 30 days, tombstones 90. **Documents** (`entries.ts`): each file has one `kb_documents` row
@@ -595,7 +598,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   hash of a document without a node takes that document over (id, text, card, person, left out);
   `source=folder` also by its very path when the contents changed (text and card go); `POST
   …/folder-moved` drops the folder's documents whose file was gone before. `items.ts` is what the API
-  answers; **viewers never see what is left out** (`visible`, `visibleNode`: not listed, 404, `deleted` in the
+  answers (`versionsOf`: `{current, versions}` with `author` by `familyNames`, null for who isn't in the family); **viewers never see what is left out** (`visible`, `visibleNode`: not listed, 404, `deleted` in the
   changes). Routes `routes.ts` (the list at its top; GET members, the rest editors, agents GET only);
   contents ≤ 100 MiB (the app stops at 100 000 000 bytes), always an attachment, `Range` / ETag; 422 wrong
   hash, 507 disk full (`diskFull`). `http/index.ts` gives a request 30 min. A deleted family is marked in
@@ -1192,7 +1195,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `FilesReader` downloads and reads what `…/unread` lists (iOS: not on cellular), also *Read All* / *Read
   Again*; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
   UI: `KnowledgeFileActions` (rename, move, tags, trash, show in Finder), `KnowledgeTrashView` (*Recently
-  Deleted*), the *New* chip and badge; earlier versions have no UI. `ImportBackup`: the Trash is safe to empty once the status'
+  Deleted*), the *New* chip and badge, `KnowledgeHistoryView` (*History*: the versions with when, who, size; open, share,
+  editors restore). `ImportBackup`: the Trash is safe to empty once the status'
   `lastAt` and `databaseAt` are later than the last original trashed (server clock) and nothing is `pending`.
   **Finder and Files** (`apple/OhanaFiles/`, targets `OhanaFiles` / `OhanaFiles-macOS`, bundle id
   `de.fa-krug.Ohana.Files`): an `NSFileProviderReplicatedExtension`; `FilesExtension.swift` only adapts,
@@ -1295,7 +1299,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `scans`; every page to the AI), *Leave Out* (confirmed) / *Include Again*. Routes `AppRoute.knowledgeDocument(id:page:quote:)`,
   `/f/{id}/knowledge[/{documentId}[?page=]]`; links in the assistant's answers and tool results keep
   their query (`AppRoute.parse(url:)` / `parse(link:)`). *Open original* (`FamilyContext.original(of:)`: from the server through `FilesCache` for a document with a `nodeId`, else from the folder; `Core/Knowledge/KnowledgeOriginal.swift`,
-  `Features/Knowledge/KnowledgeOriginalView.swift`: `KnowledgeOriginalOpener` + `.knowledgeOriginal(_:)`):
+  `Features/Knowledge/KnowledgeOriginalView.swift`: `KnowledgeOriginalOpener` + `.knowledgeOriginal(_:)`;
+  `KnowledgeOriginalSource.fetch` is the one way to a copy, also for **sharing** (`KnowledgeSharing.swift`,
+  everyone's): `KnowledgeShareBatch` (the list's *Select*; ≤ 50 files / 500 MB, equal names numbered, the
+  missing ones named, the rest shared) and `KnowledgeFileDrag` (a row dragged into another app: an
+  `NSItemProvider` that loads when dropped; its copy stays 2 min)):
   the folder's bookmark + the path (`locate`: each part compared NFC, an iCloud placeholder by its
   real name), copied coordinated (iCloud loads it; `KnowledgeOriginalLoader`, off the main actor: the copy
   blocks a GCD thread of its own, and Cancel and a 120 s timeout end the wait whether or not

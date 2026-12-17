@@ -702,7 +702,8 @@ describe("files: new contents", () => {
     expect(searchKnowledge(db, familyId, "first")).toEqual([]);
     expect(doc(a.id)).toMatchObject({ id: a.documentId, status: "pending", reader: 0, text: "[]", summary: null, hash: sha("second"), size: 6 });
 
-    expect((await edit("GET", `${F}/items/${a.id}/versions`)).data).toEqual({
+    expect((await edit("GET", `${F}/items/${a.id}/versions`)).data).toMatchObject({
+      current: { hash: sha("second"), size: 6, mtime: 7, replacedAt: null },
       versions: [{ hash: a.hash, size: a.size, mtime: a.mtime, replacedAt: now.toISOString() }],
     });
     expect((await edit("GET", `${F}/items/${a.id}/content?version=${a.hash}`)).bytes.toString()).toBe("a.txtfirst words");

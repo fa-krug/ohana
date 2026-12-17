@@ -17,7 +17,8 @@
 // POST   /items/{id}/trash | restore          {item} (trash {parentId, name, withParent}: back to its place in the trash)
 // DELETE /items/{id}                          {ok} (only from the trash)
 // GET    /trash?cursor=&limit=                {items, nextCursor} (the latest first)
-// GET    /items/{id}/versions                 {versions: [{hash, size, mtime, replacedAt}]}
+// GET    /items/{id}/versions                 {current, versions: [{hash, size, mtime, writtenAt, author, replacedAt}]}
+//                                             (author: {id, name} or null; the current one's replacedAt is null)
 // POST   /items/{id}/versions/{hash}/restore  {item}
 // GET    /unread?reader=&cursor=&limit=       {items, nextCursor} (files a device should read)
 // PUT    /items/{id}/text                     {hash, reader, pages, reread?, scansChecked?} → 202 {id, status}
@@ -121,11 +122,11 @@ async function filesRoute(ctx: Ctx, familyId: string, part: string | undefined, 
 async function versionsRoute(ctx: Ctx, familyId: string, id: string, hash: string | undefined, last: string | undefined, viewer: Viewer): Promise<Response> {
   if (hash === undefined) {
     only(ctx, "GET");
-    return json({ versions: versionsOf(ctx.db, familyId, id, viewer) });
+    return json(versionsOf(ctx.db, familyId, id, viewer));
   }
   if (last !== "restore") throw notFound();
   only(ctx, "POST");
-  return answer(ctx, restoreVersion(ctx.db, familyId, id, cleanHash(hash), ctx.now), viewer);
+  return answer(ctx, restoreVersion(ctx.db, familyId, id, cleanHash(hash), ctx.requireUser().id, ctx.now), viewer);
 }
 
 /** …/items/{id} */
@@ -259,9 +260,10 @@ async function contentRoute(ctx: Ctx, familyId: string, id: string, viewer: View
   const base = cleanHash(p.get("base"), "base");
   const hash = p.get("hash") ? cleanHash(p.get("hash")) : null;
   const mtime = number(p, "mtime");
+  const userId = ctx.requireUser().id;
   requireNode(ctx.db, familyId, id);
   const temp = await receiveBody(familyId, ctx.req, hash);
-  return json({ item: itemOf(ctx.db, await replaceContents(ctx.db, familyId, id, temp, { base, mtime }, ctx.now), viewer) });
+  return answer(ctx, await replaceContents(ctx.db, familyId, id, temp, { base, mtime }, userId, ctx.now), viewer);
 }
 
 async function downloadRoute(ctx: Ctx, familyId: string, id: string, viewer: Viewer): Promise<Response> {

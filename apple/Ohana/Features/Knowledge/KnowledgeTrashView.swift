@@ -72,16 +72,7 @@ struct KnowledgeTrashView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             if family.knowledgeEditable {
-                Menu {
-                    actions(item)
-                } label: {
-                    Label("More", systemImage: "ellipsis")
-                        .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 32)
-                        .contentShape(.rect)
-                }
-                .menuIndicator(.hidden)
-                .fixedSize()
+                KnowledgeRowMenu { actions(item) }
             }
         }
         .contextMenu { if family.knowledgeEditable { actions(item) } }

@@ -320,7 +320,8 @@ provider. A folder you share through iCloud empties for everyone who has it.
 
 **How long your server keeps them:** until someone in the family deletes them. A deleted file stays
 in the family's trash for **30 days** and can be restored or deleted for good there; when a file is
-changed, its **earlier version** is kept for 30 days. Deleting the family deletes all of them.
+changed, its **earlier version** is kept for 30 days. With each version your server keeps who of
+your family wrote it and when, which the family sees in the file's history. Deleting the family deletes all of them.
 After that, copies remain for a while:
 
 - in the server's own nightly copies of its database (the newest 14 unless the operator sets
@@ -376,7 +377,8 @@ your files ([Apple's privacy policy](https://www.apple.com/legal/privacy/)).
 If the family set up the assistant, the server may send a document's text to the AI provider your
 family set up to answer questions about it, and, while *Read with the assistant* is on, to
 summarise it. The assistant can also list your family's documents and folders (their names, tags
-and dates) and, when an editor asks it to, file them or write notes.
+and dates, and who wrote a file's versions) and, when an editor asks it to, file them, bring back an
+earlier version or write notes.
 
 Pages go to the AI provider as **images** only in these cases:
 

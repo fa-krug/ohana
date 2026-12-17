@@ -88,7 +88,9 @@ export interface NewNode {
   importedAt?: Date | null;
 }
 
+/** Adds a node. Contents nobody sent (found again by recover.ts) have no author and no time. */
 export function insertNode(tx: FilesTx, familyId: string, parentId: string, n: NewNode, userId: string | null, now: Date): NodeRow {
+  const written = n.kind === "file" && userId ? { writtenById: userId, writtenAt: now } : {};
   return tx
     .insert(kbNodes)
     .values({
@@ -101,6 +103,7 @@ export function insertNode(tx: FilesTx, familyId: string, parentId: string, n: N
       hash: n.hash ?? null,
       size: n.size ?? 0,
       mtime: n.mtime ?? now.getTime(),
+      ...written,
       tags: JSON.stringify(n.tags ?? []),
       importedAt: n.importedAt ?? null,
       change: takeChanges(tx, familyId),
@@ -211,15 +214,16 @@ export function addReceived(
   return added;
 }
 
-/** The contents a file has now become an earlier version; `hash` is what it has from now on. */
-function setContents(tx: FilesTx, node: NodeRow, next: { hash: string; size: number; mtime: number }, now: Date): string[] {
-  const old = { size: node.size, mtime: node.mtime, replacedAt: now };
+/** The contents a file has now become an earlier version, with who wrote them and when; `hash` is
+ *  what it has from now on, by `userId`. */
+function setContents(tx: FilesTx, node: NodeRow, next: { hash: string; size: number; mtime: number }, userId: string | null, now: Date): string[] {
+  const old = { size: node.size, mtime: node.mtime, writtenById: node.writtenById, writtenAt: node.writtenAt, replacedAt: now };
   tx.insert(kbVersions)
     .values({ nodeId: node.id, familyId: node.familyId, hash: node.hash!, ...old })
     .onConflictDoUpdate({ target: [kbVersions.nodeId, kbVersions.hash], set: old })
     .run();
   tx.delete(kbVersions).where(and(eq(kbVersions.nodeId, node.id), eq(kbVersions.hash, next.hash))).run();
-  tx.update(kbNodes).set(next).where(eq(kbNodes.id, node.id)).run();
+  tx.update(kbNodes).set({ ...next, writtenById: userId, writtenAt: now }).where(eq(kbNodes.id, node.id)).run();
   bumpNodes(tx, node.familyId, [node.id], now);
   return entryContentsChanged(tx, node.id, next, now);
 }
@@ -243,6 +247,7 @@ export function replaceReceived(
   id: string,
   temp: TempFile,
   input: { base: string; mtime?: number },
+  userId: string | null,
   now: Date,
 ): NodeRow {
   let dropped: string[] = [];
@@ -259,7 +264,7 @@ export function replaceReceived(
         return reload(tx, node.id);
       }
       if (node.hash !== input.base) throw new FileConflict("The file changed meanwhile", node);
-      dropped = setContents(tx, node, { hash: temp.hash, size: temp.size, mtime }, now);
+      dropped = setContents(tx, node, { hash: temp.hash, size: temp.size, mtime }, userId, now);
       placeBlob(familyId, temp);
       return reload(tx, node.id);
     },
@@ -269,8 +274,9 @@ export function replaceReceived(
   return node;
 }
 
-/** Brings earlier contents back; those it has now become an earlier version in turn. */
-export function restoreVersion(db: Db, familyId: string, id: string, hash: string, now: Date): NodeRow {
+/** Brings earlier contents back, as the newest, by `userId`; those it has now become an earlier
+ *  version in turn, so a restore can itself be undone. */
+export function restoreVersion(db: Db, familyId: string, id: string, hash: string, userId: string | null, now: Date): NodeRow {
   let dropped: string[] = [];
   const node = db.transaction(
     (tx) => {
@@ -278,7 +284,7 @@ export function restoreVersion(db: Db, familyId: string, id: string, hash: strin
       if (node.hash === hash) return node;
       const version = requireVersion(tx, node.id, hash);
       if (!hasBlob(familyId, hash, version.size)) throw new HttpError(404, "The version's contents are missing on the server");
-      dropped = setContents(tx, node, { hash, size: version.size, mtime: version.mtime }, now);
+      dropped = setContents(tx, node, { hash, size: version.size, mtime: version.mtime }, userId, now);
       return reload(tx, node.id);
     },
     { behavior: "immediate" },

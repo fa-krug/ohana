@@ -1107,6 +1107,16 @@
         }
       }
     },
+    "%lld of %lld files couldn’t be loaded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld Dateien konnten nicht geladen werden"
+          }
+        }
+      }
+    },
     "%lld pages": {
       "localizations": {
         "de": {
@@ -1551,6 +1561,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "(Positionen %@)"
+          }
+        }
+      }
+    },
+    "(version of %@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(Version vom %@)"
           }
         }
       }
@@ -5941,6 +5961,16 @@
         }
       }
     },
+    "Current Version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelle Version"
+          }
+        }
+      }
+    },
     "Current email": {
       "localizations": {
         "de": {
@@ -7241,12 +7271,42 @@
         }
       }
     },
+    "Earlier Versions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Versionen"
+          }
+        }
+      }
+    },
     "Earlier messages condensed for the model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ältere Nachrichten für das Modell zusammengefasst"
+          }
+        }
+      }
+    },
+    "Earlier version · %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Version · %@"
+          }
+        }
+      }
+    },
+    "Earlier versions are kept for 30 days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Versionen werden 30 Tage aufbewahrt."
           }
         }
       }
@@ -10745,6 +10805,16 @@
         }
       }
     },
+    "Loading %lld of %lld…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld wird geladen …"
+          }
+        }
+      }
+    },
     "Loading the chat": {
       "localizations": {
         "de": {
@@ -13797,6 +13867,16 @@
         }
       }
     },
+    "Once the file is changed, its earlier versions appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird die Datei geändert, stehen hier ihre früheren Versionen."
+          }
+        }
+      }
+    },
     "Once they’re deleted, the balance matches the bank’s.": {
       "localizations": {
         "de": {
@@ -14313,6 +14393,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Öffnet die Einstellungen der Einkaufsliste"
+          }
+        }
+      }
+    },
+    "Opens this version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet diese Version"
           }
         }
       }
@@ -16533,6 +16623,16 @@
         }
       }
     },
+    "Restore this version?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Version wiederherstellen?"
+          }
+        }
+      }
+    },
     "Result pages": {
       "localizations": {
         "de": {
@@ -17443,6 +17543,16 @@
         }
       }
     },
+    "Select at most %lld files with %@ together.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle höchstens %lld Dateien mit zusammen %@ aus."
+          }
+        }
+      }
+    },
     "Select days that follow each other first": {
       "localizations": {
         "de": {
@@ -17863,6 +17973,16 @@
         }
       }
     },
+    "Share (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen (%lld)"
+          }
+        }
+      }
+    },
     "Share Recipe": {
       "localizations": {
         "de": {
@@ -17889,6 +18009,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einladungslink teilen"
+          }
+        }
+      }
+    },
+    "Share the Others": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übrige teilen"
           }
         }
       }
@@ -20047,6 +20177,16 @@
         }
       }
     },
+    "The current version becomes an earlier one and can be brought back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die aktuelle Version wird zu einer früheren und lässt sich zurückholen."
+          }
+        }
+      }
+    },
     "The days go into the types “Holiday” and “School holidays”.": {
       "localizations": {
         "de": {
@@ -21723,6 +21863,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abendessen heute"
+          }
+        }
+      }
+    },
+    "Too much to share at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viel auf einmal"
           }
         }
       }
@@ -24277,6 +24427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "alles pro Monat"
+          }
+        }
+      }
+    },
+    "and %lld more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "und %lld weitere"
           }
         }
       }

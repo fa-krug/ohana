@@ -326,8 +326,16 @@ Files* on a document takes you there.
 ### Deleted files
 
 Deleted files are in **Recently Deleted** (Knowledge → More) for **30 days**: restore them, or
-delete them for good. When a file is changed, the server also keeps its earlier version for 30
-days. The app doesn't show earlier versions yet; for now they come back through the [API](/api).
+delete them for good.
+
+### Earlier versions
+
+When a file is changed, in Finder or Files, by the assistant or on another device, the server keeps
+its earlier version for **30 days**. *History* in the document's menu lists them, each with when it
+was written, by whom and its size. Tap one to open it, or share it. Editors can **Restore** one: it
+becomes the current version, and the one before stays in the history, so you can go back again. For
+changes from before your server had this, only the file's own date is known. The assistant can list
+and restore versions as well.
 
 ### Reading and the assistant
 
@@ -351,12 +359,20 @@ it, each with the passage it comes from, and its text page by page.
 
 - **Open Original** opens the file itself, a PDF at the page of the fact you tapped, with its
   passage marked. Files you opened are kept on the device for the next time.
-- **Share** hands the file to the system's share sheet.
+- **Share** hands the file to the system's share sheet: send it, print it, save a copy elsewhere.
+  It is also in a document's menu in the list (press and hold), and beside *Open Original* on a
+  source of the assistant. Viewers can share too.
+- **History** shows who changed the file and when, see [Earlier versions](#earlier-versions).
 - **Rename**, **Move**, **Tags** and **Move to Trash** are in the document's menu (editors).
 - **Read Again** reads the file once more, *Read Again with the Assistant* also has the family's
   AI read every page (pages it wrote out are marked).
 - **Leave Out** keeps a document out of the knowledge base. The file stays, but viewers no longer
   see it, in Finder and Files neither. *Show Left Out* lists those.
+
+**Several at once:** *Select* (Knowledge → More), tap the documents, then *Share*: up to 50 files
+with 500 MB together. If one can't be loaded, Ohana names it, and you can share the others. On iPad
+and Mac you can also **drag** a document out of the list into Mail, Finder, Files or another app.
+What you opened or shared before works without a connection, too.
 
 The assistant answers from the knowledge base too, and names its sources: a small number after a
 statement, and a list of the documents below the answer. Tap one to read the passage, open the

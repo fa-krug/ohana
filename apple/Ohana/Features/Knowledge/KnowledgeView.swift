@@ -6,7 +6,8 @@ import SwiftUI
 /// bar under the navigation bar, as wide as the list) and tag (a list beside it on a wide page,
 /// `tagColumnFrom`, else a menu in the bar), the left-out ones on request. (Searching them is
 /// the search page's: its `knowledge` hits.) A row opens the document
-/// (`KnowledgeDocumentView`). Every member, not the demo (`FamilyContext.knowledgeAvailable`);
+/// (`KnowledgeDocumentView`); its menu shares the file, a drag takes the file into another app, and
+/// *Select* shares several at once. Every member, not the demo (`FamilyContext.knowledgeAvailable`);
 /// viewers read only (no left-out ones, no *Read Now*); inside the shell's navigation stack. With the
 /// family's files on the server: what the inbox brought (*New*, a badge and a filter) and *Recently
 /// Deleted*.
@@ -76,6 +77,10 @@ private struct KnowledgeList: View {
     @State private var folder: KnowledgeFolder.State = .none
     @State private var pushed: KnowledgeDocumentTarget?
     @State private var showsTrash = false
+    @State private var opener = KnowledgeOriginalOpener()
+    @State private var batch = KnowledgeShareBatch()
+    /// *Select*: the documents picked to be shared, by id; nil while none are picked.
+    @State private var selection: Set<String>?
 
     private var documents: [KnowledgeDocumentSummary] { state.value?.documents ?? [] }
 
@@ -135,11 +140,14 @@ private struct KnowledgeList: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar { toolbar }
+        .knowledgeOriginal(opener)
+        .knowledgeShareBatch(batch)
         .focusedSceneValue(\.moduleMenu, ModuleMenu(title: "Knowledge") { moduleMenu })
         .onChange(of: query) {
-            // Another query: never the last one's documents under it.
+            // Another query: never the last one's documents under it, nor picked.
             shownQuery = query
             state = .idle
+            selection = selection.map { _ in [] }
         }
         .task(id: LoadKey(query: query, revision: family.revision(.knowledge))) {
             if shownQuery != query {
@@ -325,15 +333,37 @@ private struct KnowledgeList: View {
     @ViewBuilder
     private func documentLink(_ document: KnowledgeDocumentSummary) -> some View {
         let target = KnowledgeDocumentTarget(id: document.id)
-        #if os(macOS)
-        Button { pushed = target } label: { row(document) }
-            .buttonStyle(.plain)
-            .contextMenu { reviewedButton(document) }
-        #else
-        NavigationLink(value: target) { row(document) }
-            .contextMenu { reviewedButton(document) }
-            .swipeActions(edge: .leading) { reviewedButton(document) }
-        #endif
+        if selection != nil {
+            KnowledgeSelectableRow(id: document.id, selection: $selection) { row(document) }
+        } else {
+            #if os(macOS)
+            Button { pushed = target } label: { row(document) }
+                .buttonStyle(.plain)
+                .onDrag { dragged(document) }
+                .contextMenu { rowMenu(document) }
+            #else
+            NavigationLink(value: target) { row(document) }
+                .onDrag { dragged(document) }
+                .contextMenu { rowMenu(document) }
+                .swipeActions(edge: .leading) { reviewedButton(document) }
+            #endif
+        }
+    }
+
+    @ViewBuilder
+    private func rowMenu(_ document: KnowledgeDocumentSummary) -> some View {
+        reviewedButton(document)
+        Button("Share", systemImage: "square.and.arrow.up") {
+            opener.share(family.original(of: document), name: document.name)
+        }
+    }
+
+    private func shareItem(_ document: KnowledgeDocumentSummary) -> KnowledgeShareItem {
+        KnowledgeShareItem(name: document.name, size: document.size, source: family.original(of: document))
+    }
+
+    private func dragged(_ document: KnowledgeDocumentSummary) -> NSItemProvider {
+        KnowledgeFileDrag.provider(for: shareItem(document), online: Connectivity.shared.isOnline)
     }
 
     private func row(_ document: KnowledgeDocumentSummary) -> some View {
@@ -582,9 +612,37 @@ private struct KnowledgeList: View {
 
     // MARK: Toolbar and menus
 
+    /// While selecting: *Share* with how many, and *Done*.
+    @ToolbarContentBuilder
+    private func selectionToolbar(_ selection: Set<String>) -> some ToolbarContent {
+        // Of the ones still there.
+        let picked = documents.filter { selection.contains($0.id) }
+        ToolbarItem(placement: .primaryAction) {
+            // The symbol, with how many as its badge: a narrow iPad window has no room for more.
+            Button { batch.share(picked.map(shareItem)) } label: {
+                Label {
+                    picked.isEmpty ? Text("Share") : Text("Share (\(picked.count))")
+                } icon: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+            }
+            .badge(picked.count)
+            .help("Share")
+            .disabled(picked.isEmpty || batch.progress != nil)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done") {
+                batch.cancel()
+                self.selection = nil
+            }
+        }
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if family.files != nil {
+        if let selection {
+            selectionToolbar(selection)
+        } else if family.files != nil {
             ToolbarItem(placement: .primaryAction) {
                 Menu { moreItems } label: { Label("More", systemImage: "ellipsis") }
             }
@@ -596,6 +654,11 @@ private struct KnowledgeList: View {
     /// With the family's files on the server: the page's More menu, and the menu bar's.
     @ViewBuilder
     private var moreItems: some View {
+        if !documents.isEmpty {
+            Section {
+                Button("Select", systemImage: "checkmark.circle") { selection = [] }
+            }
+        }
         Section {
             if family.knowledgeEditable {
                 Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
