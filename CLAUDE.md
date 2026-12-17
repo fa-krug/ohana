@@ -851,7 +851,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   mailboxes): the family page is its root, the page on screen pushed over it, opening on the last one
   (`@AppStorage("phoneModule")`, so also after the app was closed; `preferredCompactColumn` bound to
   `AppModel.showsFamilySidebar`); the system's back button ("Ohana") and swipe go to the family page,
-  a row or a swipe to the left there back to a page. Settings → This device → *Start page*
+  a row or a swipe to the left there back to a page. What's pushed stays on that one stack
+  when the page under it changes, so a route (or another page) opened over a pushed page starts a new
+  stack (`PhonePageStack`, `FamilyContext.open`), whose page takes it. Settings → This device → *Start page*
   (`Shell/StartPage.swift`, `@AppStorage("startPage")`, "" = the last one, the default) picks a page
   the device opens on instead: at launch (on iPad / Mac each new window) and when the app comes back
   after 15 min in the background, unless a notification or link opened it (`AppShell.returned(to:)`).

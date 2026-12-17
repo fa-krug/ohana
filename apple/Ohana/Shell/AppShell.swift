@@ -174,7 +174,13 @@ struct AppShell: View {
         if Module.onPhone {
             #if os(iOS)
             PhoneShell(current: selection.wrappedValue, open: show) { item in
-                page(item, assistantOn: assistantOn)
+                page(item, assistantOn: assistantOn, pageStack: context.pageStack)
+            }
+            // Another stack when a link leads away from a pushed page (`PhonePageStack`).
+            .id(context.pageStack.id)
+            .onChange(of: context.pageStack.id, initial: true) { context.pageStackReplaced() }
+            .onChange(of: app.showsFamilySidebar, initial: true) {
+                context.pageStack.showsFamilyPage = app.showsFamilySidebar
             }
             .task { await prebuildPages(context) }
             #endif
@@ -264,8 +270,9 @@ struct AppShell: View {
         #endif
     }
 
-    /// What a tab shows: the module's root in its navigation stack.
-    private func page(_ item: Module, assistantOn: Bool) -> some View {
+    /// What a tab shows: the module's root in its navigation stack. `pageStack`: iPhone's, which asks
+    /// the root whether something is pushed over it.
+    private func page(_ item: Module, assistantOn: Bool, pageStack: PhonePageStack? = nil) -> some View {
         NavigationStack {
             item.root
                 // Any size: asked for its smallest size after every layout of the window
@@ -275,6 +282,9 @@ struct AppShell: View {
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .shellToolbar()
                 .demoBanner()
+                #if os(iOS)
+                .background { if let pageStack { PhonePageMarkerView(stack: pageStack) } }
+                #endif
         }
         .environment(\.shellModule, selection)
         // iPhone: on each page (`ShellPageItems`), so it stays above a page's own bottom bar.
@@ -310,6 +320,12 @@ extension AppShell {
         }
         // The launch is going through the tabs: this one once it's done.
         if launchLoading, !Module.onPhone { tabAfterLaunch = target }
+        if Module.onPhone, target != selection.wrappedValue, let family = app.selectedFamily,
+           let context = app.context(for: family), context.pendingRoute == nil {
+            // The start page, another page's row: not under what the last page had pushed (a route
+            // saw to that itself, `FamilyContext.open`).
+            context.pageStack.uncover()
+        }
         module = target
         if Module.onPhone { app.showsFamilySidebar = false }
     }
