@@ -510,13 +510,20 @@ turned out different from the plan is under *Built* at the end of this section.
 - **The first import is the inbox too:** *Move to the Server* in Settings → Knowledge runs the linked
   iCloud folder through it once, so its originals end up in the Trash as well. A document already
   known by its hash keeps its id, text, card and sources. It asks first, says that a shared
-  iCloud folder empties for everyone, and warns when the server has no backup set up.
+  iCloud folder empties for everyone, and warns when the server has no backup set up. (Since then it
+  starts by itself on an editor's device, without a button or a question: every file, subfolders at
+  any depth with their structure and tags, cards and values kept; a folder another device's marker
+  says is moving is left to it. What can't move stays, and the folder becomes that device's inbox
+  unless one was chosen.)
 - **Twice:** a file whose hash the family already has isn't stored again, only put in the Trash. So two devices
   may share an inbox, and an import interrupted in between is safe to repeat. A different file
   with a taken name gets a number.
 - **Filing:** the name stays. Tags are set from the family's existing ones (`LetterSuggestions`, on
   the device). Imported files are marked *New* on the Knowledge page until an editor opens or files
   them, with a suggested name to accept. Pages go to the AI only with *Read with the assistant* on.
+  (Since then the switch is gone, migration `0048_ai_always`: wherever the family's AI is set up,
+  cards are written and every page of PDFs and images goes to it. A file no device reads is
+  indexed by its name, words, folders and tags.)
 - **Failures:** the file stays in the inbox and Settings → Knowledge says which and why; an outage
   retries with the uploads' backoff.
 - **Limits:** editors only, not in the demo. The inbox can't be, hold or lie in the knowledge folder,
