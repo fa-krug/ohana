@@ -19,6 +19,15 @@ export interface TakeOverResult {
   ignored: string[];
 }
 
+/** The variable's value for a setting taken from the environment; null when there is none to take. */
+function envValue(leaf: (typeof LEAVES)[number], env: Env): string | null {
+  if (!leaf.env || !leaf.fromEnv) return null;
+  const raw = env[leaf.env];
+  if (raw === undefined) return null;
+  // Empty meant "not set", except for the services, where it turned them off.
+  return raw.trim() === "" && !leaf.key.startsWith("services.") ? null : raw;
+}
+
 /** One variable's value into its setting, unless it is the default: whether it was taken over, is
  *  invalid (warned about) or stays as it is. */
 function takeOver(
@@ -52,11 +61,8 @@ export function takeOverEnvironment(
 
   const existing = new Set(db.select({ key: settingsTable.key }).from(settingsTable).all().map((r) => r.key));
   for (const leaf of LEAVES) {
-    if (!leaf.env || !leaf.fromEnv) continue;
-    const raw = env[leaf.env];
-    if (raw === undefined) continue;
-    // Empty meant "not set", except for the services, where it turned them off.
-    if (raw.trim() === "" && !leaf.key.startsWith("services.")) continue;
+    const raw = envValue(leaf, env);
+    if (raw === null || !leaf.env) continue;
     const taken = existing.has(leaf.key) ? "set" : takeOver(db, leaf, raw, now, warn);
     if (taken === "invalid") continue;
     if (taken === "imported") {
