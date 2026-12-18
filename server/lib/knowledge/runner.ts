@@ -26,6 +26,7 @@ import { type TextChunk, chunkPages, storedPages } from "./chunk";
 import { CARD_RESET, UNREAD, deleteChunks } from "./documents";
 import { REASON } from "./reasons";
 import { JobRunner } from "@/lib/settle";
+import { serverSettings } from "@/lib/settings/current";
 
 /** How long one document's chunks may take. */
 export const KNOWLEDGE_TIMEOUT_MS = 4 * 60_000;
@@ -74,7 +75,11 @@ function shortError(err: unknown): string {
  *  whose lease is free (or ran out), claims each and runs it WITHOUT awaiting, at most
  *  `maxConcurrent` at once. */
 export class KnowledgeRunner extends JobRunner<Running> {
-  private readonly maxConcurrent: number;
+  private readonly concurrency: number | null;
+  /** The settings' `advanced.knowledgeMaxConcurrent` unless given: read at every tick. */
+  private get maxConcurrent(): number {
+    return this.concurrency ?? serverSettings().advanced.knowledgeMaxConcurrent;
+  }
   private readonly chunker: (pages: string[]) => TextChunk[] | Promise<TextChunk[]>;
   private readonly now: () => Date;
   private readonly timeoutMs: number;
@@ -86,7 +91,7 @@ export class KnowledgeRunner extends JobRunner<Running> {
     opts: KnowledgeRunnerOptions = {},
   ) {
     super();
-    this.maxConcurrent = opts.maxConcurrent ?? Math.max(1, Number(process.env.KNOWLEDGE_MAX_CONCURRENT) || 2);
+    this.concurrency = opts.maxConcurrent ?? null;
     this.chunker = opts.chunker ?? chunkPages;
     this.now = opts.now ?? (() => new Date());
     this.timeoutMs = opts.timeoutMs ?? KNOWLEDGE_TIMEOUT_MS;

@@ -12,6 +12,7 @@ import { DrizzleAssistantStore } from "./store";
 import { notifyTurnFinished } from "./notify";
 import { chunkSources, knowledgeForUser } from "@/lib/knowledge/sources";
 import { settle } from "@/lib/settle";
+import { serverSettings } from "@/lib/settings/current";
 
 export class ChatRunner {
   private readonly running = new Map<string, Runner>();
@@ -22,9 +23,14 @@ export class ChatRunner {
   private readonly env: RunnerEnv;
   private readonly store: DrizzleAssistantStore;
 
+  private get maxConcurrent(): number {
+    return this.concurrency ?? serverSettings().advanced.assistantMaxConcurrent;
+  }
+
   constructor(
     env: AiEnv,
-    private readonly maxConcurrent: number = Math.max(1, Number(process.env.ASSISTANT_MAX_CONCURRENT) || 4),
+    /** Default: the settings' `advanced.assistantMaxConcurrent`, read at every tick. */
+    private readonly concurrency: number | null = null,
     private readonly log: (msg: string) => void = (m) => console.log(`[assistant] ${m}`),
   ) {
     const store = env.store instanceof DrizzleAssistantStore ? env.store : new DrizzleAssistantStore(env.db);

@@ -24,8 +24,10 @@ from the environment ([server/.env.example](../server/.env.example)). Locked out
 - **Schema changes:** edit `server/lib/db/schema*.ts`, then `npm run db:generate` for the
   migration.
 - **AI without a provider:** `npm run mock-ai` serves a scripted stand-in on
-  `http://localhost:4011/v1` (model `mock-large`); run server and worker with
-  `AI_ALLOW_PRIVATE_ENDPOINT=1` to use it.
+  `http://localhost:4011/v1` (model `mock-large`); allow private AI endpoints in the app
+  (*Settings → Administration → Services*) to use it.
+- **Server settings** (modules, backups, hours, services, the worker's tuning) live in the database
+  (`server/lib/settings/`), not the environment: a new one goes into `lib/settings/schema.ts`.
 - **Tests** use an in-memory database and never touch the network.
 - **The API** is described in [openapi.yaml](https://github.com/fa-krug/ohana/blob/main/docs/openapi.yaml):
   keep it in step with route changes.

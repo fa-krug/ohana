@@ -19,6 +19,8 @@ import { KNOWLEDGE_LEASE_MS, KnowledgeRunner, type KnowledgeRunnerOptions } from
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const BASE = "http://ohana.test/api/v1";
 
@@ -131,7 +133,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
   await Promise.all(runners.map((r) => r.stop(1000)));
 });
 
@@ -445,13 +447,13 @@ describe("knowledge runner: failures and the module", () => {
   it("does nothing while the module is turned off", async () => {
     const { upload } = await setup();
     const id = await upload("a.pdf", ["Text."]);
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     const r = runner();
     expect(r.tick()).toBe(0);
     await r.idle(1000);
     expect(doc(id)).toMatchObject({ status: "pending", runToken: null, attempts: 0 });
     expect(chunksOf(id)).toEqual([]);
-    delete process.env.DISABLED_MODULES;
+    resetSettings();
     await drain(r);
     expect(doc(id).status).toBe("ready");
   });

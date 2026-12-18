@@ -42,8 +42,14 @@ export interface HolidaysEnv {
   reverse: ReverseLookup;
 }
 
-export function defaultHolidaysEnv(env: Record<string, string | undefined> = process.env): HolidaysEnv {
-  return { source: defaultHolidaySource(env), reverse: photonReverse };
+/** The server's: `source` follows the settings (a getter, so a changed or emptied URL applies at once). */
+export function defaultHolidaysEnv(): HolidaysEnv {
+  return {
+    get source() {
+      return defaultHolidaySource();
+    },
+    reverse: photonReverse,
+  };
 }
 
 /** The type each kind's days go into, per year. */

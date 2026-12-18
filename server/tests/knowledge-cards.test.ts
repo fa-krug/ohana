@@ -33,6 +33,8 @@ import { handleKnowledge } from "@/lib/knowledge/routes";
 import { KnowledgeRunner } from "@/lib/knowledge/runner";
 import { AI, type AssistantTest, KEY, assistantTest, configure, fakeFetch, net } from "@/lib/test/assistant";
 import { NOW, makeFamily } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const BASE = "http://ohana.test/api/v1";
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -310,7 +312,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
   await Promise.all(runners.map((r) => r.stop(1000)));
   await t.stop();
 });
@@ -393,12 +395,12 @@ describe("cards: the worker", () => {
     const { edit, upload } = await setup();
     const id = await upload("Police.pdf", [POLICY]);
     await index();
-    process.env.DISABLED_MODULES = "assistant";
+    overrideSettings({ modules: { disabled: ["assistant"] } });
     expect((await edit("GET", "/knowledge/status")).data.cards).toBe(false);
     expect(await cards()).toBe(0);
     expect(doc(id)).toMatchObject({ cardStatus: "pending", cardAttempts: 0 });
     expect(aiCalls()).toBe(0);
-    delete process.env.DISABLED_MODULES;
+    resetSettings();
     expect(await cards()).toBe(1);
   });
 

@@ -1,6 +1,6 @@
 # docker-compose.production.yml: fa-krug's push relay (Arcane project `ohana-relay` on the Raspberry
 # Pi, next to the server), from ghcr.io/fa-krug/ohana-relay:main. Every Ohana server sends its
-# pushes here (PUSH_RELAY_URL, default https://ohana-push.fa-krug.de). Stateless: no volume.
+# pushes here (the server setting `services.pushRelayUrl`, default https://ohana-push.fa-krug.de). Stateless: no volume.
 # Redeployed by hand in Arcane for now (.github/workflows/relay.yml only publishes the image).
 services:
   relay:

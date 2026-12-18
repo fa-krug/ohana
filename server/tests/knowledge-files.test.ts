@@ -25,6 +25,8 @@ import { cleanup } from "@/lib/maintenance/cleanup";
 import { applyMigrations, createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import { filesCaller, filesOnDisk, mediaFolder, sha } from "@/lib/test/files";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const DAY = 24 * 60 * 60 * 1000;
 const F = "/knowledge/files";
@@ -51,7 +53,7 @@ beforeEach(() => {
 
 afterEach(() => {
   media.clean();
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 const later = (ms: number) => (now = new Date(now.getTime() + ms));
@@ -135,7 +137,7 @@ describe("files: access", () => {
     expect((await edit("GET", `${F}/items/root/children/more`)).status).toBe(404);
     expect((await edit("POST", `${F}/anchor`)).status).toBe(405);
     expect((await edit("DELETE", `${F}/items/root/children`)).status).toBe(405);
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect((await edit("GET", `${F}/items/root`)).status).toBe(404);
   });
 });
@@ -638,9 +640,9 @@ describe("files: the trash", () => {
     await edit("POST", `${F}/items/${a.parentId}/trash`);
     expect(cleanup(db, later(29 * DAY)).files).toBe(0);
     expect((await edit("GET", `${F}/items/${b.id}/content?version=${b.hash}`)).bytes.toString()).toBe("b1");
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect(cleanup(db, later(2 * DAY)).files).toBe(0);
-    delete process.env.DISABLED_MODULES;
+    resetSettings();
     expect(cleanup(db, now).files).toBe(2); // the folder, the version
     expect(names(await edit("GET", `${F}/trash`))).toEqual([]);
     expect(disk().blobs).toEqual([sha("b2")]);

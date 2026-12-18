@@ -1,4 +1,4 @@
-// "A check-up or vaccination is due" (the worker, every WORKER_TICK_SECONDS, from NOTIFY_HOUR):
+// "A check-up or vaccination is due" (the worker, every `advanced.workerTickSeconds`, from the settings' `notifications.notifyHour`):
 // pushed to app devices only (no channels: it's health data), in the family's language, with a
 // link to the member's page: a grown-up with an account (ADULT_AGE) gets their own, nobody else;
 // children and people without an account go to the family's editors (a child's account too).
@@ -20,6 +20,7 @@ import { localDay } from "@/lib/notifications/daily";
 import { familyLocale, translator } from "@/lib/notifications/locale";
 import type { RelayClient } from "@/lib/push/relay";
 import { moduleEnabled } from "@/lib/server-info";
+import { serverSettings } from "@/lib/settings/current";
 import { ageOn } from "@/lib/families/birthdays";
 import { healthMembers, toRecord } from "./health";
 import { type ItemState, personHealth } from "./status";
@@ -87,7 +88,7 @@ export async function healthNotifications(
   opts: { push?: RelayClient; hour?: number } = {},
 ): Promise<HealthNotice[]> {
   if (!moduleEnabled("health")) return [];
-  const hour = opts.hour ?? Number(process.env.NOTIFY_HOUR ?? 7);
+  const hour = opts.hour ?? serverSettings().notifications.notifyHour;
   if (now.getHours() < hour) return [];
   const today = localDay(now);
   const told: HealthNotice[] = [];

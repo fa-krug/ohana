@@ -5,6 +5,7 @@
 
 import type { Db } from "@/lib/db";
 import { claimSearch, dueSearches, pruneOldRuns, recoverStaleRuns, releaseSearches, runClaimed } from "./tasks";
+import { serverSettings } from "@/lib/settings/current";
 
 type RunOpts = Parameters<typeof runClaimed>[2];
 
@@ -16,7 +17,8 @@ export class SearchRunner {
 
   constructor(
     private readonly db: Db,
-    private readonly maxConcurrent: number = Math.max(1, Number(process.env.APPT_MAX_CONCURRENT) || 2),
+    /** Default: the settings' `advanced.apptMaxConcurrent`, read at every tick. */
+    private readonly concurrency: number | null = null,
     private readonly log: (msg: string) => void = (m) => console.log(`[appointments] ${m}`),
     /** Test injection (fake sources / notifier). */
     private readonly runOpts: RunOpts = {},
@@ -26,6 +28,10 @@ export class SearchRunner {
   start(now: Date): void {
     const n = recoverStaleRuns(this.db, now);
     if (n > 0) this.log(`marked ${n} interrupted run(s)`);
+  }
+
+  private get maxConcurrent(): number {
+    return this.concurrency ?? serverSettings().advanced.apptMaxConcurrent;
   }
 
   get active(): number {

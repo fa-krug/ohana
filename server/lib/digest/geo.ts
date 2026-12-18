@@ -2,7 +2,7 @@
 // 14 days' events once a day with Photon (photon.komoot.io, biased to the family's home), at
 // most GEO_MAX_PER_DAY look-ups per family and day, into `geo_places`; requests only read
 // that cache. A miss is tried again after MISS_RETRY_DAYS, a hit refreshed after
-// HIT_REFRESH_DAYS. DIGEST_GEOCODE=0 turns it off (no look-ups, the cache isn't used): the
+// HIT_REFRESH_DAYS. The settings' `notifications.digestGeocode` false turns it off (no look-ups, the cache isn't used): the
 // travel checks then only compare the locations' text.
 
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
@@ -11,6 +11,8 @@ import { families, geoPlaces } from "@/lib/db/schema";
 import { addDays } from "@/lib/calendar/dates";
 import { listOccurrences } from "@/lib/calendar/events";
 import { timeoutSignal } from "@/lib/appointments/http";
+import { serverSettings } from "@/lib/settings/current";
+import type { ServerSettings } from "@/lib/settings/schema";
 import { type Coord, placeKey } from "./travel";
 
 export const DIGEST_DAYS = 14;
@@ -25,9 +27,9 @@ const PHOTON_URL = "https://photon.komoot.io/api/";
  *  geocoder can't be reached), so nothing is cached. */
 export type PlaceLookup = (query: string, bias: Coord | null) => Promise<Coord | null>;
 
-/** Whether locations are geocoded (DIGEST_GEOCODE=0: no). */
-export function geocodingEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.DIGEST_GEOCODE !== "0";
+/** Whether locations are geocoded (the settings' `notifications.digestGeocode`). */
+export function geocodingEnabled(settings: ServerSettings = serverSettings()): boolean {
+  return settings.notifications.digestGeocode;
 }
 
 /** Photon's top hit, near `bias` when given. */

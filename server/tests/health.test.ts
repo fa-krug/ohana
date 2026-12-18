@@ -19,6 +19,8 @@ import type { AiEnv } from "@/lib/assistant/routes";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import { jsonRequest } from "@/lib/test/http";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const BASE = "http://ohana.test/api/v1";
 const TODAY = "2026-11-02";
@@ -70,7 +72,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 describe("the schedule", () => {
@@ -280,7 +282,7 @@ describe("/health", () => {
   });
 
   it("answers 404 with the module off", async () => {
-    process.env.DISABLED_MODULES = "health";
+    overrideSettings({ modules: { disabled: ["health"] } });
     expect((await call(annaId)("GET", "/health")).status).toBe(404);
   });
 });

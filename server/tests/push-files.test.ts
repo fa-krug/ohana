@@ -14,9 +14,11 @@ import { FilesPushRunner, MAX_WAIT_MS, QUIET_MS, RETRY_MS } from "@/lib/push/fil
 import { fetchRelay, type RelayFilesClient, type RelayFilesMessage, type RelayResult } from "@/lib/push/relay";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeHousehold } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 afterEach(() => {
-  vi.unstubAllEnvs();
+  resetSettings();
   vi.unstubAllGlobals();
 });
 
@@ -96,7 +98,7 @@ describe("the routes", () => {
       expect((await call("PUT", body)).status, JSON.stringify(body)).toBe(400);
     }
     expect((await call("PUT", { relayToken: "r1.a", domains: {} }, "nope")).status).toBe(401);
-    vi.stubEnv("PUSH_RELAY_URL", "");
+    overrideSettings({ services: { pushRelayUrl: "" } });
     expect((await call("PUT", { relayToken: "r1.a", domains: {} })).status).toBe(404);
   });
 
@@ -306,14 +308,14 @@ describe("FilesPushRunner", () => {
   it("does nothing with push or the module off, or once stopped", async () => {
     addDevice(editorId, 1);
     change(1);
-    vi.stubEnv("PUSH_RELAY_URL", "");
+    overrideSettings({ services: { pushRelayUrl: "" } });
     await after(0);
     expect(await after(QUIET_MS)).toBe(false);
-    vi.unstubAllEnvs();
-    vi.stubEnv("DISABLED_MODULES", "knowledge");
+    resetSettings();
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     await after(0);
     expect(await after(QUIET_MS)).toBe(false);
-    vi.unstubAllEnvs();
+    resetSettings();
     await after(0);
     await runner.stop(100);
     expect(await after(QUIET_MS)).toBe(false);

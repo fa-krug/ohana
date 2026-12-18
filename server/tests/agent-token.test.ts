@@ -8,7 +8,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   process.env.DATABASE_FILE = ":memory:";
   delete process.env.APP_URL;
-  delete process.env.DISABLED_MODULES;
 });
 
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
@@ -21,6 +20,8 @@ import { handleAccountApp } from "@/lib/auth/app-routes";
 import { createFamilyApi } from "@/lib/api/family-api";
 import { handleFamily } from "@/lib/calendar/family-routes";
 import { makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const app = createApp({ db });
 const BASE = "http://localhost:3000/api/v1";
@@ -30,7 +31,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 async function call(token: string, method: string, path: string, body?: unknown) {
@@ -220,7 +221,7 @@ describe("agent tokens", () => {
 
   it("is off with the assistant", async () => {
     const { family, annaApi } = setup();
-    process.env.DISABLED_MODULES = "assistant";
+    overrideSettings({ modules: { disabled: ["assistant"] } });
     expect((await call(annaApi, "POST", `/api/v1/families/${family.id}/agent/token`)).status).toBe(404);
   });
 

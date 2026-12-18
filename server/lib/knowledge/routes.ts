@@ -19,13 +19,10 @@
 // GET  /knowledge/tags                         {tags: [{tag, count}]}
 //      /knowledge/files/…                      the files themselves, on the server (files/routes.ts)
 
-import { eq } from "drizzle-orm";
 import type { Ctx, Loaded } from "@/lib/api/family-api";
 import { HttpError, json } from "@/lib/api/http";
 import type { Db } from "@/lib/db";
-import { backupState } from "@/lib/db/schema";
-import { backupConfigured } from "@/lib/maintenance/s3/config";
-import type { Problem } from "@/lib/maintenance/s3/problem";
+import { backupStatus } from "@/lib/maintenance/s3/status";
 import { cardsEnabled, cardsOn } from "./card";
 import {
   STATUSES,
@@ -171,22 +168,6 @@ async function statusRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise
     files: filesStatus(ctx.db, familyId, { canEdit: !viewer }),
     backup: backupStatus(ctx.db),
   });
-}
-
-/** The server's backup to S3-compatible storage: whether it is set up, when one last went through,
- *  when the newest database copy went up, how many files wait for it and the last problem (null once one
- *  goes through), without a path or an address: a code with its numbers, and as an English sentence
- *  (lib/maintenance/s3/problem.ts). */
-function backupStatus(db: Db) {
-  const row = db.select().from(backupState).where(eq(backupState.id, 1)).get();
-  return {
-    configured: backupConfigured(),
-    lastAt: row?.lastAt?.toISOString() ?? null,
-    databaseAt: row?.databaseAt?.toISOString() ?? null,
-    pending: row?.pending ?? 0,
-    error: row?.error ?? null,
-    problem: row?.problem ? (JSON.parse(row.problem) as Problem) : null,
-  };
 }
 
 /** Settings → Knowledge's *Read All* (with the assistant on): the cards made before keywords and

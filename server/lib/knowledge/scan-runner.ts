@@ -33,6 +33,7 @@ import { REASON } from "./reasons";
 import { deleteScanFiles } from "./scan-files";
 import { TRANSCRIBE_TIMEOUT_MS, type TranscribeInput, transcribePage } from "./transcribe";
 import { JobRunner } from "@/lib/settle";
+import { serverSettings } from "@/lib/settings/current";
 
 /** The lease a running scan holds (longer than it may take). */
 export const SCAN_LEASE_MS = 5 * 60_000;
@@ -100,7 +101,11 @@ function shortError(err: unknown): string {
 
 export class KnowledgeScanRunner extends JobRunner<Running> {
   private readonly db: Db;
-  private readonly maxConcurrent: number;
+  private readonly concurrency: number | null;
+  /** The settings' `advanced.knowledgeScanConcurrent` unless given: read at every tick. */
+  private get maxConcurrent(): number {
+    return this.concurrency ?? serverSettings().advanced.knowledgeScanConcurrent;
+  }
   private readonly transcriber: NonNullable<KnowledgeScanRunnerOptions["transcriber"]>;
   private readonly now: () => Date;
   private readonly timeoutMs: number;
@@ -113,7 +118,7 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
   ) {
     super();
     this.db = env.db;
-    this.maxConcurrent = opts.maxConcurrent ?? Math.max(1, Number(process.env.KNOWLEDGE_SCAN_CONCURRENT) || 1);
+    this.concurrency = opts.maxConcurrent ?? null;
     this.transcriber = opts.transcriber ?? defaultTranscriber;
     this.now = opts.now ?? (() => new Date());
     this.timeoutMs = opts.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS + 30_000;

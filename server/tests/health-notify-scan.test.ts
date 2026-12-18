@@ -16,9 +16,11 @@ import { type AssistantTest, assistantTest, configure, toolContext } from "@/lib
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import { type FakePush, fakePush } from "@/lib/test/push";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 const item = (over: Partial<ItemState>): ItemState => ({
@@ -102,9 +104,9 @@ describe("healthNotifications", () => {
       .run();
     expect(await healthNotifications(db, at("2026-10-12"), { push: push.client, hour: 7 })).toEqual([]);
     setMemberBirthday(db, { id: annaId }, familyId, annaId, "1960-03-15", NOW);
-    process.env.DISABLED_MODULES = "health";
+    overrideSettings({ modules: { disabled: ["health"] } });
     expect(await healthNotifications(db, at("2026-10-02"), { push: push.client, hour: 7 })).toEqual([]);
-    delete process.env.DISABLED_MODULES;
+    resetSettings();
     // Flu and COVID-19 from 1 October; Ben's (36) are optional: only his regular flu shot is
     // told about.
     setMemberBirthday(db, { id: benId }, familyId, benId, "1990-06-01", NOW);
@@ -247,7 +249,7 @@ describe("POST /health/scan and the tools", () => {
     const names = (writes: boolean) => toolsFor({ writes, search: false }).map((s) => s.function.name).filter((n) => n.includes("health"));
     expect(names(false)).toEqual(["get_health"]);
     expect(names(true)).toEqual(["get_health", "record_health", "remove_health_record"]);
-    process.env.DISABLED_MODULES = "health";
+    overrideSettings({ modules: { disabled: ["health"] } });
     expect(names(true)).toEqual([]);
   });
 });

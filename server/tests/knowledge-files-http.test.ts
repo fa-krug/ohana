@@ -12,7 +12,6 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   process.env.DATABASE_FILE = ":memory:";
   delete process.env.APP_URL;
-  delete process.env.DISABLED_MODULES;
 });
 
 import { serve } from "@hono/node-server";

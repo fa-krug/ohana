@@ -1,24 +1,17 @@
 // Push to the app (phase 9): the relay this server sends through. A self-hosted server can't
 // sign APNs requests for the App Store app (that takes the developer's key), so fa-krug runs a
-// relay that holds the key and forwards end-to-end encrypted payloads (relay/). PUSH_RELAY_URL
-// chooses it: unset means fa-krug's, empty turns push to the app off.
+// relay that holds the key and forwards end-to-end encrypted payloads (relay/). The server's
+// settings choose it (`services.pushRelayUrl`, Settings → Administration): fa-krug's by default,
+// empty turns push to the app off.
 
-export const DEFAULT_PUSH_RELAY_URL = "https://ohana-push.fa-krug.de";
+import { serverSettings } from "@/lib/settings/current";
+import type { ServerSettings } from "@/lib/settings/schema";
+
+export { DEFAULT_PUSH_RELAY_URL } from "@/lib/settings/schema";
 
 /** The relay's base URL without a trailing slash, or null when push is off. */
-export function pushRelayUrl(env: Record<string, string | undefined> = process.env): string | null {
-  const raw = env.PUSH_RELAY_URL;
-  if (raw === undefined) return DEFAULT_PUSH_RELAY_URL;
-  const url = raw.trim().replace(/\/+$/, "");
-  if (!url || url === "off") return null;
-  try {
-    const u = new URL(url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
-  } catch {
-    console.warn(`[push] PUSH_RELAY_URL "${url}" isn't an http(s) URL: push to the app is off`);
-    return null;
-  }
-  return url;
+export function pushRelayUrl(settings: ServerSettings = serverSettings()): string | null {
+  return settings.services.pushRelayUrl.replace(/\/+$/, "") || null;
 }
 
 /** Two relay URLs name the same relay (case of the host, a trailing slash). */

@@ -7,11 +7,11 @@ import type { Db } from "@/lib/db";
 import { mapPool } from "@/lib/appointments/concurrency";
 import { type Booking, type Criteria, DoctolibClient, type Provider } from "@/lib/appointments/doctolib/client";
 import { buildDoctolibUrl, searchCriteria } from "@/lib/appointments/doctolib/criteria";
-import { PROFILE_CACHE_TTL_MS, loadProfilePayload } from "@/lib/appointments/doctolib/profile-cache";
+import { loadProfilePayload, profileCacheTtlMs } from "@/lib/appointments/doctolib/profile-cache";
 import { ignoreKey } from "./keys";
 import type { AppointmentSource, CollectOpts, CollectOutcome, NormalizedResult, SearchRow } from "./types";
+import { serverSettings } from "@/lib/settings/current";
 
-const CONCURRENCY = Math.max(1, Number(process.env.DOCTOLIB_CONCURRENCY) || 5);
 
 /** True when any concrete slot or the next_slot falls on/before the cutoff. */
 export function hasSlotWithin(slots: string[], nextSlot: string | null, cutoff: Date): boolean {
@@ -101,7 +101,7 @@ export async function processProvider(
   now: Date,
 ): Promise<{ matched: boolean; results: NormalizedResult[] }> {
   const results: NormalizedResult[] = [];
-  const payload = await loadProfilePayload(db, provider.slug, now, PROFILE_CACHE_TTL_MS, (s) =>
+  const payload = await loadProfilePayload(db, provider.slug, now, profileCacheTtlMs(), (s) =>
     client.fetchProfile(s),
   );
   const booking = client.parseBooking(payload);
@@ -188,7 +188,7 @@ export class DoctolibSource implements AppointmentSource {
     await cli.bootstrap(buildDoctolibUrl(search));
 
     const providers = await collectProviders(cli, criteria, opts.maxPages);
-    const outcomes = await mapPool(providers, CONCURRENCY, async (provider) => {
+    const outcomes = await mapPool(providers, serverSettings().advanced.doctolibConcurrency, async (provider) => {
       try {
         return await processProvider(db, cli, provider, opts.ignored, sector, start, cutoff, opts.now);
       } catch (exc) {

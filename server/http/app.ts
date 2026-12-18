@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { Db } from "@/lib/db";
 import { runWithRequest } from "@/lib/http/request-context";
+import { getSettings } from "@/lib/settings/store";
 import { apiRoutes } from "./api";
 import { authRoutes } from "./auth-api";
 import { pageRoutes } from "./pages/routes";
@@ -33,6 +34,8 @@ export function createApp({ db, publicDir = "./public" }: AppOptions): Hono {
   const app = new Hono();
 
   app.use("*", async (c, next) => {
+    // The server's settings, as the administrators last saved them (a look at most every few seconds).
+    getSettings(db);
     const { setCookies } = await runWithRequest(c.req.raw, async () => {
       await next();
     });

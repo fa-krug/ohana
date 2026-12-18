@@ -66,7 +66,7 @@ function parseNames(raw: string | null): Record<string, string> {
 }
 
 /** The settings for the app, the region named in `lang`. `enabled`: the server imports at all
- *  (HOLIDAYS_URL). */
+ *  (the settings' holidays URL). */
 export function holidaysDto(s: HolidaySettings, lang: string, enabled: boolean): HolidaysDto {
   let status: HolidayStatus;
   if (!enabled || kindsOn(s).length === 0) status = "off";

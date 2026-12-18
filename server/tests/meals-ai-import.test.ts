@@ -18,6 +18,8 @@ import { resolveMediaPath } from "@/lib/meals/images/storage";
 import { BASE, type AssistantTest, assistantTest, configure, fakeFetch, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { MOCK_PNG } from "@/lib/test/mock-ai";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 type Res = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -308,11 +310,11 @@ describe("POST /meals/recipes/import", () => {
   it("is off with the assistant", async () => {
     const { t, call } = setup();
     await configure(t);
-    process.env.DISABLED_MODULES = "assistant";
+    overrideSettings({ modules: { disabled: ["assistant"] } });
     try {
       expect((await call("POST", IMPORT, { url: PAGE_URL })).status).toBe(404);
     } finally {
-      delete process.env.DISABLED_MODULES;
+      resetSettings();
     }
   });
 });

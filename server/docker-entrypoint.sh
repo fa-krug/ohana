@@ -4,7 +4,8 @@
 #                                        the API and the sign-in pages.
 #   worker:                              the background worker (waits until the server has migrated).
 #   setup-link <email>:                  prints a new setup link for an account.
-#   restore-s3 [--date YYYY-MM-DD]:      brings the backup in S3-compatible storage (BACKUP_S3_*)
+#   restore-s3 [--date YYYY-MM-DD] [--endpoint … --bucket … --region … --prefix … --access-key-id …]:
+#                                        brings the backup in S3-compatible storage (flags, BACKUP_S3_* or questions)
 #                                        back into an empty data volume.
 # Any failure exits non-zero so the container refuses to start (no half-migrated DB served).
 set -e

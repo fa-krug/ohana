@@ -1,4 +1,4 @@
-// Encryption of what goes to the bucket (BACKUP_S3_ENCRYPTION_KEY): AES-256-GCM over a stream, so a
+// Encryption of what goes to the bucket (the backup's encryption key): AES-256-GCM over a stream, so a
 // file of any size never has to be in memory, and nothing is used that wasn't authenticated.
 //
 //   object  = header, chunk 0, chunk 1, …, last chunk
@@ -24,7 +24,7 @@ const TAG_BYTES = 16;
 
 /** The object can't be read: another key, or its bytes were changed or cut off. */
 export class DecryptError extends Error {
-  constructor(message = "Can't be decrypted: another BACKUP_S3_ENCRYPTION_KEY, or the object is damaged") {
+  constructor(message = "Can't be decrypted: another encryption key, or the object is damaged") {
     super(message);
     this.name = "DecryptError";
   }

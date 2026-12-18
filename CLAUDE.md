@@ -37,8 +37,8 @@ npm run db:generate   # Drizzle migration from lib/db/schema.ts changes
 npm run db:migrate    # apply migrations to DATABASE_FILE (default ./data/ohana.db), then db:seed
 npm run db:seed       # load the shared units + ingredients (idempotent; also run at server boot)
 npm run setup-link -- <email>   # print a new setup link for an account
-npm run restore-s3 -- [--date YYYY-MM-DD]   # the S3 backup (BACKUP_S3_*) back into an empty data folder
-npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + worker need AI_ALLOW_PRIVATE_ENDPOINT=1)
+npm run restore-s3 -- [--date YYYY-MM-DD] [--endpoint … --bucket … --region … --prefix … --access-key-id …]   # the S3 backup back into an empty data folder (flags, BACKUP_S3_* or questions)
+npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the setting services.aiAllowPrivateEndpoint)
 ```
 
 ## Architecture
@@ -48,10 +48,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   WAL). Schema in `lib/db/schema.ts`, migrations in `drizzle/`. No React, no Tailwind.
 - **Two processes, one image:** `docker-entrypoint.sh server` (alias `web`) migrates then serves
   `http/index.ts`; `docker-entrypoint.sh worker` runs `worker/index.ts` (waits for the
-  migrations, then loops every `APPT_TICK_SECONDS` (15): the appointment `SearchRunner`, and
-  every `WORKER_TICK_SECONDS` (60) `lib/maintenance/cleanup.ts`, the nightly
+  migrations, takes over the environment and re-reads the settings with every turn of its loop; every
+  `advanced.apptTickSeconds` (15): the appointment `SearchRunner`, and every `advanced.workerTickSeconds` (60) `lib/maintenance/cleanup.ts`, the nightly
   `lib/maintenance/backup.ts`, `lib/notifications/daily.ts`, `lib/health/notify.ts` and the `S3BackupRunner`; the loop itself ticks every
-  `ASSISTANT_TICK_MS` (1000) for the assistant's `ChatRunner`, the meals' `ImportRunner` and the
+  `advanced.assistantTickMs` (1000) for the assistant's `ChatRunner`, the meals' `ImportRunner` and the
   calendar's `HolidayRunner`, the knowledge base's `KnowledgeRunner`, `KnowledgeCardRunner` and `KnowledgeScanRunner` and the changed files' `FilesPushRunner`;
   turned-off modules' runners don't run; the same tick runs finance's `BankSyncRunner`). `docker-entrypoint.sh setup-link <email>` prints a setup link, `restore-s3` restores the S3 backup. Long-running jobs
   (appointment searches, assistant turns, notifications) belong in the worker, never in a
@@ -180,7 +180,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `lib/calendar/export-file.ts`; family-planner's Clone isn't ported); the overview shows
   `lib/calendar/summary.ts`.
 - **Holidays (`lib/calendar/holidays/`):** public and / or school holidays of the family's region
-  imported as day entries. `openholidays.ts` (OpenHolidays client, `HOLIDAYS_URL`, default
+  imported as day entries. `openholidays.ts` (OpenHolidays client, the setting `services.holidaysUrl`, default
   openholidaysapi.org, empty = off, `GET /api/v1/server` `holidays`; `parseHolidays` keeps only
   FullDay `Public` / `School` ones; `appliesTo`: nationwide, or a subdivision S with region
   `=== S` or starting with `S-`), `region.ts` (Photon reverse look-up of the home coordinates →
@@ -435,7 +435,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `notify.ts` is the "assistant turn finished" notification (`RunnerEnv.turnEnded`
   from the `ChatRunner`; `chats.seen_at`, set every 15 s by a follower, says someone looks).
   `net.ts` refuses private addresses (`AiEnv.modelNet` may allow them for the endpoint with
-  `AI_ALLOW_PRIVATE_ENDPOINT`). `toolsFor` leaves out the tools of turned-off modules
+  `services.aiAllowPrivateEndpoint`). `toolsFor` leaves out the tools of turned-off modules
   (`toolEnabled`). **Knowledge** (phase 12): `search_knowledge` / `read_knowledge` (with the card's `values`, as many as fit, `moreValues`) /
   `knowledge_values` (`lib/knowledge/values.ts` `findKnowledgeValues`: the documents' values by name /
   group word beginnings, person, document, days (the value's own, else the document's), oldest
@@ -460,7 +460,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   `npm run mock-ai` serves the mock for trying it out.
 - **Secrets (`lib/secrets.ts`):** `SecretBox` (port of family-planner's): AES-256-GCM,
   `v1:<base64 iv+ciphertext+tag>`, keyed by `ENCRYPTION_KEY` or else HKDF(`AUTH_SECRET`,
-  info "ohana-secrets"). `getSecretBox()` for channel tokens / SMTP passwords and the AI / search keys. Stored secrets never go back to the browser: DTOs say `hasToken`, a blank field on
+  info "ohana-secrets"). `getSecretBox()` for channel tokens / SMTP passwords, the AI / search keys and the server settings' secrets (the backup's S3 secret and encryption key). Stored secrets never go back to the browser: DTOs say `hasToken`, a blank field on
   edit keeps the stored value.
 - **Notifications (`lib/notifications/`), family-wide:** `notification_channels` (Pushbullet,
   Pushover, Telegram, email/SMTP, ntfy; `token` sealed). `channels.ts` CRUD (editors),
@@ -474,7 +474,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   devices (`lib/push`); `notifyEvent` passes the pref's `app`, `notifyRun` the search's
   `notifyApp`, the assistant's turn notification only the chat user's devices.
 - **Push to the app (`lib/push/`, `relay/`, phase 9):** APNs needs the app developer's key, so
-  every server sends through fa-krug's relay (`PUSH_RELAY_URL`, default
+  every server sends through fa-krug's relay (the setting `services.pushRelayUrl`, default
   `https://ohana-push.fa-krug.de`, empty = off; `GET /api/v1/server` `push: { relay } | null`).
   The app registers its APNs token with the relay (`POST /v1/register` → sealed `relayToken`),
   then `PUT /api/v1/me/push` (`lib/push/app-routes.ts`, on the account router) gives the server
@@ -528,7 +528,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   (`tasks.ts`, `runner.ts`): `dueSearches` + `claimSearch` (a compare-and-swap UPDATE that
   takes a lease `locked_until`, clears `run_requested_at` and advances `next_run_at`, so no
   search runs twice), `runClaimed` (pipeline → notify → re-anchor → release), runs are started
-  without awaiting (max `APPT_MAX_CONCURRENT`); stale RUNNING runs are marked interrupted at
+  without awaiting (max `advanced.apptMaxConcurrent`); stale RUNNING runs are marked interrupted at
   start, runs older than 30 days pruned daily. "Run now" only sets `run_requested_at`. Tables
   `appt_*` (`lib/db/schema/appointments.ts`); the family's home address (`families.home_*`,
   `lib/families/home.ts`, Photon-geocoded) gives the distance on the slot page. App routes in
@@ -604,18 +604,21 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   hash, 507 disk full (`diskFull`). `http/index.ts` gives a request 30 min. A deleted family is marked in
   `deleted_families` until its folders are gone (`finishFamilyDeletions`).
 - **Backups (`lib/maintenance/`):** `backup.ts` writes the nightly database copy to `backups/`.
-  **S3** (`s3/`, `BACKUP_S3_*`, off without them, half a setup is recorded as an error): `S3BackupRunner`
-  every slow tick, one run at a time: files of `MEDIA_ROOT` the bucket doesn't have (`backup_objects`
+  **S3** (`s3/`, the settings' `backup.s3`, off without them, half a setup is recorded as an error; read at
+  every tick, another target starts a full run): `S3BackupRunner` every slow tick, one run at a time: files of `MEDIA_ROOT` the bucket doesn't have (`backup_objects`
   remembers; not `knowledge/`, `assistant/`, hidden, `.tmp`), then the newest nightly copy or, when files changed and the last
   went up over an hour ago, one made now (`copies.ts`), always chosen before the files are listed and sent after them.
   A full run (start, new nightly copy, daily) compares with the bucket and prunes: gone here for 30 days and
-  in no kept copy (`BACKUP_KEEP` nightly, 5 between). `missing.ts`: what the database has but the disk
+  in no kept copy (`backup.keep` nightly, 5 between). `missing.ts`: what the database has but the disk
   doesn't is never "gone" but fetched back; an empty media folder (an unmounted disk) is an error.
   `crypto.ts`: AES-256-GCM in chunks, per-object key, names hidden by HMAC, a folder per key
   (`encrypted-<key id>/`). `client.ts` / `sigv4.ts`: own S3 client over fetch (no SDK). `problem.ts`: what
   members may read (`GET /knowledge/status` `backup`: `backup_state.problem`, a code with its numbers the app
   puts into words, `KnowledgeProblemText.swift`, and `error`, the same as an English sentence for older apps) has no path,
-  id or address; the log has them. `restore.ts` (`scripts/restore-s3.ts`): only into a folder without a database, the
+  id or address; the log has them. `check.ts`: the admin's connection test (put, get, list, delete one object;
+  `connectionProblem` adds `key_refused`, `no_bucket`, `wrong_region`); `status.ts` `backupStatus` (members'
+  `/knowledge/status` and `GET /admin/backup`). `restore.ts` (`scripts/restore-s3.ts`: the storage from flags,
+  `BACKUP_S3_*` (read only there) or questions, secrets without echo): only into a folder without a database, the
   database gets its name last, hashes checked, epochs renewed, unknown contents into "Recovered". A new
   folder under `MEDIA_ROOT` is backed up unless it's in `TEMPORARY_FOLDERS`; a new column with a path into it
   belongs in `missing.ts` `PHOTOS`. Tests: a fake bucket, `lib/test/s3.ts`; files: `lib/test/files.ts`.
@@ -666,12 +669,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   set, failed ⇔ `error`, else pending; a missing document listed again gets its status back from
   that (`restoredStatus`). Whatever makes a document pending again (new text, reindex, un-exclude,
   back from missing) clears the lease and `attempts`. `runner.ts` `KnowledgeRunner` (worker, like
-  the `ImportRunner`; `KNOWLEDGE_MAX_CONCURRENT`, 2): claims pending documents by CAS + run token,
+  the `ImportRunner`; `advanced.knowledgeMaxConcurrent`, 2): claims pending documents by CAS + run token,
   `chunk.ts` `chunkPages` (about 1 000 characters at paragraph / line / sentence boundaries, at
   most 1 500, never across pages), writes chunks + ready (or failed) in one immediate transaction
   that checks the token; a lost run runs once more, then is failed. New chunks (and new text,
   reindex, un-exclude: `CARD_RESET`) empty the card, `card_status` pending (none without chunks).
-  `card-runner.ts` `KnowledgeCardRunner` (same pattern, `KNOWLEDGE_CARD_CONCURRENT`, 1; off without
+  `card-runner.ts` `KnowledgeCardRunner` (same pattern, `advanced.knowledgeCardConcurrent`, 1; off without
   the assistant) claims ready documents with a pending card only of families whose AI is set up
   and whose folder has `ai_scans` on (`card.ts` `cardsOn`, status `cards`: the app's one switch
   *Read with the assistant*, off by default; the others wait), round-robin: one per family at a time, new cards (no summary yet) before
@@ -706,7 +709,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   document; 409 stale hash / excluded / missing / scans off / setting off without `force`; agent
   tokens 403 here and on the PATCH) stores the picture under `MEDIA_ROOT/knowledge/<familyId>/`
   and a `kb_page_scans` row (`scans.ts`, `scan-files.ts`); the worker's `KnowledgeScanRunner`
-  (`scan-runner.ts`, `KNOWLEDGE_SCAN_CONCURRENT` 1, the card runner's pattern and backoff; not
+  (`scan-runner.ts`, `advanced.knowledgeScanConcurrent` 1, the card runner's pattern and backoff; not
   forced ones only while the setting is on) sends it with the device's OCR text as a hint to the
   family's model (`transcribe.ts`: the page as Markdown, tables as tables, `[?]`, the page and hint
   are data) and replaces that page's text: `ai_pages` gets the page, the document pending again with
@@ -759,7 +762,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   ≤ 8 base64 JPEG / PNG pages to the family's AI with the name, birthday and codes, one completion;
   `parseScanAnswer` keeps codes of the member's age, no future dates or dates before the birth,
   `known` when recorded; nothing saved; `ai: false` without the AI); changes answer the member's new
-  state. `notify.ts` `healthNotifications` (worker, from `NOTIFY_HOUR`): a window that opened in the
+  state. `notify.ts` `healthNotifications` (worker, from `notifications.notifyHour`): a window that opened in the
   last 14 days and a check-up's closing in ≤ 28 days (windows > 42 days), once each
   (`health_notified`), pushed to app devices only (`channelIds: []`): `recipientsFor`, a member with an account from `ADULT_AGE` (18) gets their own and nobody else, everyone else's go to the editors (plus a child's own account); the member's own push says "Your vaccination / check-up: …" (`ownVaccination` / `ownCheckup`), the others' "… for <name>", link
   `/f/{id}/health/{memberId}`. Assistant `tools/health.ts`: `get_health`, `record_health`,
@@ -799,7 +802,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   - *Notifications:* `notification_prefs` (family + event: enabled, `channel_ids` JSON or
     null = all, `state` JSON memory). `lib/notifications/prefs.ts` (`getPrefs`, `setPref`,
     `notifyEvent`; events and defaults in `prefs-shared.ts`; `weekly_digest`: see Week ahead), `daily.ts` (`checkCoverage`
-    from `NOTIFY_HOUR`: once a day, only when a gap day wasn't told before; server-local
+    from `notifications.notifyHour`: once a day, only when a gap day wasn't told before; server-local
     days). `notifyRun` skips when `appointment_found`
     is off.
   - *Overview:* `lib/families/dashboard.ts` (`familyDashboard`, `GET /overview`; no searches
@@ -813,12 +816,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
     `drivers_needed` (children by birthday), `birthday_away`, `unassigned_overlap`; who an event
     is for comes from its `person` text (`attribution.ts` against `familyNames`), travel is an
     estimate (`travel.ts`) over event locations the worker geocodes with Photon into `geo_places`
-    (`geo.ts`, at most 25 per family and day, `DIGEST_GEOCODE=0` off; requests read the cache
+    (`geo.ts`, at most 25 per family and day, `notifications.digestGeocode` false: off; requests read the cache
     only). `digest.ts`: `buildDigest` (`GET /digest?today=`, `routes.ts`; editors hide an issue
     with `POST /digest/dismiss {key}`, `DELETE /digest/dismiss/{key}`, `digest_dismissals`),
     the overview's `weekAhead`, the assistant's `check_schedule` (`tools/schedule.ts`) and the
-    `weekly_digest` notification (`weeklyDigests` in the worker on `DIGEST_WEEKDAY` from
-    `DIGEST_HOUR`: channels get everything, each account's app only its own issues, the
+    `weekly_digest` notification (`weeklyDigests` in the worker on `notifications.digestWeekday` from
+    `digestHour`: channels get everything, each account's app only its own issues, the
     children's and unassigned ones). App: `Features/Overview/WeekAhead*.swift` (route
     `.weekAhead`, `/f/{id}/digest`; the sentence per kind is the app's, `WeekAheadText`).
   - *Search:* `lib/families/search.ts` (`searchFamily`, `GET /search?q=&today=&limit=`): recipes,
@@ -854,7 +857,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   request's signal aborted, i.e. the client went away; with `background: true`, the share
   extension's, it answers 202 at once: `import-queue.ts` saves a `recipe_imports` row (input
   JSON, the starter's language, lease), the worker's `ImportRunner` runs `importRecipe` (claim by
-  CAS + run token, at most `IMPORT_MAX_CONCURRENT`, a lost lease runs once more, then failed),
+  CAS + run token, at most `advanced.importMaxConcurrent`, a lost lease runs once more, then failed),
   deletes the row when done and pushes to the starter's devices; failed ones stay for
   `GET /meals/recipes/imports`, `…/imports/{id}/retry`, DELETE, cleanup after 7 days;
   `POST …/import/preview` reads the page without the AI: Recipe JSON-LD or not), `stream.ts` (the NDJSON stream
@@ -866,12 +869,33 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   pages (`getI18n()`, `pages.*`, `auth.*`, `invite.*`, `onboarding.*`) and the notifications
   (`lib/notifications/locale.ts`). Tests check that both files have the same keys and that
   every literal `t("…")` key in `http/` and `lib/` exists. The app has its own strings.
+- **Server settings (`lib/settings/`):** what administrators change in the app (Settings → Administration,
+  *Verwaltung*) instead of the environment, which keeps only the secrets and what the server needs before it
+  opens its database (`AUTH_SECRET`, `ENCRYPTION_KEY`, `APP_URL`, `WEBAUTHN_RP_ID` / `_ORIGIN`, `PORT`, `HOST`,
+  `DATABASE_FILE`, `MEDIA_ROOT`, `BACKUP_DIR`, `NODE_ENV`, the container's `TZ`). `schema.ts`: every setting
+  as a leaf (key "backup.keep", zod schema that also cleans, default = the old env default, the env variable it
+  was, `secret`), `ServerSettings` (secrets open, in memory only) / `PublicSettings` (`hasSecretAccessKey`,
+  `hasEncryptionKey`, `encryptionKeyId`). Table `server_settings` (migration `0047`): key → JSON, `updated_at`
+  (only grows), `updated_by_id`; secrets sealed with `getSecretBox()`; rows never deleted. `store.ts`:
+  `getSettings(db)` (cached per db, a look at count + newest `updated_at` at most every `SETTINGS_CHECK_MS`
+  2 s), `saveSettings` (deep partial, `checkPatch`: 400 `SettingsError` naming each field, the storage only
+  whole, an encryption key changed only with `confirmEncryptionKeyChange` (409)), `publicSettings`.
+  `current.ts` `serverSettings()`: what code without a db reads (`moduleEnabled`, the relay, concurrencies,
+  hours, `getRpName`); the server loads them before each request (`http/app.ts`), the worker with each
+  turn; `manageTimeZone()` (both processes) sets `process.env.TZ` from `timeZone` (default: the container's).
+  `env.ts` `takeOverEnvironment` (both at start): an env value of a moved setting without a row and not the
+  default is written once (`ON CONFLICT DO NOTHING`) and logged, afterwards ignored with a warning. Runners
+  read their concurrency at each tick (a getter; tests pass `maxConcurrent`). Admin routes
+  `lib/admin/settings-routes.ts`: `GET|PATCH /admin/settings` (`{settings, defaults}` / `{settings}`, 400
+  `{error, fields}`), `POST /admin/settings/backup/test` (`{ok, problem}`), `GET /admin/backup`. Tests:
+  `resetSettings()` (store) after each, `overrideSettings(patch)` (current) for a test's values,
+  `setSettings(db, patch)` to save, `settingsWith(patch)` for pure functions.
 - **Server info and modules (`lib/server-info.ts`):** `GET /api/v1/server` (public) →
   `{ name, version (OHANA_VERSION, else package.json), apiVersion: API_VERSION, modules, push, holidays, files }`.
   The app requires its `requiredAPIVersion` (apple `Core/Models/ServerInfo.swift`); raise
   `API_VERSION` only for a change an older app can't handle — otherwise the API only grows.
-  `DISABLED_MODULES` (finance, meals, appointments, chores, assistant, knowledge, health; never calendar):
-  `moduleEnabled()`; `moduleOfFamilyPath` maps family API paths (finance, meals / recipes,
+  The settings' `modules.disabled` (finance, meals, appointments, chores, assistant, knowledge, health; never calendar):
+  `moduleEnabled()` (`lib/modules.ts` has the lists); `moduleOfFamilyPath` maps family API paths (finance, meals / recipes,
   appointments, chores, ai / agent, knowledge, health) for `handleDisabledModules`; the worker, the dashboard's searches, `mealsAi` and the assistant's tools check it.
 - **Native app (`apple/`):** SwiftUI, one source tree `apple/Ohana/` for two XcodeGen targets
   (`Ohana` iOS 26, `Ohana-macOS` macOS 26; `project.yml`, the `.xcodeproj` is generated and not
@@ -1370,6 +1394,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (server + w
   columns, the system prompt in `chat.ts`), do its changes return undo steps, and are viewers
   and `allow_writes: false` still limited to the reading tools? A feature the user can't ask the
   assistant about is unfinished.
+- **A new server-wide setting goes into `lib/settings/schema.ts`** (a leaf with its default, range and
+  description; the admin API and the app's administration show it), read through `serverSettings()` /
+  `getSettings(db)` where it is used, so a change applies without a restart. Never a new `process.env`
+  read, except for a secret or something needed before the database opens.
 - Tests use an in-memory database with all migrations (`lib/test/db.ts`), factories in
   `lib/test/factories.ts` (appointments: `lib/test/appointments.ts`), fixtures in
   `tests/fixtures/`, and a software passkey (`lib/test/authenticator.ts`) so WebAuthn flows

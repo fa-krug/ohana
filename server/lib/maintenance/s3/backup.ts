@@ -1,4 +1,4 @@
-// The backup to S3-compatible storage (BACKUP_S3_*), run by the worker. Incremental: one run
+// The backup to S3-compatible storage (the server's settings, Settings → Administration), run by the worker. Incremental: one run
 // uploads the files of MEDIA_ROOT the bucket doesn't have yet and then the newest nightly database
 // copy, or, when files changed since the last copy and an hour has gone by, one made now (copies.ts).
 // That copy is chosen (made) before the files are listed and goes up after them, so whatever a
@@ -16,6 +16,7 @@
 //
 // What members get to see of a problem is problem.ts; the rest is in the log.
 
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -27,7 +28,9 @@ import { FILES_DIR } from "@/lib/knowledge/files/blobs";
 import { mediaRoot } from "@/lib/meals/images/config";
 import { JobRunner } from "@/lib/settle";
 import { type S3ClientOptions, S3Client, S3Error } from "./client";
-import { type BackupS3Config, backupConfig, configWarnings } from "./config";
+import { serverSettings } from "@/lib/settings/current";
+import { type BackupS3Config, backupConfigOf, configWarnings } from "./config";
+import { keyId } from "./crypto";
 import { BETWEEN_KEEP, BETWEEN_MS, type BetweenCopy, type DatabaseCopy, copySignature, databaseCopy, filesSignature, makeBetweenCopy } from "./copies";
 import { fetchBack, isReferred, lackingContents, looksUnmounted, neededFiles } from "./missing";
 import { isMarkedMediaRoot, listMedia, markMediaRoot, type MediaFile } from "./media";
@@ -346,7 +349,7 @@ async function compare(
   if (opts.config.encryptionKey) {
     // Never deleted by itself: until the encrypted backup is complete it is the only one.
     for await (const _ of client.list("media/")) {
-      log("the bucket still holds an unencrypted backup from before BACKUP_S3_ENCRYPTION_KEY was set (media/ and db/): delete it once the encrypted one is complete");
+      log("the bucket still holds an unencrypted backup from before the encryption key was set (media/ and db/): delete it once the encrypted one is complete");
       break;
     }
   }
@@ -389,8 +392,9 @@ async function prune(opts: BackupRunOptions, objects: BackupObjects, copies: Dat
 
 export interface S3BackupRunnerOptions {
   backupDir: string;
-  keep: number;
-  /** Default: from the environment. */
+  /** Database copies kept. Default: the settings' `backup.keep`, read at each run. */
+  keep?: number;
+  /** Default: the server's settings (`backup.s3`), read at every tick: a change applies at the next one. */
   config?: () => BackupS3Config | null;
   /** For the client (tests: a fake bucket's fetch, no waiting). */
   client?: Omit<S3ClientOptions, "signal" | "now">;
@@ -398,10 +402,22 @@ export interface S3BackupRunnerOptions {
   log?: (msg: string) => void;
 }
 
+/** Tells two settings apart without keeping a secret in it. */
+function signatureOf(config: BackupS3Config | null): string {
+  if (!config) return "off";
+  const { secretAccessKey, encryptionKey, ...rest } = config;
+  const hash = (v: string) => createHash("sha256").update(v).digest("hex").slice(0, 16);
+  return JSON.stringify({ ...rest, secret: hash(secretAccessKey), key: encryptionKey ? keyId(encryptionKey) : null });
+}
+
 /** The worker's part: `tick` (once a minute) starts a run unless one is going or the last one failed
- *  too recently, WITHOUT awaiting it. Never throws; what failed is in `backup_state`. */
+ *  too recently, WITHOUT awaiting it. Never throws; what failed is in `backup_state`. The settings are
+ *  read at every tick: other ones (another bucket, key or folder) start with a full run, which compares
+ *  with what that bucket holds (another encryption key: a folder of its own, objects.ts). */
 export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
-  private readonly config: BackupS3Config | null = null;
+  private config: BackupS3Config | null = null;
+  /** The settings the runner last went by ("off", "error:…", or their signature); null: none yet. */
+  private signature: string | null = null;
   private readonly now: () => Date;
   private readonly log: (msg: string) => void;
   private failures = 0;
@@ -414,22 +430,57 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
     super();
     this.now = opts.now ?? (() => new Date());
     this.log = opts.log ?? ((m) => console.log(`[backup] ${m}`));
+  }
+
+  private get keep(): number {
+    return this.opts.keep ?? serverSettings().backup.keep;
+  }
+
+  /** The settings to go by now; logs (and records) when they changed. */
+  private current(): BackupS3Config | null {
+    let config: BackupS3Config | null;
+    let signature: string;
+    let error: unknown = null;
     try {
-      this.config = (opts.config ?? backupConfig)();
-      if (this.config) {
-        this.log(`to ${new URL(this.config.endpoint).host}, bucket ${this.config.bucket}${this.config.encryptionKey ? ", encrypted" : ", not encrypted (BACKUP_S3_ENCRYPTION_KEY)"}`);
-        for (const warning of configWarnings(this.config)) this.log(`warning: ${warning}`);
-        if (opts.keep <= 0) this.log("warning: without database copies (BACKUP_KEEP=0) only the files are backed up, and can't be restored to a working server");
-      }
+      config = (this.opts.config ?? (() => backupConfigOf(serverSettings().backup.s3)))();
+      signature = signatureOf(config);
     } catch (err) {
-      this.fail(new BackupProblem({ code: "not_set_up" }, logMessage(err)));
+      config = null;
+      error = err;
+      signature = `error:${logMessage(err)}`;
     }
+    if (signature === this.signature) return this.config;
+    const before = this.signature;
+    this.signature = signature;
+    this.config = config;
+    if (error) {
+      this.fail(new BackupProblem({ code: "not_set_up" }, logMessage(error)));
+      return null;
+    }
+    if (config) {
+      // Another target: compare with what it holds, now.
+      this.lastFull = 0;
+      this.failures = 0;
+      this.notBefore = 0;
+      this.log(`to ${new URL(config.endpoint).host}, bucket ${config.bucket}${config.encryptionKey ? ", encrypted" : ", not encrypted (no encryption key)"}`);
+      for (const warning of configWarnings(config)) this.log(`warning: ${warning}`);
+      if (this.keep <= 0) this.log("warning: without database copies (keep 0) only the files are backed up, and can't be restored to a working server");
+    } else if (before !== null) {
+      this.log("turned off");
+      try {
+        saveState(this.db, problemColumns(null), this.now());
+      } catch (e) {
+        this.log(`couldn't record it: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return config;
   }
 
   /** Returns whether a run was started. */
   tick(now = this.now()): boolean {
-    if (!this.config || this.stopped || this.running.size || now.getTime() < this.notBefore) return false;
-    const config = this.config;
+    if (this.stopped || this.running.size) return false;
+    const config = this.current();
+    if (!config || now.getTime() < this.notBefore) return false;
     const abort = new AbortController();
     this.running.set("backup", { abort });
     this.done.set("backup", this.run(config, abort.signal, now).finally(() => {
@@ -444,7 +495,7 @@ export class S3BackupRunner extends JobRunner<{ abort: AbortController }> {
       const full = started.getTime() - this.lastFull >= DAY_MS;
       const done = await runBackup({
         db: this.db, config, full, client: new S3Client(config, { ...this.opts.client, signal, now: this.now }),
-        mediaRoot: mediaRoot(), backupDir: this.opts.backupDir, keep: this.opts.keep, now: this.now, log: this.log, tried: this.tried, unheard: this.unheard,
+        mediaRoot: mediaRoot(), backupDir: this.opts.backupDir, keep: this.keep, now: this.now, log: this.log, tried: this.tried, unheard: this.unheard,
       });
       if (full) this.lastFull = started.getTime();
       this.failures = 0;

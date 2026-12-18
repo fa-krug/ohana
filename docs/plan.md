@@ -655,6 +655,19 @@ bugs the tests had missed (the format tags come in, what a file in the trash mus
   shared), and the Mac's search asking the server.
 - A backup to a real bucket and a restore from it onto another machine.
 
+### Server settings in the app
+
+The environment keeps only the secrets and what the server needs before it can open its database
+(`AUTH_SECRET`, `ENCRYPTION_KEY`, `APP_URL`, `WEBAUTHN_RP_ID` / `_ORIGIN`, `PORT`, `HOST`, `DATABASE_FILE`,
+`MEDIA_ROOT`, `BACKUP_DIR`, the container's `TZ`). Every other variable mentioned in this plan
+(`DISABLED_MODULES`, `BACKUP_*`, `BACKUP_S3_*`, `PUSH_RELAY_URL`, `HOLIDAYS_URL`, `NOTIFY_HOUR`,
+`DIGEST_*`, `AI_ALLOW_PRIVATE_ENDPOINT`, `WEBAUTHN_RP_NAME`, the worker's `*_TICK_*` / `*_CONCURRENT` /
+`APPT_*`) is now a server setting administrators change in the app (Settings → Administration), stored
+in `server_settings` (`server/lib/settings/`, secrets sealed), seen by the server and the worker within
+seconds. At the first start the environment's values are taken over once; afterwards they're ignored
+with a warning. `restore-s3` takes the storage from flags, `BACKUP_S3_*` or questions, as the settings
+are in the database it restores. The time zone is a setting too (default: the container's `TZ`).
+
 ### Phase 12: the knowledge base
 
 The family's paperwork (contracts, insurance policies, letters, medical reports, manuals) lives

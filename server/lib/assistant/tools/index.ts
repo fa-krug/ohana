@@ -73,7 +73,7 @@ const TOOL_MODULE: Record<string, ModuleName> = Object.fromEntries([
   ...Object.keys(noteTools).map((n) => [n, "knowledge"]),
 ]);
 
-/** Whether a tool's module is on (DISABLED_MODULES). */
+/** Whether a tool's module is on (the server's settings, `modules.disabled`). */
 export function toolEnabled(name: string): boolean {
   const m = TOOL_MODULE[name];
   return !m || moduleEnabled(m);

@@ -1,7 +1,12 @@
-// The settings of the backup to S3-compatible storage (BACKUP_S3_*). Off while nothing is set;
-// half a setup is an error, never a silent "off": a backup nobody makes is worse than none set up.
+// The settings of the backup to S3-compatible storage, as the backup uses them: from the server's
+// settings (Settings → Administration in the app, lib/settings/), or for the restore, whose database
+// isn't there yet, from the environment (BACKUP_S3_*) or its flags (scripts/restore-s3.ts). Off while
+// nothing is set; half a setup is an error, never a silent "off": a backup nobody makes is worse than
+// none set up.
 
 import { isPrivateAddress } from "@/lib/assistant/net";
+import { serverSettings } from "@/lib/settings/current";
+import { encryptionKeyBytes, type ServerSettings } from "@/lib/settings/schema";
 
 export interface BackupS3Config {
   /** The service's address without a slash at the end, e.g. https://s3.eu-central-1.amazonaws.com. */
@@ -18,67 +23,113 @@ export interface BackupS3Config {
   encryptionKey: Buffer | null;
 }
 
-type Env = Record<string, string | undefined>;
-
-const REQUIRED = [
-  "BACKUP_S3_ENDPOINT", "BACKUP_S3_BUCKET", "BACKUP_S3_ACCESS_KEY_ID", "BACKUP_S3_SECRET_ACCESS_KEY",
-] as const;
-
-const value = (env: Env, name: string) => env[name]?.trim() ?? "";
-
-/** 32 random bytes as base64 (`openssl rand -base64 32`) or hex (`openssl rand -hex 32`). */
-function parseKey(raw: string): Buffer | null {
-  if (!raw) return null;
-  const key = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw, "base64");
-  if (key.length !== 32) {
-    throw new Error("BACKUP_S3_ENCRYPTION_KEY must be 32 random bytes: openssl rand -base64 32");
-  }
-  return key;
+/** The settings as text ("": not set). */
+export interface BackupS3Input {
+  endpoint: string;
+  bucket: string;
+  region: string;
+  prefix: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  pathStyle: boolean;
+  encryptionKey: string;
 }
 
+type Labels = Record<keyof BackupS3Input, string>;
+
+const ENV_LABELS: Labels = {
+  endpoint: "BACKUP_S3_ENDPOINT", bucket: "BACKUP_S3_BUCKET", region: "BACKUP_S3_REGION", prefix: "BACKUP_S3_PREFIX",
+  accessKeyId: "BACKUP_S3_ACCESS_KEY_ID", secretAccessKey: "BACKUP_S3_SECRET_ACCESS_KEY", pathStyle: "BACKUP_S3_PATH_STYLE",
+  encryptionKey: "BACKUP_S3_ENCRYPTION_KEY",
+};
+
+/** The names the app shows. */
+const SETTING_LABELS: Labels = {
+  endpoint: "endpoint", bucket: "bucket", region: "region", prefix: "prefix", accessKeyId: "access key ID",
+  secretAccessKey: "secret access key", pathStyle: "path style", encryptionKey: "encryption key",
+};
+
+const REQUIRED = ["endpoint", "bucket", "accessKeyId", "secretAccessKey"] as const;
+
 /** The settings, or null when the backup isn't set up at all. Throws, without naming a secret's
- *  value, when only a part is set or something can't be right. */
-export function backupConfig(env: Env = process.env): BackupS3Config | null {
-  const missing = REQUIRED.filter((name) => !value(env, name));
-  // A key alone counts too: whoever made one believes there is a backup.
-  if (missing.length === REQUIRED.length && !value(env, "BACKUP_S3_ENCRYPTION_KEY")) return null;
-  if (missing.length) throw new Error(`The backup isn't set up completely: ${missing.join(", ")} missing`);
+ *  value, when only a part is set or something can't be right. `keyCounts`: an encryption key alone
+ *  is half a setup (from the environment: whoever made one believes there is a backup); in the app's
+ *  settings it is kept while the backup is off. */
+export function makeBackupConfig(input: BackupS3Input, labels: Labels, keyCounts: boolean): BackupS3Config | null {
+  const value = (k: keyof BackupS3Input) => String(input[k] ?? "").trim();
+  const missing = REQUIRED.filter((k) => !value(k));
+  if (missing.length === REQUIRED.length && !(keyCounts && value("encryptionKey"))) return null;
+  if (missing.length) throw new Error(`The backup isn't set up completely: ${missing.map((k) => labels[k]).join(", ")} missing`);
 
   let endpoint: URL;
   try {
-    endpoint = new URL(value(env, "BACKUP_S3_ENDPOINT"));
+    endpoint = new URL(value("endpoint"));
   } catch {
-    throw new Error("BACKUP_S3_ENDPOINT must be an address like https://s3.example.com");
+    throw new Error(`${labels.endpoint} must be an address like https://s3.example.com`);
   }
   if (endpoint.protocol !== "https:" && endpoint.protocol !== "http:") {
-    throw new Error("BACKUP_S3_ENDPOINT must start with https://");
+    throw new Error(`${labels.endpoint} must start with https://`);
   }
   if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
-    throw new Error("BACKUP_S3_ENDPOINT must be only the service's address, without keys or a query");
+    throw new Error(`${labels.endpoint} must be only the service's address, without keys or a query`);
   }
-  const bucket = value(env, "BACKUP_S3_BUCKET");
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(bucket)) throw new Error("BACKUP_S3_BUCKET isn't a bucket's name");
-  const prefix = value(env, "BACKUP_S3_PREFIX").replace(/^\/+|\/+$/g, "");
+  const bucket = value("bucket");
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(bucket)) throw new Error(`${labels.bucket} isn't a bucket's name`);
+  const prefix = value("prefix").replace(/^\/+|\/+$/g, "");
   if (prefix.split("/").some((part) => part === "." || part === ".." || (!part && prefix))) {
-    throw new Error("BACKUP_S3_PREFIX must be a plain folder like ohana");
+    throw new Error(`${labels.prefix} must be a plain folder like ohana`);
+  }
+  let encryptionKey: Buffer | null = null;
+  if (value("encryptionKey")) {
+    encryptionKey = encryptionKeyBytes(value("encryptionKey"));
+    if (!encryptionKey) throw new Error(`${labels.encryptionKey} must be 32 random bytes: openssl rand -base64 32`);
   }
   return {
     endpoint: `${endpoint.origin}${endpoint.pathname.replace(/\/+$/, "")}`,
     bucket,
-    region: value(env, "BACKUP_S3_REGION") || "us-east-1",
+    region: value("region") || "us-east-1",
     prefix,
-    accessKeyId: value(env, "BACKUP_S3_ACCESS_KEY_ID"),
-    secretAccessKey: value(env, "BACKUP_S3_SECRET_ACCESS_KEY"),
-    pathStyle: !/^(0|false|no|off)$/i.test(value(env, "BACKUP_S3_PATH_STYLE")),
-    encryptionKey: parseKey(value(env, "BACKUP_S3_ENCRYPTION_KEY")),
+    accessKeyId: value("accessKeyId"),
+    secretAccessKey: value("secretAccessKey"),
+    pathStyle: input.pathStyle,
+    encryptionKey,
   };
+}
+
+type Env = Record<string, string | undefined>;
+
+/** From the environment's BACKUP_S3_* (the restore; and what the first start takes over). */
+export function backupConfig(env: Env): BackupS3Config | null {
+  const v = (name: string) => env[name]?.trim() ?? "";
+  return makeBackupConfig(
+    {
+      endpoint: v(ENV_LABELS.endpoint), bucket: v(ENV_LABELS.bucket), region: v(ENV_LABELS.region), prefix: v(ENV_LABELS.prefix),
+      accessKeyId: v(ENV_LABELS.accessKeyId), secretAccessKey: v(ENV_LABELS.secretAccessKey),
+      pathStyle: !/^(0|false|no|off)$/i.test(v(ENV_LABELS.pathStyle)), encryptionKey: v(ENV_LABELS.encryptionKey),
+    },
+    ENV_LABELS,
+    true,
+  );
+}
+
+/** From the server's settings. */
+export function backupConfigOf(s3: ServerSettings["backup"]["s3"]): BackupS3Config | null {
+  return makeBackupConfig(
+    {
+      endpoint: s3.endpoint ?? "", bucket: s3.bucket ?? "", region: s3.region, prefix: s3.prefix, accessKeyId: s3.accessKeyId ?? "",
+      // leuchtfeuer:ignore gitleaks:generic-api-key field names only: the values come from the sealed settings
+      secretAccessKey: s3.secretAccessKey ?? "", pathStyle: s3.pathStyle, encryptionKey: s3.encryptionKey ?? "",
+    },
+    SETTING_LABELS,
+    false,
+  );
 }
 
 /** Whether this server backs up to S3-compatible storage: false too while the settings are
  *  incomplete or wrong (nothing is backed up then; the worker records the reason). */
-export function backupConfigured(): boolean {
+export function backupConfigured(settings: ServerSettings = serverSettings()): boolean {
   try {
-    return backupConfig() !== null;
+    return backupConfigOf(settings.backup.s3) !== null;
   } catch {
     return false;
   }
@@ -91,8 +142,8 @@ export function configWarnings(config: BackupS3Config): string[] {
   const url = new URL(config.endpoint);
   if (url.protocol === "http:" && !isLocalHost(url.hostname)) {
     warnings.push(
-      "BACKUP_S3_ENDPOINT uses http://: the backup crosses the internet "
-      + (config.encryptionKey ? "without TLS" : "unencrypted; use https:// or set BACKUP_S3_ENCRYPTION_KEY"),
+      "the endpoint uses http://: the backup crosses the internet "
+      + (config.encryptionKey ? "without TLS" : "unencrypted; use https:// or set an encryption key"),
     );
   }
   return warnings;

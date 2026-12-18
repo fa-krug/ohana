@@ -3,11 +3,11 @@
 // instead of hanging the worker. The source app had no timeout; Ohana's worker runs many
 // searches in one process, so it needs one.
 
-const DEFAULT_TIMEOUT_SECONDS = 30;
+import { serverSettings } from "@/lib/settings/current";
 
+/** The settings' `advanced.apptRequestTimeoutSeconds`. */
 export function requestTimeoutMs(): number {
-  const raw = Number(process.env.APPT_REQUEST_TIMEOUT_SECONDS);
-  return (Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TIMEOUT_SECONDS) * 1000;
+  return serverSettings().advanced.apptRequestTimeoutSeconds * 1000;
 }
 
 /** An AbortSignal that fires after the request timeout. */

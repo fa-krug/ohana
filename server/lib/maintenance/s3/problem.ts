@@ -17,6 +17,10 @@ export type Problem =
   | { code: "refused"; status: number }
   /** So many files couldn't be read. */
   | { code: "unreadable"; files: number }
+  /** The connection test (Settings → Administration): the access key or its secret is refused; the
+   *  bucket doesn't exist; the bucket is in another region (`region`, when the storage says which). */
+  | { code: "key_refused" | "no_bucket" }
+  | { code: "wrong_region"; region: string | null }
   /** The media folder is empty although files were backed up from it. */
   | { code: "media_empty" }
   /** The database has them, this server doesn't. `unmounted`: the documents' folder is empty. */
@@ -31,6 +35,8 @@ const SENTENCES = {
   unreachable: "The backup storage can't be reached",
   bad_answer: "The backup storage doesn't answer as it should",
   media_empty: "The media folder is empty: is its disk mounted?",
+  key_refused: "The backup storage refused the access key or its secret",
+  no_bucket: "The bucket doesn't exist",
 };
 
 const counted = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -40,6 +46,8 @@ export function problemText(problem: Problem): string {
   switch (problem.code) {
     case "refused":
       return `The backup storage refused it (${problem.status})`;
+    case "wrong_region":
+      return `The bucket is in another region${problem.region ? ` (${problem.region})` : ""}`;
     case "unreadable":
       return `${counted(problem.files, "file")} couldn't be backed up`;
     case "missing": {
@@ -69,6 +77,19 @@ export function publicProblem(err: unknown): Problem {
     return err.status < 300 ? { code: "bad_answer" } : { code: "refused", status: err.status };
   }
   return { code: "failed" };
+}
+
+const KEY_REFUSED = new Set(["InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "InvalidSecurity", "Unauthorized"]);
+const WRONG_REGION = new Set(["PermanentRedirect", "AuthorizationHeaderMalformed", "IllegalLocationConstraintException", "InvalidRegion"]);
+
+/** For the connection test: like publicProblem, and the storage's codes told apart further. */
+export function connectionProblem(err: unknown): Problem {
+  if (err instanceof S3Error && err.status !== 0) {
+    if (err.code === "NoSuchBucket") return { code: "no_bucket" };
+    if (WRONG_REGION.has(err.code) || (err.status >= 300 && err.status < 400)) return { code: "wrong_region", region: err.region };
+    if (KEY_REFUSED.has(err.code)) return { code: "key_refused" };
+  }
+  return publicProblem(err);
 }
 
 /** The same for the log, with everything. */

@@ -4,8 +4,8 @@ import { JamedaClient, type JamedaDoctor, type JamedaFilters, type JamedaTarget,
 import { citySlug } from "@/lib/appointments/jameda/city";
 import { ignoreKey } from "./keys";
 import type { AppointmentSource, CollectOpts, CollectOutcome, NormalizedResult, SearchRow } from "./types";
+import { serverSettings } from "@/lib/settings/current";
 
-const CONCURRENCY = Math.max(1, Number(process.env.DOCTOLIB_CONCURRENCY) || 5);
 
 export { citySlug };
 
@@ -68,7 +68,7 @@ export class JamedaSource implements AppointmentSource {
       (d) => d.hasSlots && !opts.ignored.has(ignoreKey("jameda", d.addressId, 0)),
     );
 
-    const outcomes = await mapPool(candidates, CONCURRENCY, async (d) => {
+    const outcomes = await mapPool(candidates, serverSettings().advanced.doctolibConcurrency, async (d) => {
       try {
         return { results: await slotsFor(cli, d, start, end, cutoff), matched: true };
       } catch (exc) {

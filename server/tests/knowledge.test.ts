@@ -23,6 +23,8 @@ import { ftsTerms, searchKnowledge } from "@/lib/knowledge/search";
 import { cleanup } from "@/lib/maintenance/cleanup";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const BASE = "http://ohana.test/api/v1";
 const DAY = 24 * 60 * 60 * 1000;
@@ -78,7 +80,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 /** The family's folder and an upload helper. */
@@ -198,7 +200,7 @@ describe("knowledge: access", () => {
   });
 
   it("is 404 while the module is turned off", async () => {
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     const res = await call(editorId)("GET", "/knowledge/folder");
     expect(res).toEqual({ status: 404, data: { error: "This module is turned off on this server" } });
   });
@@ -759,9 +761,9 @@ describe("knowledge: documents", () => {
     db.update(kbDocuments).set({ status: "missing" }).where(eq(kbDocuments.id, id)).run();
 
     expect(cleanup(db, new Date(NOW.getTime() + 29 * DAY)).documents).toBe(0);
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect(cleanup(db, new Date(NOW.getTime() + 31 * DAY)).documents).toBe(0);
-    delete process.env.DISABLED_MODULES;
+    resetSettings();
     expect(cleanup(db, new Date(NOW.getTime() + 31 * DAY)).documents).toBe(2);
     expect(db.select({ path: kbDocuments.path }).from(kbDocuments).all()).toEqual([{ path: "here.pdf" }]);
     expect(db.select().from(kbChunks).all()).toHaveLength(0);

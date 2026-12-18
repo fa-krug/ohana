@@ -23,6 +23,8 @@ import { ensureFolder, replaceFolder } from "@/lib/knowledge/folders";
 import { type AssistantTest, assistantTest, BASE, configure, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { eq } from "drizzle-orm";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 let current: AssistantTest[] = [];
 let dir: string;
@@ -33,7 +35,7 @@ beforeEach(() => {
 afterEach(async () => {
   await Promise.all(current.map((t) => t.stop()));
   current = [];
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
   delete process.env.MEDIA_ROOT;
   rmSync(dir, { recursive: true, force: true });
 });
@@ -149,7 +151,7 @@ describe("view_knowledge_pages: who gets it", () => {
     expect(names({ writes: true, search: false, knowledge: true })).not.toContain("view_knowledge_pages");
     expect(names({ writes: false, search: false, knowledge: true, knowledgeNotes: true })).toContain("view_knowledge_pages");
     expect(names({ writes: true, search: false, knowledgeNotes: true })).not.toContain("view_knowledge_pages");
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect(names({ writes: true, search: false, knowledge: true, knowledgeNotes: true })).not.toContain("view_knowledge_pages");
   });
 

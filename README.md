@@ -96,7 +96,7 @@ npm run db:migrate   # creates ./data/ohana.db with the shared units and ingredi
 npm run dev          # http://localhost:3000 (API + sign-in pages, restarts on changes)
 npm run worker       # the background worker, in a second terminal
 npm run mock-ai      # a scripted stand-in AI on http://localhost:4011/v1 (model mock-large);
-                     # run server and worker with AI_ALLOW_PRIVATE_ENDPOINT=1 to use it
+                     # allow private AI endpoints (Settings → Administration) to use it
 npm test             # Vitest
 npm run typecheck
 ```

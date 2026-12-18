@@ -3,6 +3,7 @@
 # need HTTPS); see docs/self-hosting.md. Two containers, one image, one data volume:
 #   ohana         the API and the sign-in pages; applies the database migrations at start
 #   ohana-worker  background jobs: assistant turns, appointment searches, notifications, backups
+# Everything but the secrets is set in the app afterwards (Settings → Administration).
 # To build the image from this checkout instead, replace `image:` with `build: ./server`.
 
 x-ohana: &ohana
@@ -10,6 +11,7 @@ x-ohana: &ohana
   restart: unless-stopped
   env_file: .env
   environment:
+    # The container's time zone: the server's until an administrator picks one in the app.
     TZ: ${TZ:-Europe/Berlin}
   volumes:
     - ohana-data:/app/data

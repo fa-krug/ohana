@@ -20,6 +20,9 @@ import { serverInfo } from "@/lib/server-info";
 import { makeResult, makeRun, makeSearch } from "@/lib/test/appointments";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeHousehold, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
+import { settingsWith } from "@/lib/settings/schema";
 
 const RELAY = DEFAULT_PUSH_RELAY_URL;
 const keyOf = (n: number) => Buffer.alloc(32, n);
@@ -36,7 +39,7 @@ function fakeRelay(answer: (m: RelayMessage) => RelayResult["status"] = () => "o
   return { relay, calls, messages: () => calls.flatMap((c) => c.messages) };
 }
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => resetSettings());
 
 describe("payload", () => {
   it("matches the vector the app decrypts (CryptoKit's combined layout)", () => {
@@ -78,13 +81,12 @@ describe("payload", () => {
 });
 
 describe("config", () => {
-  it("uses fa-krug's relay unless PUSH_RELAY_URL says otherwise", () => {
-    expect(pushRelayUrl({})).toBe(RELAY);
-    expect(pushRelayUrl({ PUSH_RELAY_URL: "" })).toBeNull();
-    expect(pushRelayUrl({ PUSH_RELAY_URL: "https://push.example/" })).toBe("https://push.example");
-    expect(pushRelayUrl({ PUSH_RELAY_URL: "nonsense" })).toBeNull();
-    expect(serverInfo({ PUSH_RELAY_URL: "" }).push).toBeNull();
-    expect(serverInfo({}).push).toEqual({ relay: RELAY });
+  it("uses fa-krug's relay unless the settings say otherwise", () => {
+    expect(pushRelayUrl()).toBe(RELAY);
+    expect(pushRelayUrl(settingsWith({ services: { pushRelayUrl: "" } }))).toBeNull();
+    expect(pushRelayUrl(settingsWith({ services: { pushRelayUrl: "https://push.example" } }))).toBe("https://push.example");
+    expect(serverInfo(settingsWith({ services: { pushRelayUrl: "" } })).push).toBeNull();
+    expect(serverInfo().push).toEqual({ relay: RELAY });
     expect(sameRelay("https://OHANA-push.fa-krug.de/", RELAY)).toBe(true);
     expect(sameRelay("https://evil.example", RELAY)).toBe(false);
   });
@@ -158,7 +160,7 @@ describe("the device routes", () => {
     expect((await call("PUT", "push", registration({ relayToken: "apns-token" }))).status).toBe(400);
     expect((await call("PUT", "push", registration({ platform: "android" }))).status).toBe(400);
     expect((await call("PATCH", "push", { mutedFamilyIds: [] })).status).toBe(404);
-    vi.stubEnv("PUSH_RELAY_URL", "");
+    overrideSettings({ services: { pushRelayUrl: "" } });
     expect((await call("PUT", "push", registration())).status).toBe(404);
   });
 

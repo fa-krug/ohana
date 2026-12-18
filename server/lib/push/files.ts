@@ -42,7 +42,7 @@ const STATE = sql<string>`${kbFilesState.epoch} || '.' || ${kbFilesState.change}
 
 export interface FilesPushOptions {
   relay?: RelayFilesClient;
-  /** The relay URL (tests); else PUSH_RELAY_URL. */
+  /** The relay URL (tests); else the settings' relay. */
   relayUrl?: string | null;
 }
 

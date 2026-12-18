@@ -17,6 +17,8 @@ import { openPayload } from "@/lib/push/payload";
 import type { RelayClient, RelayMessage } from "@/lib/push/relay";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const TODAY = "2026-11-02";
 /** Late on TODAY: every chore of the day is due. */
@@ -43,7 +45,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 describe("choreBadge", () => {
@@ -122,7 +124,7 @@ describe("choreBadge", () => {
     chore({ assigneeId: annaId }, otherFamilyId);
     expect(choreBadge(db, annaId, LATE)).toBe(2);
     expect(choreBadge(db, annaId, LATE, [otherFamilyId])).toBe(1);
-    process.env.DISABLED_MODULES = "chores";
+    overrideSettings({ modules: { disabled: ["chores"] } });
     expect(choreBadge(db, annaId, LATE)).toBe(0);
   });
 });

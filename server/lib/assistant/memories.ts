@@ -38,8 +38,8 @@ export interface Memory {
 }
 
 /** The modules on this server (general and the calendar always). */
-export function memoryModules(env: Record<string, string | undefined> = process.env): MemoryModule[] {
-  return MEMORY_MODULES.filter((m) => m === "general" || m === "calendar" || moduleEnabled(m, env));
+export function memoryModules(): MemoryModule[] {
+  return MEMORY_MODULES.filter((m) => m === "general" || m === "calendar" || moduleEnabled(m));
 }
 
 /** A module memories can be kept for on this server; 400 for anything else. */

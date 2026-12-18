@@ -24,12 +24,14 @@ import { DrizzleFinanceStore } from "@/lib/finance/store";
 import { ensureFolder, replaceFolder } from "@/lib/knowledge/folders";
 import { type AssistantTest, assistantTest, configure, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 let current: AssistantTest[] = [];
 afterEach(async () => {
   await Promise.all(current.map((t) => t.stop()));
   current = [];
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 const CONTEXT = { today: "2026-11-02", year: 2026, lang: "en", page: "overview" };
@@ -309,7 +311,7 @@ describe("edit_knowledge_notes: who gets it", () => {
     expect(names({ writes: true, search: false, knowledge: true, knowledgeNotes: true })).toContain("edit_knowledge_notes");
     expect(names({ writes: false, search: false, knowledge: true, knowledgeNotes: true })).not.toContain("edit_knowledge_notes");
     expect(names({ writes: true, search: false, knowledgeNotes: true })).not.toContain("edit_knowledge_notes");
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect(names({ writes: true, search: false, knowledge: true, knowledgeNotes: true })).not.toContain("edit_knowledge_notes");
   });
 

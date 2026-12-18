@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { S3Client } from "@/lib/maintenance/s3/client";
-import { backupConfig, backupConfigured, configWarnings } from "@/lib/maintenance/s3/config";
+import { backupConfig, backupConfigOf, backupConfigured, configWarnings } from "@/lib/maintenance/s3/config";
+import { settingsWith } from "@/lib/settings/schema";
 import { decrypt, DecryptError, encrypt, encryptedSize, CHUNK_BYTES, HEADER_BYTES } from "@/lib/maintenance/s3/crypto";
 import { blobHash, isBackedUp } from "@/lib/maintenance/s3/objects";
 import { canonicalQuery, encodeKey, sha256Hex, signedHeaders } from "@/lib/maintenance/s3/sigv4";
@@ -158,7 +159,7 @@ describe("the client", () => {
     const err = await wrong.delete("a").catch((e: Error) => e);
     expect(String(err)).toBe("S3Error: The storage refused DELETE: 403 SignatureDoesNotMatch: The request signature doesn't match");
     s3.intercept = () => new Response("", { status: 301, headers: { "x-amz-bucket-region": "eu-west-1" } });
-    await expect(make(s3).get("a")).rejects.toThrow("the bucket is in eu-west-1 (BACKUP_S3_REGION)");
+    await expect(make(s3).get("a")).rejects.toThrow("the bucket is in eu-west-1 (the backup's region)");
     s3.intercept = () => s3Error(404, "NoSuchBucket", "gone");
     await expect(make(s3).get("a")).rejects.toThrow("NoSuchBucket");
   });
@@ -283,16 +284,15 @@ describe("the settings", () => {
     expect(() => backupConfig({ ...env, BACKUP_S3_PREFIX: "../x" })).toThrow("BACKUP_S3_PREFIX");
   });
 
-  it("count as set up only when they are whole", () => {
-    const before = process.env;
-    try {
-      process.env = { ...before, ...env };
-      expect(backupConfigured()).toBe(true);
-      delete process.env.BACKUP_S3_BUCKET;
-      expect(backupConfigured()).toBe(false);
-    } finally {
-      process.env = before;
-    }
+  it("count as set up only when they are whole (the server's settings; a key alone is off there)", () => {
+    const s3 = { endpoint: "https://s3.example.com", bucket: "b", accessKeyId: "id", secretAccessKey: "hush-hush" };
+    expect(backupConfigured(settingsWith({ backup: { s3 } }))).toBe(true);
+    expect(backupConfigured(settingsWith({ backup: { s3: { ...s3, bucket: null } } }))).toBe(false);
+    expect(backupConfigured()).toBe(false);
+    const key = randomBytes(32).toString("base64");
+    expect(backupConfigOf(settingsWith({ backup: { s3: { encryptionKey: key } } }).backup.s3)).toBeNull();
+    expect(() => backupConfigOf(settingsWith({ backup: { s3: { ...s3, accessKeyId: null } } }).backup.s3))
+      .toThrow("The backup isn't set up completely: access key ID missing");
   });
 
   it("warn about plain http to a host on the internet only", () => {

@@ -4,6 +4,8 @@
 // jitter never compounds. MINUTES/HOURLY/DAILY use interval + symmetric jitter; CRON is
 // matched per-minute via `cronMatches`.
 
+import { serverSettings } from "@/lib/settings/current";
+
 export type ScheduleType = "MINUTES" | "HOURLY" | "DAILY" | "CRON";
 
 export interface Schedulable {
@@ -24,10 +26,9 @@ function intervalMinutes(s: Schedulable): number | null {
   }
 }
 
+/** The settings' `advanced.scheduleJitterPercent`. */
 function jitterPercent(): number {
-  const raw = Number(process.env.SCHEDULE_JITTER_PERCENT ?? "15");
-  if (!Number.isFinite(raw) || raw <= 0) return 0;
-  return Math.min(raw, 90);
+  return Math.min(Math.max(serverSettings().advanced.scheduleJitterPercent, 0), 90);
 }
 
 /**

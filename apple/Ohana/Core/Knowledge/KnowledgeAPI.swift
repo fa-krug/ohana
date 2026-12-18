@@ -114,6 +114,8 @@ nonisolated struct KnowledgeBackupProblem: Codable, Equatable, Sendable {
     var documents: Int?
     var photos: Int?
     var unmounted: Bool?
+    /// `wrong_region`: the bucket's region, when the storage says it.
+    var region: String?
 }
 
 /// POST /knowledge/cards: how many cards wait for the worker now, and the counts.

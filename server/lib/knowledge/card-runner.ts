@@ -36,6 +36,7 @@ import { CARD_TIMEOUT_MS, type Card, type CardInput, TemporaryCardError, makeCar
 import { parseJsonArray } from "./documents";
 import { REASON } from "./reasons";
 import { JobRunner } from "@/lib/settle";
+import { serverSettings } from "@/lib/settings/current";
 
 /** The lease a running card holds (longer than it may take). */
 export const CARD_LEASE_MS = 5 * 60_000;
@@ -101,7 +102,11 @@ function shortError(err: unknown): string {
 
 export class KnowledgeCardRunner extends JobRunner<Running> {
   private readonly db: Db;
-  private readonly maxConcurrent: number;
+  private readonly concurrency: number | null;
+  /** The settings' `advanced.knowledgeCardConcurrent` unless given: read at every tick. */
+  private get maxConcurrent(): number {
+    return this.concurrency ?? serverSettings().advanced.knowledgeCardConcurrent;
+  }
   private readonly maker: NonNullable<KnowledgeCardRunnerOptions["maker"]>;
   private readonly now: () => Date;
   private readonly timeoutMs: number;
@@ -114,7 +119,7 @@ export class KnowledgeCardRunner extends JobRunner<Running> {
   ) {
     super();
     this.db = env.db;
-    this.maxConcurrent = opts.maxConcurrent ?? Math.max(1, Number(process.env.KNOWLEDGE_CARD_CONCURRENT) || 1);
+    this.concurrency = opts.maxConcurrent ?? null;
     this.maker = opts.maker ?? defaultMaker;
     this.now = opts.now ?? (() => new Date());
     this.timeoutMs = opts.timeoutMs ?? CARD_TIMEOUT_MS + 30_000;
