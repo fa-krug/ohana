@@ -24,6 +24,17 @@ struct AssistantComposerTests {
         #expect(AssistantReturnKey.action(for: .control, mac: true) == .system)
     }
 
+    @Test func theSheetsDraftIsTakenOnce() {
+        let client = APIClient(baseURL: URL(string: "https://x.example")!, token: nil)
+        let store = AssistantChatStore(api: FamilyAPI(client: client, familyID: "f1"))
+        #expect(store.takeDraft().text.isEmpty)
+        let file = AssistantPendingAttachment(kind: "file", name: "a.txt", text: "A")
+        store.keepDraft("Half a question", [file])
+        let draft = store.takeDraft()
+        #expect(draft.text == "Half a question" && draft.attachments == [file])
+        #expect(store.takeDraft().text.isEmpty && store.takeDraft().attachments.isEmpty)
+    }
+
     @Test func sharesOneSlotForSendStopAndTheMic() {
         // Empty: the mic where there is one, else a Send that can't send.
         #expect(AssistantComposerAction.make(filled: false, busy: false, canQueue: true, dictation: true, listening: false) == .dictate)

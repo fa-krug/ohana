@@ -102,6 +102,20 @@ final class AssistantChatStore {
     /// the composer's Send answers with them too).
     private(set) var questionPicks: [String: [String]] = [:]
 
+    /// What was typed and attached, not sent, when the assistant's sheet closed: the sheet goes with
+    /// its composer, the next one takes it.
+    @ObservationIgnored private var draft: (text: String, attachments: [AssistantPendingAttachment]) = ("", [])
+
+    func keepDraft(_ text: String, _ attachments: [AssistantPendingAttachment]) {
+        draft = (text, attachments)
+    }
+
+    /// The draft, once.
+    func takeDraft() -> (text: String, attachments: [AssistantPendingAttachment]) {
+        defer { draft = ("", []) }
+        return draft
+    }
+
     @ObservationIgnored let api: FamilyAPI
     /// Called after the assistant (or an undo) changed something, so the screens reload it.
     @ObservationIgnored var onChange: ([DataArea]) -> Void = { _ in }

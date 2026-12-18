@@ -599,7 +599,34 @@ final class FamilyContext {
     /// into a module the server has off is ignored.
     func open(_ route: AppRoute) {
         guard isEnabled(route.requiredModule) else { return }
+        // iPhone: what is pushed over the page would stay on top of the route's. (The assistant
+        // is a sheet there, over whatever is on screen.)
+        if !Module.notPages.contains(route.module), pageStack.uncover() || routeForNewStack != nil {
+            routeForNewStack = route
+        } else {
+            send(route)
+        }
+    }
+
+    private func send(_ route: AppRoute) {
         pendingRoute = route
+        if route.module != .assistant { pagesOpened += 1 }
+    }
+
+    /// Grows with every route to a page (not the assistant's): the shell clears what covers the pages
+    /// then. It can't go by `pendingRoute` for that: the page on screen may take it first.
+    private(set) var pagesOpened = 0
+
+    /// iPhone: the shell's stack, another one when a route leads away from a pushed page.
+    let pageStack = PhonePageStack()
+    /// The route waiting for that stack: the old stack's page, about to go, would take it along.
+    @ObservationIgnored private var routeForNewStack: AppRoute?
+
+    /// The shell has built the new stack: its page can take the route.
+    func pageStackReplaced() {
+        guard let route = routeForNewStack else { return }
+        routeForNewStack = nil
+        send(route)
     }
 
     // MARK: Searching

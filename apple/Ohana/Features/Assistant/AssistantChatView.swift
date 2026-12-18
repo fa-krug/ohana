@@ -87,7 +87,7 @@ struct AssistantChatView: View {
     #endif
 
 
-    /// The panel on iPhone is a sheet: opening a place in another module closes it.
+    /// The panel on iPhone is a sheet: opening another page closes it (the shell).
     private var isSheet: Bool {
         #if os(iOS)
         mode == .panel && sizeClass == .compact
@@ -210,6 +210,12 @@ struct AssistantChatView: View {
 
     private func cameOnScreen() {
         store.addViewer()
+        if isSheet {
+            // What was typed when the sheet last closed (a notification's link closes it too).
+            let draft = store.takeDraft()
+            if text.isEmpty { text = draft.text }
+            if attachments.isEmpty { attachments = draft.attachments }
+        }
         connect()
         focusComposer()
         #if os(macOS)
@@ -219,6 +225,7 @@ struct AssistantChatView: View {
 
     private func wentOffScreen() {
         store.removeViewer()
+        if isSheet { store.keepDraft(text, attachments) }
         #if os(iOS)
         dictation.stop()
         #endif
@@ -269,10 +276,9 @@ struct AssistantChatView: View {
 
     // MARK: Links
 
-    /// Opens a place of the app: the panel on iPhone gets out of the way.
+    /// Opens a place of the app: where the panel is a sheet, the shell closes it.
     private func open(_ route: AppRoute) {
         family.open(route)
-        if isSheet { dismissBox.action?() }
     }
 
     /// Links in answers: the app's own pages (`/f/{id}/…`) open in the app, web links in the
