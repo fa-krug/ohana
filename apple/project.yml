@@ -463,6 +463,9 @@ targets:
           NSExtensionFileProviderSupportsEnumeration: true
           # An app that wants to settle a conflict itself gets to (`modify`'s failOnConflict).
           NSExtensionFileProviderSupportsFailingUploadOnConflict: true
+          # App Store Connect requires a document group (ITMS-90360): the App Group of the app and the
+          # extension, in both entitlements; its container stays empty.
+          NSExtensionFileProviderDocumentGroup: group.de.fa-krug.Ohana
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.fa-krug.Ohana.Files
