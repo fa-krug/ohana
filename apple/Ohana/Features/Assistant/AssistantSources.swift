@@ -449,13 +449,13 @@ struct AssistantSourceSheet: View {
                 opener.open($0, name: name, page: source.page, quote: AssistantSourceExcerpt.highlight(source))
             }
         }
-        .buttonStyle(.glassProminent)
+        .buttonStyle(.borderedProminent)
         .disabled(refused || opener.loading)
         Button("Share", systemImage: "square.and.arrow.up") {
             withOriginal { opener.share($0, name: name) }
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
         .help("Share")
         .disabled(refused || opener.loading)
     }
@@ -464,7 +464,7 @@ struct AssistantSourceSheet: View {
         Button("Show in Knowledge Base", systemImage: "books.vertical") {
             show(.knowledgeDocument(id: source.documentId, page: source.page, quote: AssistantSourceExcerpt.highlight(source)))
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
         .disabled(refused || !family.knowledgeAvailable)
     }
 

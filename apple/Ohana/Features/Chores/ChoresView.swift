@@ -84,7 +84,7 @@ struct ChoresView: View {
                     Text(message)
                 } actions: {
                     Button("Try again") { Task { await store.refresh() } }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                 }
             } else {
                 PageLoadingView()
@@ -154,37 +154,41 @@ struct ChoresView: View {
         withAnimation(.snappy) { shown = day }
     }
 
+    /// Floats over the list (a `safeAreaBar`): glass, its buttons blending in one container.
     private var dayBar: some View {
-        HStack(spacing: 8) {
-            Button { go(to: shown.adding(days: -1)) } label: {
-                Label("Previous Day", systemImage: "chevron.left").labelStyle(.iconOnly)
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                Button { go(to: shown.adding(days: -1)) } label: {
+                    Label("Previous Day", systemImage: "chevron.left").labelStyle(.iconOnly)
+                }
+                .buttonBorderShape(.circle)
+                Button { pickingDay = true } label: {
+                    Text(ChoreText.dayName(shown, today: today))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Picks a day"))
+                .popover(isPresented: $pickingDay) {
+                    DatePicker("Day",
+                               selection: Binding(get: { shown.date }, set: { go(to: Day($0)); pickingDay = false }),
+                               displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .padding()
+                        .frame(minWidth: 300)
+                        .presentationCompactAdaptation(.popover)
+                }
+                if shown != today {
+                    Button("Today") { go(to: today) }
+                }
+                Button { go(to: shown.adding(days: 1)) } label: {
+                    Label("Next Day", systemImage: "chevron.right").labelStyle(.iconOnly)
+                }
+                .buttonBorderShape(.circle)
             }
-            .buttonBorderShape(.circle)
-            Button { pickingDay = true } label: {
-                Text(ChoreText.dayName(shown, today: today))
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(Text("Picks a day"))
-            .popover(isPresented: $pickingDay) {
-                DatePicker("Day", selection: Binding(get: { shown.date }, set: { go(to: Day($0)); pickingDay = false }),
-                           displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
-                    .padding()
-                    .frame(minWidth: 300)
-                    .presentationCompactAdaptation(.popover)
-            }
-            if shown != today {
-                Button("Today") { go(to: today) }
-            }
-            Button { go(to: shown.adding(days: 1)) } label: {
-                Label("Next Day", systemImage: "chevron.right").labelStyle(.iconOnly)
-            }
-            .buttonBorderShape(.circle)
+            .buttonStyle(.glass)
         }
-        .buttonStyle(.glass)
     }
 
     // MARK: Toolbar and menus
@@ -236,7 +240,7 @@ struct ChoresView: View {
             } actions: {
                 if canEdit {
                     Button("New Chore", systemImage: "plus") { editing = .new }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                 }
             }
         } else {
@@ -247,7 +251,7 @@ struct ChoresView: View {
                 } actions: {
                     if filter != .everyone {
                         Button("Show Everyone’s") { filter = .everyone }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
                     }
                 }
             } else {

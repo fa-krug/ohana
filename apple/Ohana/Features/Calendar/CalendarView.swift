@@ -681,7 +681,7 @@ nonisolated enum CalendarPageWidth: Equatable, Sendable {
     case list, stacked, side
 }
 
-extension CalendarLayoutRule {
+nonisolated extension CalendarLayoutRule {
     static func pageWidth(_ width: CGFloat) -> CalendarPageWidth {
         if monthList(width: width, compact: false) { return .list }
         return width >= sideColumnFrom ? .side : .stacked

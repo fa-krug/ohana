@@ -192,7 +192,7 @@ nonisolated enum AssistantMarkdownBlock: Equatable, Sendable {
     }
 
     // Matching with one is safe from any thread.
-    private nonisolated(unsafe) static let detector = try? NSDataDetector(
+    private nonisolated static let detector = try? NSDataDetector(
         types: NSTextCheckingResult.CheckingType.link.rawValue | NSTextCheckingResult.CheckingType.phoneNumber.rawValue
     )
     private nonisolated(unsafe) static let dateLike = /^\d{1,4}[.\/-]\d{1,2}[.\/-]\d{1,4}$/

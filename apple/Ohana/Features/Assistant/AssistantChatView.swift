@@ -321,23 +321,25 @@ struct AssistantChatView: View {
     private var headerInPanel: Bool { mode == .panel && !isSheet }
 
     private var panelHeader: some View {
-        HStack(spacing: 8) {
-            chatsButton
-                .labelStyle(.iconOnly)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-            titleText
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .accessibilityAddTraits(.isHeader)
-            newChatButton
-                .labelStyle(.iconOnly)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-            moreMenu
-                .labelStyle(.iconOnly)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                chatsButton
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                titleText
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+                newChatButton
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                moreMenu
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -460,7 +462,7 @@ struct AssistantChatView: View {
                 Text(verbatim: error)
             } actions: {
                 Button("Try again") { Task { await store.loadSettings() } }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
             }
         } else {
             // At once, before the settings are known: the chat shows and the composer waits.
@@ -639,7 +641,7 @@ struct AssistantChatView: View {
                 } label: {
                     Label("Show earlier messages", systemImage: "arrow.up")
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity)
             }
             ForEach(entries) { entry in
@@ -701,7 +703,7 @@ struct AssistantChatView: View {
             Button("Try again") {
                 if let id = store.currentID { Task { await store.open(id) } }
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.borderedProminent)
             .tint(ModuleTint.assistant)
         }
         .frame(minHeight: 280)

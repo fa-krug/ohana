@@ -61,8 +61,8 @@ struct HealthMemberView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every check-up and vaccination whose time has passed is recorded as done, without a date.")
-                + Text(verbatim: " ") + Text("You can change each one later.")
+            let what = Text("Every check-up and vaccination whose time has passed is recorded as done, without a date.")
+            Text("\(what) \(Text("You can change each one later."))")
         }
     }
 
@@ -136,11 +136,11 @@ struct HealthMemberView: View {
                     .foregroundStyle(.secondary)
                 HStack {
                     Button("All Done") { markingPast = true }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                         .disabled(!store.canChange)
                     if canScan(member) {
                         Button("Scan Booklet") { scanning = true }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
                     }
                 }
             }
@@ -165,10 +165,15 @@ struct HealthMemberView: View {
         if !vaccinations.isEmpty {
             Section {
                 ForEach(vaccinations) { item in row(member, item) }
+                #if os(macOS)
+                HealthFooter(asOf: store.overview?.asOf ?? "").asRow
+                #endif
             } header: {
                 Text("Vaccinations")
             } footer: {
+                #if os(iOS)
                 HealthFooter(asOf: store.overview?.asOf ?? "")
+                #endif
             }
         }
     }

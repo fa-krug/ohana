@@ -35,8 +35,9 @@ enum CalendarWeekdayAlignment {
     static let key = "ohana.calendar.alignWeekdays"
 }
 
-/// Which layout the calendar uses.
-enum CalendarLayoutRule {
+/// Which layout the calendar uses. Plain numbers, so a geometry reading works it out off the main
+/// actor.
+nonisolated enum CalendarLayoutRule {
     /// What the year grid's card and the page's padding take of the calendar's width.
     static let yearGridInset: CGFloat = 2 * 16 + 2 * 12
 

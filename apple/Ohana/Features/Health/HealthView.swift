@@ -48,11 +48,11 @@ struct HealthView: View {
                     ContentUnavailableView {
                         Label("No birthdays yet", systemImage: "birthday.cake")
                     } description: {
-                        Text("Check-ups and vaccinations are worked out from birthdays.")
-                            + Text(verbatim: " ") + Text("Add them to the family’s members.")
+                        let why = Text("Check-ups and vaccinations are worked out from birthdays.")
+                        Text("\(why) \(Text("Add them to the family’s members."))")
                     } actions: {
                         Button("Members") { family.open(.settings(.members)) }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.borderedProminent)
                     }
                 }
             }
@@ -73,10 +73,15 @@ struct HealthView: View {
                         HealthMemberRow(member: member)
                     }
                 }
+                #if os(macOS)
+                HealthFooter(asOf: overview.asOf).asRow
+                #endif
             } header: {
                 Text(overview.members.count == 1 ? "You" : "Family")
             } footer: {
+                #if os(iOS)
                 HealthFooter(asOf: overview.asOf)
+                #endif
             }
         }
         #if os(iOS)
@@ -112,8 +117,21 @@ struct HealthFooter: View {
     let asOf: String
 
     var body: some View {
-        Text("Worked out from the birthdays (\(asOf)).") + Text(verbatim: " ")
-            + Text("The vaccination booklet, the U-Heft and your doctor decide; Ohana only reminds.")
+        let source = Text("Worked out from the birthdays (\(asOf)).")
+        let note = Text("The vaccination booklet, the U-Heft and your doctor decide; Ohana only reminds.")
+        Text("\(source) \(note)")
+    }
+}
+
+extension HealthFooter {
+    /// The Mac's inset list gives a section footer one line, which cut the note off: there it's the
+    /// section's last row, looking like a footer.
+    var asRow: some View {
+        font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 2)
+            .listRowSeparator(.hidden)
     }
 }
 

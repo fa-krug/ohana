@@ -426,12 +426,13 @@ private struct CalendarLegendItem: View {
     /// The name and member, on the Mac with how to highlight several. (Not `#if` around the
     /// string: the iOS build extracts the strings.)
     private static func help(_ label: String) -> String {
+        let hint = String(localized: "⌘-click to highlight several types")
         #if os(macOS)
-        let mac = true
+        return label + "\n" + hint
         #else
-        let mac = false
+        _ = hint
+        return label
         #endif
-        return mac ? label + "\n" + String(localized: "⌘-click to highlight several types") : label
     }
 }
 

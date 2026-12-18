@@ -135,7 +135,7 @@ struct LoadStateView<Value, Content: View>: View {
             } actions: {
                 if let retry {
                     Button("Try again") { Task { await retry() } }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                 }
             }
         case let .loaded(value):
