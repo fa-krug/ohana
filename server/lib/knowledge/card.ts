@@ -109,10 +109,8 @@ export interface Card {
   droppedValues: number;
 }
 
-/** Whether the family's cards are made: the assistant is on and the family set up its AI. */
-/** Whether the family's cards are made: they can be (`cardsEnabled`) and the family has the
- *  assistant read its knowledge base (`kb_folders.ai_scans`, the app's one switch for summaries,
- *  keywords and difficult scans; off by default: the documents are only read on the device). */
+/** Whether the family's cards are made: they can be (`cardsEnabled`) and the family has a folder,
+ *  whose `kb_folders.ai_scans` is always on (migration 0048; it was the app's switch). */
 export function cardsOn(db: Pick<Db, "select">, familyId: string): boolean {
   if (!cardsEnabled(db, familyId)) return false;
   return !!db

@@ -1,7 +1,7 @@
 // The worker's KnowledgeCardRunner: makes the card (card.ts) of every ready document whose card
 // is pending, after the KnowledgeRunner chunked it. Only for families whose AI is set up (and
-// with the assistant on) and who have it read their knowledge base (`kb_folders.ai_scans`): the
-// others' documents wait, pending, until they do. The document stays
+// with the assistant on) and whose folder has `kb_folders.ai_scans` (always on since migration 0048):
+// the others' documents wait, pending, until they do. The document stays
 // searchable whatever happens to its card.
 //
 // The same pattern as the KnowledgeRunner: a compare-and-swap UPDATE claims the card with a fresh

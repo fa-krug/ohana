@@ -676,8 +676,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   reindex, un-exclude: `CARD_RESET`) empty the card, `card_status` pending (none without chunks).
   `card-runner.ts` `KnowledgeCardRunner` (same pattern, `advanced.knowledgeCardConcurrent`, 1; off without
   the assistant) claims ready documents with a pending card only of families whose AI is set up
-  and whose folder has `ai_scans` on (`card.ts` `cardsOn`, status `cards`: the app's one switch
-  *Read with the assistant*, off by default; the others wait), round-robin: one per family at a time, new cards (no summary yet) before
+  and whose folder has `ai_scans` on (`card.ts` `cardsOn`, status `cards`; always on since migration
+  `0048`: new folders are made with it, `PATCH /knowledge/folder {aiScans}` of older apps leaves it on (`keepAiScans`);
+  there is no switch any more), round-robin: one per family at a time, new cards (no summary yet) before
   rewrites, then the family with the oldest waiting document first; it runs `card.ts` `makeCard` (one completion with `familyModel`, the family's
   language and `familyNames`; name, path, tags and the text by page "[Page n]", cut at 30 000
   characters, between `<document>` delimiters escaped inside, the prompt saying it is data; zod-checked
@@ -703,8 +704,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `reader`): a manifest entry with the same hash and a newer reader is asked for again; an upload
   with the same hash and identical pages only bumps it (card kept), different text with a newer
   reader or `reread: true` (the app's *Read Again*) replaces it. Any text replaced deletes the page
-  scans and `ai_pages`. **Page scans** (opt-in, `kb_folders.ai_scans`, `PATCH /knowledge/folder
-  {aiScans}`; status `scans` = the AI set up and the assistant on, `aiScans` = the setting): `PUT
+  scans and `ai_pages`. **Page scans** (`kb_folders.ai_scans`, always on since `0048`; status `scans` =
+  the AI set up and the assistant on, `aiScans` = the folder's, true once there is one): `PUT
   /knowledge/documents/{id}/pages/{page}/scan?hash=[&force=1]` (a JPEG ≤ 4 MiB, ≤ 20 open per
   document; 409 stale hash / excluded / missing / scans off / setting off without `force`; agent
   tokens 403 here and on the PATCH) stores the picture under `MEDIA_ROOT/knowledge/<familyId>/`
@@ -1211,16 +1212,22 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   current (`isCurrent`). Emptied subfolders go the same way (`ImportTrash.emptied`: only ones files were
   taken from and with nothing but .DS_Store). Don't add a second way out. `ImportPlan.swift` (pure): what is
   looked at (`ImportLook`, `FilesIgnore`), when a file is finished (`ImportSteadiness`: two looks 5 s apart), what
-  couldn't be taken and why (`ImportLedger`, not tried again until the file changes or *Import Now*).
+  couldn't be taken and why (`ImportLedger`, not tried again until the file changes or the inbox is chosen anew).
   `KnowledgeInbox` (a bookmark per server and family, `InboxFolder`; `InboxPlacement`: never in, around or the same as a
   knowledge folder, Ohana's places, another inbox, the home folder, iCloud Drive) reads each text before the
   original goes and gives it the family's tags that fit; `KnowledgeNewNote` offers a name on the document.
-  `FolderMove` (*Move to the Server*, kept in `move.json`, goes on after a relaunch): first the marker
+  `FolderMove` (started by `KnowledgeServerFiles.beginMove` at its next round, without asking, once the server
+  keeps the files: not for a folder another device moves (marker `moving`) or moved; a job an older version
+  stopped or left goes on; kept in `move.json`, goes on after a relaunch): first the marker
   gets `moving: true` and the folder is `isMoved`, as a manifest of an emptying folder would
   report the family's documents missing; other devices ask `FolderMoved.check` before every manifest. Then the
-  importer with `source: .folder`, `POST …/folder-moved`, and with nothing left the folder is unlinked.
-  `FilesReader` downloads and reads what `…/unread` lists (iOS: not on cellular), also *Read All* / *Read
-  Again*; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
+  importer with `source: .folder` (every file at any depth, its folders and Finder tags; the server's documents
+  keep text and card), `POST …/folder-moved`, and once nothing more can go (iCloud loaded everything) the folder
+  is unlinked and becomes the inbox (`emptied` → `adoptInbox`, unless one is chosen): what stayed is the inbox's.
+  `FilesReader` downloads and reads what `…/unread` lists (iOS: not on cellular), also *Read Again*; a file no
+  device of the family reads (`.format` that no Mac reads either, `KnowledgeText.readsAnywhere`, or `.failed`)
+  gets its name, folders and tags as its one page (`KnowledgeNameText`, `scansChecked`), so it is found; the
+  linked folder's indexer does the same; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
   UI: `KnowledgeFileActions` (rename, move, tags, trash, show in Finder), `KnowledgeTrashView` (*Recently
   Deleted*), the *New* chip and badge, `KnowledgeHistoryView` (*History*: the versions with when, who, size; open, share,
   editors restore). `ImportBackup`: the Trash is safe to empty once the status'
@@ -1267,10 +1274,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   cache's read failures keyed by it). Scanned pages (`KnowledgeOCR.swift`): an upright
   `RecognizeTextRequest` first, its baselines voted by characters (−90° → `.left`, +90° →
   `.right`, 180° → `.down`), then `RecognizeDocumentsRequest` in that orientation: tables as
-  Markdown tables in reading order (`KnowledgeOCRLayout.swift`, pure; the page isn't judged: with
-  the family's switch on every page goes to the AI). After an upload of a PDF or image the
+  Markdown tables in reading order (`KnowledgeOCRLayout.swift`, pure; the page isn't judged: every page
+  goes to the AI wherever it reads them). After an upload of a PDF or image the
   indexer sends every page as an upright JPEG (≤ 2000 px, ≤ 20) to `…/pages/{page}/scan` when status
-  `scans && aiScans` (asked lazily, kept 5 min), with `force` for *Read Again with the
+  `scans` (asked lazily, kept 5 min; `KnowledgeScanStatus.capture`; an older server's `aiScans` false is turned on
+  first, `turnOn`), with `force` for *Read Again with the
   Assistant* (`KnowledgeIndexer.reread(path:assistant:)`, `reread: true`; *Read Again* without the
   assistant); a 4xx stops that document's scans, an outage retries (`sentScans`). The scanner's own
   `enqueue` sends no images. `KnowledgeUploadQueue` keeps the uploads on disk (by path; removed by
@@ -1282,15 +1290,17 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   walks, hashes, sends the manifest (with the device's name), then reads and uploads what the
   server asks for; one run at a time. Triggers: `AppModel.indexKnowledge()` at launch, on becoming
   active, on reconnecting and every 15 min on the Mac (each family at most every 5 min),
-  `FamilyContext.indexKnowledge(force:)` for *Read Now*, `enqueue(file:pages:)` for a scan with its
-  text (see Scanning). Settings → Knowledge without files on the server (`Features/Knowledge/KnowledgeSettingsView.swift`, `.settings(.knowledge)`; with them `KnowledgeServerSettings.swift`: inbox, linked folder to move, files and backup, scans to send, index):
+  `FamilyContext.indexKnowledge(force:)`, `enqueue(file:pages:)` for a scan with its
+  text (see Scanning). Settings → Knowledge without files on the server (`Features/Knowledge/KnowledgeSettingsView.swift`, `.settings(.knowledge)`; with them `KnowledgeServerSettings.swift`: only *Inbox*,
+  `KnowledgeInboxSection`: choose / change / remove, its state, what stayed; while the old folder moves, that
+  folder with the move's progress; and *On the Server*: files, size, new, being read):
   the folder (`.fileImporter`, the conflict as an alert offering to use it anyway), the index
   (`GET /knowledge/status` through `api.cached`, with unreadable files, the last manifest's time and
   device; one progress bar, `KnowledgeWorkProgress` kept on the indexer (`work`): what's left is the
   device's uploads plus the status's `working` (`countWorking`: pending documents, ready ones with
   scans the worker will transcribe, with `cards` ones whose card waits), the total the most left since
-  it was last nothing, at least *Read All*'s files; reloaded every 5 s while something's left),
-  *Read Now* and *Read All* side by side (confirmed:
+  it was last nothing, at least *Read All*'s files; reloaded every 5 s while something's left).
+  No buttons: everything is read by itself (an older version's *Read All*,
   `KnowledgeIndexer.readAll(summaries:)`, a job `KnowledgeReadAll` kept in `read-all.json` beside the
   queue until done: a run that queues every hashed file with `reread`, failed reads included (its
   `total` the bar's); the server writes each card anew as its file comes in: an upload with `reread`
@@ -1299,10 +1309,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   it); only for a server without `working` does the app still `POST /knowledge/cards {all: true}`
   once the queue is empty (a refusal ends it); a lost connection retries with the uploads' backoff (`resume`, also `retryNow` on reconnecting),
   a restart's first run picks it up, `runIfDue` doesn't wait for the interval while its files are
-  unread; the documents list doesn't poll for a card rewritten while its earlier summary shows), with
-  status `scans` the family's one switch *Read with the assistant* (`PATCH /knowledge/folder
-  {aiScans}`, in the Index section, its footer naming the AI provider; off by default: read on the
-  device only; on: cards written and every page of PDFs / images sent as an image).
+  unread; the documents list doesn't poll for a card rewritten while its earlier summary shows). Wherever
+  status `scans`, cards are written and every page of PDFs / images goes to the family's AI: no switch.
   The knowledge base page (`Module.knowledge`, ⌘9; shown where `FamilyContext.isEnabled(.knowledge)` /
   `AppModel.isEnabled` say `knowledgeAvailable`, `ServerInfo.isEnabled` only says the server has it;
   the demo hides it for now): `Features/Knowledge/KnowledgeView.swift`, `GET /knowledge/documents`

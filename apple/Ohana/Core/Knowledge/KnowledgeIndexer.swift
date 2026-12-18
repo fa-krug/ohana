@@ -752,18 +752,20 @@ final class KnowledgeIndexer {
                 }
                 let path = upload.file.path
                 let reader = KnowledgeText.reader(forPath: path)
+                let read: UploadText
+                var capture = KnowledgeText.ScanCapture.none
                 if upload.textFile == nil, upload.reread != true,
                    cache.readFailed(path: path, hash: upload.file.hash, reader: reader) {
-                    unreadableNow[path] = .failed
-                    drop(upload)
-                    done += 1
-                    continue
+                    read = .unreadable(.failed)
+                } else {
+                    capture = await scanCapture(for: upload)
+                    guard isCurrent(generation) else { break }
+                    read = await text(of: upload, root: root, downloads: downloads, capture: capture)
+                    guard isCurrent(generation) else { break }
                 }
-                let capture = await scanCapture(for: upload)
-                guard isCurrent(generation) else { break }
-                let read = await text(of: upload, root: root, downloads: downloads, capture: capture)
-                guard isCurrent(generation) else { break }
                 let pages: [String], scans: [KnowledgeText.PageScan]
+                /// Its name stands for its text (`KnowledgeNameText`): still listed as unreadable.
+                var unreadableAs: Unreadable?
                 switch read {
                 case let .pages(text, images):
                     (pages, scans) = (text, images)
@@ -773,13 +775,20 @@ final class KnowledgeIndexer {
                     }
                 case let .unreadable(reason):
                     unreadableNow[path] = reason
-                    if reason == .failed, upload.textFile == nil {
+                    if reason == .failed, upload.textFile == nil,
+                       !cache.readFailed(path: path, hash: upload.file.hash, reader: reader) {
                         cache.setReadFailed(path: path, hash: upload.file.hash, reader: reader)
                         cacheChanged = true
                     }
-                    drop(upload)
-                    done += 1
-                    continue
+                    guard upload.textFile == nil, KnowledgeNameText.stands(for: reason, path: path) else {
+                        drop(upload)
+                        done += 1
+                        continue
+                    }
+                    (pages, scans) = (KnowledgeNameText.pages(path: path, tags: upload.file.tags), [])
+                    // No pictures to judge: the server needn't ask for it again.
+                    capture = .all
+                    unreadableAs = reason
                 case .later:
                     // Changed since it was hashed, not on the device now or not loaded: the next run.
                     drop(upload)
@@ -791,7 +800,7 @@ final class KnowledgeIndexer {
                         folderId: folderID, file: upload.file, pages: pages, reader: reader, reread: upload.reread == true,
                         scansChecked: capture != .none))
                     guard isCurrent(generation) else { break }
-                    unreadableNow[path] = nil
+                    unreadableNow[path] = unreadableAs
                     if let id, !scans.isEmpty {
                         let (outage, sentScans) = await send(scans, of: upload, documentID: id, generation: generation)
                         guard isCurrent(generation) else { break }
@@ -858,15 +867,11 @@ final class KnowledgeIndexer {
     }
 
     /// Which pages' images to keep while reading `upload` (`KnowledgeText.ScanCapture`): none for
-    /// a file read without OCR or a scan's own text; every page of a PDF or image while the family's
-    /// *Read with the assistant* is on (`KnowledgeStatusInfo.sendsScans`), and for *Read Again with
-    /// the Assistant* while the family's AI can read them at all.
+    /// a file read without OCR or a scan's own text; every page of a PDF or image wherever the family's
+    /// AI can read them (`KnowledgeScanStatus.capture`).
     private func scanCapture(for upload: KnowledgeUpload) async -> KnowledgeText.ScanCapture {
         guard upload.textFile == nil, KnowledgeText.reader(forPath: upload.file.path) > 1 else { return .none }
-        let forced = upload.force == true
-        guard let status = await scanStatus(fresh: forced) else { return .none }
-        if forced { return status.scans == true ? .all : .none }
-        return status.scans == true && status.aiScans == true ? .all : .none
+        return await scanStatus(fresh: upload.force == true)?.capture ?? .none
     }
 
     /// Whether the server takes page images (GET /knowledge/status), asked at most every
@@ -876,17 +881,13 @@ final class KnowledgeIndexer {
             return cached.status
         }
         do {
-            let status: KnowledgeScanStatus = try await api.get("/knowledge/status")
+            var status: KnowledgeScanStatus = try await api.get("/knowledge/status")
+            await status.turnOn(api)
             scanStatusCache = (status, Date())
             return status
         } catch {
             return nil
         }
-    }
-
-    /// The family's setting changed (Settings → Knowledge): asked again before the next scan.
-    func scanSettingChanged() {
-        scanStatusCache = nil
     }
 
     private enum UploadText {

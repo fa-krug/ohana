@@ -12,7 +12,9 @@ import { families, familyPeople, users } from "../schema";
  *  folder's marker file so a second device recognises it. `lastManifestAt` / `lastManifestDevice`:
  *  the last non-empty manifest and the device that sent it (the app's settings show them).
  *  `aiScans`: whether the assistant reads the knowledge base: the cards are written and the app
- *  sends every page of PDFs and images to the family's AI (lib/knowledge/scans.ts); off by default, as it sends the family's papers to the AI provider. */
+ *  sends every page of PDFs and images to the family's AI (lib/knowledge/scans.ts). Always on: new
+ *  folders are made with it (folders.ts), migration 0048 turned on the older ones; the column's default is
+ *  only what an insert without it would get. */
 export const kbFolders = sqliteTable(
   "kb_folders",
   {

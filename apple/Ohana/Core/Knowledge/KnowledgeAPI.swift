@@ -67,8 +67,8 @@ nonisolated struct KnowledgeStatusInfo: Codable, Equatable, OffMainDecodable {
     /// Page images can be transcribed by the family's AI (set up, the assistant on); nil from a
     /// server from before page scans.
     var scans: Bool?
-    /// The family's switch: the assistant reads the knowledge base (summaries, keywords, difficult
-    /// scans sent by themselves).
+    /// The assistant reads the knowledge base (summaries, keywords, every page sent): always, but a
+    /// server from before that kept it as a switch (`KnowledgeScanStatus.turnOn`).
     var aiScans: Bool?
     /// Documents the server's worker still has to finish (read, pages transcribed, summary
     /// written); nil from a server from before it (which also needs *Read All* to ask for the
@@ -132,10 +132,8 @@ nonisolated struct KnowledgeScanStatus: OffMainDecodable {
 }
 
 extension KnowledgeStatusInfo {
-    /// The family's AI can transcribe page images (*Read Again with the Assistant*, the setting).
+    /// The family's AI reads page images (every page goes to it by itself; *Read Again with the Assistant*).
     var readsScans: Bool { scans == true }
-    /// Every page of a scan goes to the AI by itself.
-    var sendsScans: Bool { scans == true && aiScans == true }
 }
 
 /// GET /knowledge/tags: the tags of the family's documents (every subfolder's), the most used first.

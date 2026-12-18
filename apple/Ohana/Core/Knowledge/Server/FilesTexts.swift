@@ -1,8 +1,8 @@
 import Foundation
 
 // The text of the family's files: the server keeps the files, a device reads them (PDFKit, Vision)
-// and sends the text, page by page, and, while the family's *Read with the assistant* is on, every page
-// of PDFs and images as a picture for the family's AI.
+// and sends the text, page by page, and, wherever the family set up its AI, every page of PDFs and
+// images as a picture for it.
 
 /// A file's text as this device read it.
 nonisolated struct FilesReadText: Equatable, Sendable {
@@ -54,23 +54,39 @@ final class FilesScanStatus {
         self.api = api
     }
 
-    /// Which pages' pictures to keep while reading the file called `name`; `forced`: *Read Again with
-    /// the Assistant*, whatever the family's switch says.
+    /// Which pages' pictures to keep while reading the file called `name`: all of a PDF or image wherever
+    /// the family's AI reads them; `forced`: asked anew (*Read Again with the Assistant*).
     func capture(for name: String, forced: Bool = false) async -> KnowledgeText.ScanCapture {
         guard KnowledgeText.reader(forPath: name) > 1, let status = await status(fresh: forced) else { return .none }
-        return status.scans == true && (forced || status.aiScans == true) ? .all : .none
-    }
-
-    /// The switch changed.
-    func forget() {
-        known = nil
+        return status.capture
     }
 
     private func status(fresh: Bool) async -> KnowledgeScanStatus? {
         if !fresh, let known, Date().timeIntervalSince(known.date) < Self.age { return known.status }
-        guard let status: KnowledgeScanStatus = try? await api.get("/knowledge/status") else { return nil }
+        guard var status: KnowledgeScanStatus = try? await api.get("/knowledge/status") else { return nil }
+        await status.turnOn(api)
         known = (status, Date())
         return status
+    }
+}
+
+extension KnowledgeScanStatus {
+    /// Every page of a PDF or image goes to the family's AI wherever it reads them: there is no switch.
+    var capture: KnowledgeText.ScanCapture { scans == true ? .all : .none }
+
+    /// A server from before the family's AI always read the knowledge base still has its switch
+    /// (`aiScans`, off at first, and then it refuses the pictures and writes no summaries): an editor's
+    /// device turns it on as soon as it sees it off.
+    @MainActor
+    mutating func turnOn(_ api: FamilyAPI) async {
+        guard scans == true, aiScans == false else { return }
+        do {
+            let folder = try await api.setKnowledgeAIScans(true)
+            aiScans = folder?.aiScans ?? true
+        } catch {
+            let message = error.localizedDescription
+            KnowledgeFolder.log.info("The assistant's reading not turned on: \(message, privacy: .public)")
+        }
     }
 }
 
@@ -82,7 +98,7 @@ struct FilesTextSender {
     /// Sends `text` of the file `id` with the contents `hash`, then its pages' pictures. Only once they
     /// are all there does the server hear that it needn't ask for them again, so an outage in between
     /// costs nothing: the file is read again. `again`: the user asked (*Read Again*); `forced`: the
-    /// pictures whatever the family's switch says. False when the server didn't want the pictures.
+    /// pictures whatever an older server's switch says. False when the server didn't want the pictures.
     @discardableResult
     func send(_ text: FilesReadText, for id: String, hash: String, again: Bool = false,
               forced: Bool = false) async throws -> Bool {

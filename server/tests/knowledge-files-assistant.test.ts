@@ -366,7 +366,7 @@ describe("files: which tools a chat gets", () => {
     const a = await upload("Befund.pdf", "pdf");
     await edit("PUT", `${F}/items/${a.id}/text`, { hash: a.hash, reader: 2, pages: ["1", "2"] });
     const view = (args: object, c: Partial<ToolContext>) => run("view_knowledge_pages", args, ctx(c));
-    expect((await view({ documentId: a.documentId }, { knowledgeFiles: true })).pages).toMatchObject({ documentId: a.documentId, nodeId: a.id, hash: sha("pdf"), pages: [1, 2], auto: false });
+    expect((await view({ documentId: a.documentId }, { knowledgeFiles: true })).pages).toMatchObject({ documentId: a.documentId, nodeId: a.id, hash: sha("pdf"), pages: [1, 2], auto: true });
     expect((await view({ documentId: a.documentId }, {})).result.error).toMatch(/aren't on this device/);
     // One only in a folder that isn't linked here.
     const folderId = doc(a.id).folderId;

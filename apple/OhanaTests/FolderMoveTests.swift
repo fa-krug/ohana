@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import Ohana
 
-/// *Move to the Server*: the linked folder emptied onto the server, what stays, interruptions, and what
-/// the other devices that share the folder do.
+/// The linked folder emptied onto the server by itself once the server keeps the family's files (with its
+/// subfolders and tags, what the server knows of its files kept), the folder then the inbox, what stays,
+/// interruptions, and what the other devices that share the folder do.
 @MainActor
 struct FolderMoveTests {
     private static let uploadLine = "PUT /knowledge/files/upload"
@@ -27,6 +28,65 @@ struct FolderMoveTests {
         _ = await parts.move.run()
     }
 
+    private func isInbox(_ parts: KnowledgeServerFiles, _ folder: URL) -> Bool {
+        func path(_ url: URL?) -> String? { url?.resolvingSymlinksInPath().standardizedFileURL.path }
+        return path(parts.inbox.folder.state().url) == path(folder)
+    }
+
+    @Test func theServerTakesTheFolderByItselfWithSubfoldersTagsAndWhatIsKnown() async throws {
+        let linked = try linked()
+        let device = linked.device, indexer = linked.indexer, parts = linked.parts
+        defer { device.clean() }
+        try FinderTags.write(["Steuer", "2026"], to: try device.write("deep", "Finanzen/Steuer/2026/Belege/beleg.txt"))
+        try FinderTags.write(["Schule"], to: try device.write("note", "Schule/Anna/Zeugnis.txt"))
+        try device.write("top", "Liste.txt")
+        // Read into the knowledge base before.
+        for text in ["deep", "note", "top"] { device.server.knows(text) }
+        // No one asks: the next round of work moves it.
+        await parts.sync()
+        #expect(Set(device.server.files.map(\.path))
+            == ["Finanzen/Steuer/2026/Belege/beleg.txt", "Schule/Anna/Zeugnis.txt", "Liste.txt"])
+        #expect(device.server.file("Finanzen/Steuer/2026/Belege/beleg.txt")?.tags == ["Steuer", "2026"])
+        #expect(device.server.file("Schule/Anna/Zeugnis.txt")?.tags == ["Schule"])
+        // What the server knows of them stays: they come from the folder (their documents keep text and
+        // summary), aren't *New* and aren't read again.
+        #expect(device.server.files.allSatisfy { $0.source == "folder" && !$0.isNew && $0.adopted })
+        #expect(!device.server.lines().contains { $0.hasSuffix("/text") || $0.hasSuffix("/content") })
+        // Emptied, given up as the knowledge folder, and the inbox from now on.
+        #expect(!indexer.folder.isLinked && parts.move.job == nil && parts.move.finished)
+        #expect(isInbox(parts, device.root))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: device.root.path).isEmpty)
+        // What lands in it later is imported as the inbox's.
+        try device.write("later", "Neu/Brief.txt")
+        await parts.sync()
+        #expect(device.server.file("Neu/Brief.txt")?.isNew == true && !device.exists("Neu/Brief.txt"))
+    }
+
+    @Test func aChosenInboxStays() async throws {
+        let linked = try linked()
+        let device = linked.device, parts = linked.parts
+        defer { device.clean() }
+        let other = device.base.appending(path: "Eingang", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try await parts.inbox.choose(other)
+        try device.write("a", "a.txt")
+        await parts.sync()
+        #expect(device.server.files.count == 1 && parts.move.finished && isInbox(parts, other))
+    }
+
+    @Test func aFolderAnotherDeviceMovesIsLeftToIt() async throws {
+        let linked = try linked()
+        let device = linked.device, indexer = linked.indexer, parts = linked.parts
+        defer { device.clean() }
+        try device.write("a", "a.txt")
+        let marker = KnowledgeMarker(server: indexer.folder.location.server, familyId: "f1", folderId: "k1",
+                                     moving: true)
+        try marker.write(in: device.root)
+        await parts.sync()
+        #expect(parts.move.job == nil && indexer.folder.isMoved && device.exists("a.txt"))
+        #expect(device.server.files.isEmpty && !isInbox(parts, device.root))
+    }
+
     @Test func everythingGoesAndTheFolderIsGivenUp() async throws {
         let linked = try linked()
         let device = linked.device, indexer = linked.indexer, parts = linked.parts
@@ -43,12 +103,11 @@ struct FolderMoveTests {
         #expect(Set(device.trashed.names).isSuperset(of: ["a.txt", "b.txt", "empty.txt", "Auto", "Vertr\u{00E4}ge"]))
         #expect(try FileManager.default.contentsOfDirectory(atPath: device.root.path).isEmpty)
         #expect(!indexer.folder.isLinked && parts.move.job == nil && parts.move.finished)
-        parts.move.seen()
-        #expect(!parts.move.finished)
+        #expect(isInbox(parts, device.root))
         #expect(device.server.lines(Self.manifestLine).isEmpty)
     }
 
-    @Test func whatStaysIsListedAndTriedAgain() async throws {
+    @Test func whatStaysIsTheInboxsToImport() async throws {
         let linked = try linked()
         let device = linked.device, indexer = linked.indexer, parts = linked.parts
         defer { device.clean() }
@@ -56,23 +115,16 @@ struct FolderMoveTests {
         try device.write("two", "b.txt")
         device.server.answer(Self.uploadLine, 400, #"{"error":"The name is too long"}"#)
         try await move(parts)
-        #expect(parts.move.job?.stage == .left && !parts.move.isActive)
-        #expect(parts.move.left.map(\.path) == ["a.txt"])
-        #expect(parts.move.left.first?.reason.hasPrefix("The server doesn’t take") == true)
-        #expect(device.trashed.names == ["b.txt"] && device.exists("a.txt") && device.exists(KnowledgeMarker.fileName))
-        // Still known here, but no longer read into the index.
-        #expect(indexer.folder.isLinked && indexer.folder.isMoved)
+        #expect(device.trashed.names.contains("b.txt") && device.exists("a.txt"))
+        // Given up all the same: the folder is the inbox, and it imports what stayed.
+        #expect(!indexer.folder.isLinked && parts.move.job == nil && isInbox(parts, device.root))
         await indexer.run()
         #expect(device.server.lines(Self.manifestLine).isEmpty)
-        // Shown after a relaunch too.
-        let again = try device.parts(try device.indexer(linked: true))
-        await again.move.look()
-        #expect(again.move.left.map(\.path) == ["a.txt"])
-        try await move(again)
-        #expect(again.move.finished && device.server.files.count == 2)
+        await parts.sync()
+        #expect(device.server.files.count == 2 && !device.exists("a.txt"))
     }
 
-    @Test func packagesAndLinksKeepTheFolder() async throws {
+    @Test func packagesAndLinksStayInTheInbox() async throws {
         let linked = try linked()
         let device = linked.device, parts = linked.parts
         defer { device.clean() }
@@ -80,31 +132,24 @@ struct FolderMoveTests {
         try FileManager.default.createSymbolicLink(at: device.root.appending(path: "link"),
                                                    withDestinationURL: URL(filePath: "/tmp"))
         try await move(parts)
-        #expect(parts.move.job?.stage == .left && parts.move.left.map(\.problem) == [.link, .package])
-        #expect(device.trashed.names.isEmpty)
+        #expect(parts.move.job == nil && isInbox(parts, device.root))
+        #expect(device.trashed.names == [KnowledgeMarker.fileName] && device.exists("Tool.app/Contents/x"))
     }
 
-    @Test func stoppedItGoesOnAfterARelaunch() async throws {
+    @Test func aMoveAnOlderVersionStoppedGoesOn() async throws {
         let linked = try linked()
-        let device = linked.device, indexer = linked.indexer, parts = linked.parts
+        let device = linked.device, indexer = linked.indexer
         defer { device.clean() }
         for name in ["a", "b", "c"] { try device.write(name, "\(name).txt") }
-        let once = Once()
-        device.server.before(Self.uploadLine) {
-            if once.first() { DispatchQueue.main.sync { _ = Task { await parts.move.pause() } } }
-        }
-        try await parts.move.start()
-        _ = await parts.move.run()
-        await parts.move.pause()
-        #expect(parts.move.job?.stage == .paused && indexer.folder.isMoved)
-        // Stopped, nothing goes on by itself.
-        let again = try device.parts(try device.indexer(linked: true))
-        await again.sync()
-        #expect(again.move.job?.stage == .paused && again.move.job?.folderID == "k1")
-        try await again.startMove()
-        for _ in 0..<600 where !again.move.finished { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(device.server.files.count == 3 && again.move.finished)
-        // Each original once in the Trash, each file once on the server.
+        // *Stop* of an older version: the job kept as stopped, the folder no longer read.
+        indexer.folder.markMoved()
+        let job = #"{"folderID":"k1","stage":"paused","total":3}"#
+        let data = device.base.appending(path: "data", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        try Data(job.utf8).write(to: data.appending(path: "move.json"))
+        let parts = try device.parts(indexer)
+        await parts.sync()
+        #expect(device.server.files.count == 3 && parts.move.finished && isInbox(parts, device.root))
         #expect(device.trashed.names.filter { $0.hasSuffix(".txt") }.sorted() == ["a.txt", "b.txt", "c.txt"])
     }
 
@@ -213,12 +258,5 @@ struct FolderMoveTests {
         #expect(text?.contains("moving") == false)
         let moving = #"{"server":"https://ohana.example","familyId":"f1","folderId":"k1","moving":true}"#
         #expect(try JSONDecoder().decode(KnowledgeMarker.self, from: Data(moving.utf8)).moving == true)
-    }
-
-    @Test func theWarningNamesTheBackup() {
-        let none = KnowledgeMoveSection.warning(nil)
-        #expect(none.contains("no backup") && none.contains("shared iCloud folder") && none.contains("Trash"))
-        let backed = KnowledgeMoveSection.warning(.init(configured: true))
-        #expect(!backed.contains("no backup") && backed.contains("Keep the Trash until"))
     }
 }

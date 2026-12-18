@@ -1,15 +1,16 @@
 // The family's knowledge folder: one per family for now, created the first time a device chooses
 // one. Its id goes into the folder's marker file (`.ohana-knowledge.json`), so a second device
 // recognises the folder; manifests and uploads name it. Choosing another folder replaces it (a new
-// id, the old documents gone). A family whose files are on the server (files/) has one too: it
-// holds the setting whether the assistant reads the knowledge base.
+// id, the old documents gone). A family whose files are on the server (files/) has one too.
+// `ai_scans` is always on (migration 0048): the family's AI reads every document (its text, and every
+// page of PDFs and images as a picture) wherever the family set up its AI; there is no switch any more.
 
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { kbDocuments, kbFolders, kbPageScans } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
-import { deleteScanFiles, scanPaths, takeScans } from "./scan-files";
+import { deleteScanFiles, scanPaths } from "./scan-files";
 
 export type FolderRow = typeof kbFolders.$inferSelect;
 
@@ -19,7 +20,7 @@ export interface KnowledgeFolder {
   /** The last non-empty manifest (any device's) and the name the device gave; null before one. */
   lastManifestAt: string | null;
   lastManifestDevice: string | null;
-  /** Whether the assistant reads the knowledge base: cards written, every page of PDFs and images sent to the family's AI (scans.ts). */
+  /** The assistant reads the knowledge base: cards written, every page of PDFs and images sent to the family's AI (scans.ts). Always true. */
   aiScans: boolean;
 }
 
@@ -43,7 +44,7 @@ export function ensureFolder(db: Pick<Db, "select" | "insert">, familyId: string
   if (existing) return { folder: existing, created: false };
   const inserted = db
     .insert(kbFolders)
-    .values({ id: randomUUID(), familyId, createdById: userId, createdAt: now })
+    .values({ id: randomUUID(), familyId, createdById: userId, createdAt: now, aiScans: true })
     .onConflictDoNothing()
     .returning()
     .get();
@@ -61,7 +62,7 @@ export function replaceFolder(db: Db, familyId: string, userId: string | null, n
     (tx) => {
       const old = getFolder(tx, familyId);
       const id = randomUUID();
-      if (!old) return tx.insert(kbFolders).values({ id, familyId, createdById: userId, createdAt: now }).returning().get();
+      if (!old) return tx.insert(kbFolders).values({ id, familyId, createdById: userId, createdAt: now, aiScans: true }).returning().get();
       const gone = and(eq(kbDocuments.folderId, old.id), isNull(kbDocuments.nodeId));
       // The page scans go with the documents (cascade); their files after. The setting stays.
       paths = scanPaths(tx, inArray(kbPageScans.documentId, tx.select({ id: kbDocuments.id }).from(kbDocuments).where(gone)));
@@ -83,27 +84,13 @@ export function replaceFolder(db: Db, familyId: string, userId: string | null, n
   return folder;
 }
 
-/** Turns the family's AI reading of the knowledge base on or off (PATCH /knowledge/folder); 404 without
- *  a folder. Off, the scans the app sent on its own and still waiting go (rows and files); those
- *  an editor asked for (forced) and those being read stay. */
-export function setAiScans(db: Db, familyId: string, on: boolean): FolderRow {
-  let paths: string[] = [];
-  const folder = db.transaction(
-    (tx) => {
-      const row = tx.update(kbFolders).set({ aiScans: on }).where(eq(kbFolders.familyId, familyId)).returning().get();
-      if (!row) throw new HttpError(404, "Folder not found");
-      if (!on) {
-        paths = takeScans(
-          tx,
-          and(eq(kbPageScans.familyId, familyId), eq(kbPageScans.status, "waiting"), eq(kbPageScans.forced, false)),
-        );
-      }
-      return row;
-    },
-    { behavior: "immediate" },
-  );
-  deleteScanFiles(paths);
-  return folder;
+/** PATCH /knowledge/folder from an app that still has the switch: the family's AI always reads the
+ *  knowledge base, so the setting stays on whatever it asks for (a folder from before migration 0048
+ *  is turned on); 404 without a folder. */
+export function keepAiScans(db: Db, familyId: string): FolderRow {
+  const row = db.update(kbFolders).set({ aiScans: true }).where(eq(kbFolders.familyId, familyId)).returning().get();
+  if (!row) throw new HttpError(404, "Folder not found");
+  return row;
 }
 
 /** The family's folder when `folderId` names it; 404 otherwise (another family's, a deleted one). */

@@ -7,8 +7,8 @@ import SwiftUI
 // view_knowledge_pages). This device renders the pages (`AssistantPagesRender`) from the family's file
 // on the server, or from the knowledge folder linked here, uploads each one (PUT
 // /ai/chats/{id}/pages) and answers (POST …/pages); the chat store does that
-// (`AssistantChatStore.sendPages`), at once when the family's *Read with the assistant* is on
-// (`auto`), else when the user taps Send on the card (`AssistantPagesCard`).
+// (`AssistantChatStore.sendPages`), at once when the family's AI reads the knowledge base
+// (`auto`: always, but on an older server), else when the user taps Send on the card (`AssistantPagesCard`).
 
 nonisolated enum AssistantPagesError: LocalizedError, Equatable, Sendable {
     /// No knowledge folder linked on this device.
@@ -132,7 +132,7 @@ extension AssistantPagesRequest {
 }
 
 /// The assistant asks to look at pages of a document: which ones, the document (a tap opens it),
-/// and **Send Pages** / **Don’t Send** while it waits; with the family's *Read with the assistant*
+/// and **Send Pages** / **Don’t Send** while it waits; with the family's AI reading the knowledge base
 /// on, this device sends them by itself. A device without the file (it is in a knowledge folder that
 /// isn't linked here) can only decline.
 struct AssistantPagesCard: View {

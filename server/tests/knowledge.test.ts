@@ -106,7 +106,7 @@ describe("knowledge: access", () => {
     const first = await edit("POST", "/knowledge/folder");
     expect(first).toEqual({
       status: 201,
-      data: { folder: { id: expect.any(String), createdAt: NOW.toISOString(), lastManifestAt: null, lastManifestDevice: null, aiScans: false } },
+      data: { folder: { id: expect.any(String), createdAt: NOW.toISOString(), lastManifestAt: null, lastManifestDevice: null, aiScans: true } },
     });
     const again = await edit("POST", "/knowledge/folder");
     expect(again).toEqual({ status: 200, data: first.data });
@@ -127,7 +127,7 @@ describe("knowledge: access", () => {
     const replaced = await edit("POST", "/knowledge/folder", { replace: true });
     expect(replaced).toEqual({
       status: 201,
-      data: { folder: { id: expect.any(String), createdAt: now.toISOString(), lastManifestAt: null, lastManifestDevice: null, aiScans: false } },
+      data: { folder: { id: expect.any(String), createdAt: now.toISOString(), lastManifestAt: null, lastManifestDevice: null, aiScans: true } },
     });
     const newId = replaced.data.folder.id;
     expect(newId).not.toBe(folderId);
@@ -488,13 +488,13 @@ describe("knowledge: status", () => {
     expect(await edit("GET", "/knowledge/status")).toEqual({
       status: 200,
       data: {
-        folder: { id: folderId, createdAt: NOW.toISOString(), lastManifestAt: now.toISOString(), lastManifestDevice: "iPad", aiScans: false },
+        folder: { id: folderId, createdAt: NOW.toISOString(), lastManifestAt: now.toISOString(), lastManifestDevice: "iPad", aiScans: true },
         counts: { pending: 1, ready: 2, failed: 1, missing: 1, excluded: 1 },
         chunks: 3,
         cards: false,
         cardCounts: { ready: 0, outdated: 0, pending: 2, rewriting: 0, failed: 0 },
         scans: false,
-        aiScans: false,
+        aiScans: true,
         // The pending one (cards aren't made: the waiting cards don't count).
         working: 1,
         files: { count: 0, bytes: 0, trashed: 0, unread: 0, new: 0 },

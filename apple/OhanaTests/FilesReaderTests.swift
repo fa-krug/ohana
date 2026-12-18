@@ -22,13 +22,38 @@ struct FilesReaderTests {
         #expect(sent["reader"] as? Int == 1 && sent["hash"] as? String == ImportServer.sha(Data("Hallo".utf8)))
         #expect(sent["reread"] == nil && sent["scansChecked"] == nil)
         #expect(device.server.requests("GET /knowledge/files/unread").first?.query["reader"] == "2")
-        // Not loaded at all, and loaded once.
+        // Not loaded at all, and loaded once; neither can be read, so their names stand for their text.
         #expect(reader.unreadable == ["Archiv.zip": .format, "Kaputt.pdf": .failed])
         #expect(device.server.lines("GET /knowledge/files/items/n2/content").isEmpty)
+        #expect(device.server.file("Archiv.zip")?.pages == ["Archiv.zip\nArchiv"])
+        #expect(device.server.file("Kaputt.pdf")?.pages == ["Kaputt.pdf\nKaputt"])
+        #expect(device.server.file("Kaputt.pdf")?.checked == true)
         let again = try self.reader(device)
         _ = await again.run { false }
         #expect(device.server.lines("GET /knowledge/files/items/n3/content").count == 1)
-        #expect(again.unreadable["Kaputt.pdf"] == .failed)
+        #expect(again.unreadable.isEmpty)
+    }
+
+    @Test func aFileNoDeviceReadsIsFoundByItsNameFoldersAndTags() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        device.server.add("Steuer/2026/Einkommen_Anna-final.numbers", "PK")
+        // A Word file: a Mac reads it, so an iPhone leaves it to one.
+        device.server.add("Brief.docx", "PK")
+        let reader = try reader(device)
+        _ = await reader.run { false }
+        #expect(device.server.file("Steuer/2026/Einkommen_Anna-final.numbers")?.pages
+            == ["Einkommen_Anna-final.numbers\nEinkommen Anna final\nSteuer / 2026"])
+        #if os(macOS)
+        #expect(device.server.file("Brief.docx")?.pages != nil)
+        #else
+        #expect(device.server.file("Brief.docx")?.pages == nil)
+        #endif
+        #expect(KnowledgeNameText.pages(path: "Versicherung/Police.key", tags: ["Auto", "Allianz"])
+            == ["Police.key\nPolice\nVersicherung\nAuto, Allianz"])
+        #expect(KnowledgeNameText.stands(for: .failed, path: "Brief.docx"))
+        #expect(!KnowledgeNameText.stands(for: .format, path: "Brief.docx"))
+        #expect(KnowledgeNameText.stands(for: .format, path: "Plan.pages"))
     }
 
     @Test func onAConnectionWithLimitsNothingIsLoaded() async throws {

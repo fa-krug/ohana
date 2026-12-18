@@ -42,6 +42,15 @@ nonisolated enum KnowledgeText {
         #endif
     }
 
+    /// The formats `NSAttributedString` reads on the Mac, the device that reads the most.
+    static let macAttributedExtensions: Set<String> = ["rtf", "doc", "docx", "odt"]
+
+    /// Whether some device of the family (a Mac at least) reads files like the one at `path`.
+    static func readsAnywhere(_ path: String) -> Bool {
+        let ext = (path as NSString).pathExtension.lowercased()
+        return canRead(URL(filePath: "/x." + ext)) || macAttributedExtensions.contains(ext)
+    }
+
     /// The reader version a file at `path` is read with: `readerVersion` for PDFs and images, else 1.
     static func reader(forPath path: String) -> Int {
         let ext = (path as NSString).pathExtension.lowercased()
@@ -51,7 +60,7 @@ nonisolated enum KnowledgeText {
     /// Which pages' images to keep for the family's AI while reading.
     enum ScanCapture: Equatable, Sendable {
         case none
-        /// Every page (the family's *Read with the assistant*, *Read Again with the Assistant*).
+        /// Every page (wherever the family's AI reads them, *Read Again with the Assistant*).
         case all
     }
 
