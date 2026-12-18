@@ -14,5 +14,12 @@
 	<array>
 		<string>$(AppIdentifierPrefix)de.fa-krug.Ohana</string>
 	</array>
+	<!-- The App Group the Finder / Files extension names as its document group
+	     (NSExtensionFileProviderDocumentGroup): App Store Connect requires one (ITMS-90360). Nothing is
+	     stored in its container; the extension's settings stay in the Keychain. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.de.fa-krug.Ohana</string>
+	</array>
 </dict>
 </plist>
