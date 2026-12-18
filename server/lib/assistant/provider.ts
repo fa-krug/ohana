@@ -71,6 +71,10 @@ export class UpstreamError extends HttpError {
   }
 }
 
+/** How the errors start that carry the endpoint's own words ("…: 401 Invalid key"). */
+export const AI_REFUSED = "The AI endpoint refused the request";
+export const AI_FAILED = "The AI endpoint failed";
+
 async function failure(res: Response, what: string): Promise<HttpError> {
   return errorOf(res.status, await readLimited(res, 4000).catch(() => ""), what);
 }
@@ -217,13 +221,13 @@ export async function* streamChat(
   if (!res.ok && asked && (res.status === 400 || res.status === 422)) {
     const text = await readLimited(res, 4000).catch(() => "");
     if (!/stream_options|include_usage/i.test(text)) {
-      throw errorOf(res.status, text, "The AI endpoint refused the request");
+      throw errorOf(res.status, text, AI_REFUSED);
     }
     // An endpoint that doesn't know the option: asked without it from now on.
     noUsage.add(p.baseUrl);
     res = await post(false);
   }
-  if (!res.ok) throw await failure(res, "The AI endpoint refused the request");
+  if (!res.ok) throw await failure(res, AI_REFUSED);
 
   const type = res.headers.get("content-type") ?? "";
   if (!type.includes("text/event-stream")) {
@@ -267,7 +271,7 @@ export async function* streamChat(
           continue;
         }
         if (chunk.error) {
-          throw new HttpError(502, `The AI endpoint failed: ${chunk.error.message ?? chunk.error}`);
+          throw new HttpError(502, `${AI_FAILED}: ${chunk.error.message ?? chunk.error}`);
         }
         usage = usageOf(chunk.usage) ?? usage;
         const choice = chunk.choices?.[0];

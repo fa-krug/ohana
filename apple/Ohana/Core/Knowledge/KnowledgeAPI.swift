@@ -74,6 +74,46 @@ nonisolated struct KnowledgeStatusInfo: Codable, Equatable, OffMainDecodable {
     /// written); nil from a server from before it (which also needs *Read All* to ask for the
     /// summaries at its end).
     var working: Int?
+    /// The family's files on the server; nil from an older one.
+    var files: Files?
+    /// The server's own backup; nil from an older one.
+    var backup: Backup?
+
+    nonisolated struct Files: Codable, Equatable, Sendable {
+        var count = 0
+        var bytes: Int64 = 0
+        var trashed = 0
+        /// No device has read their text yet.
+        var unread = 0
+        /// Brought by an inbox, not looked at yet.
+        var new = 0
+    }
+
+    /// The backup to S3-compatible storage.
+    nonisolated struct Backup: Codable, Equatable, Sendable {
+        var configured = false
+        /// When the files' last went through.
+        var lastAt: String?
+        /// When the newest copy of the database went up: the files' names and folders are in it.
+        var databaseAt: String?
+        /// Files that wait for it.
+        var pending: Int?
+        /// What is wrong, as an English sentence; nil once all is well.
+        var error: String?
+        /// The same as a code (`text(in:)`); nil from an older server.
+        var problem: KnowledgeBackupProblem?
+    }
+}
+
+/// What is wrong with the server's backup. The codes are the server's
+/// (`server/lib/maintenance/s3/problem.ts`); each has its numbers.
+nonisolated struct KnowledgeBackupProblem: Codable, Equatable, Sendable {
+    var code: String
+    var status: Int?
+    var files: Int?
+    var documents: Int?
+    var photos: Int?
+    var unmounted: Bool?
 }
 
 /// POST /knowledge/cards: how many cards wait for the worker now, and the counts.
@@ -269,6 +309,14 @@ extension FamilyAPI {
     func setKnowledgeAIScans(_ on: Bool) async throws -> KnowledgeFolderInfo? {
         let response: KnowledgeFolderResponse = try await send(.patch, "/knowledge/folder", body: ["aiScans": on])
         return response.folder
+    }
+}
+
+extension FamilyAPI {
+    /// The linked folder `folderID` moved to the server as far as it can: documents whose file was gone
+    /// from it before go.
+    func finishFolderMove(folderID: String) async throws {
+        try await perform(.post, "/knowledge/files/folder-moved", body: ["folderId": folderID])
     }
 }
 

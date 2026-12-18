@@ -427,7 +427,7 @@ describe("knowledge: status", () => {
   it("is empty without a folder", async () => {
     expect(await call(editorId)("GET", "/knowledge/status")).toEqual({
       status: 200,
-      data: { folder: null, counts: { pending: 0, ready: 0, failed: 0, missing: 0, excluded: 0 }, chunks: 0, cards: false, cardCounts: { ready: 0, outdated: 0, pending: 0, rewriting: 0, failed: 0 }, scans: false, aiScans: false, working: 0 },
+      data: { folder: null, counts: { pending: 0, ready: 0, failed: 0, missing: 0, excluded: 0 }, chunks: 0, cards: false, cardCounts: { ready: 0, outdated: 0, pending: 0, rewriting: 0, failed: 0 }, scans: false, aiScans: false, working: 0, files: { count: 0, bytes: 0, trashed: 0, unread: 0, new: 0 }, backup: { configured: false, lastAt: null, databaseAt: null, pending: 0, error: null, problem: null } },
     });
   });
 
@@ -495,6 +495,8 @@ describe("knowledge: status", () => {
         aiScans: false,
         // The pending one (cards aren't made: the waiting cards don't count).
         working: 1,
+        files: { count: 0, bytes: 0, trashed: 0, unread: 0, new: 0 },
+        backup: { configured: false, lastAt: null, databaseAt: null, pending: 0, error: null, problem: null },
       },
     });
   });
@@ -610,6 +612,9 @@ describe("knowledge: documents", () => {
     expect(all.data.documents[0]).toEqual({
       id: expect.any(String),
       folderId: expect.any(String),
+      nodeId: null,
+      isNew: false,
+      unread: false,
       path: "Versicherungen/Auto/Allianz.pdf",
       name: "Allianz.pdf",
       tags: ["Auto", "Versicherung"],
@@ -620,9 +625,12 @@ describe("knowledge: documents", () => {
       aiPages: [],
       status: "pending",
       error: null,
+      problem: null,
       cardStatus: "pending",
       cardError: null,
+      cardProblem: null,
       summary: null,
+      keywords: [],
       docDate: null,
       person: null,
       indexedAt: null,

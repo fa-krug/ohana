@@ -33,10 +33,12 @@ struct AssistantPagesTests {
             if case let .pages(request) = item { request } else { nil }
         }
         #expect(requests.count == 5)
-        #expect(requests[0] == AssistantPagesRequest(
+        var first = AssistantPagesRequest(
             id: "call_1", summary: "Look at pages 1–2 of “Befund.pdf”", documentId: "d1", name: "Befund.pdf",
             path: "Health/Befund.pdf", pages: [1, 2], total: 3, auto: false
-        ))
+        )
+        first.hash = requests[0].hash
+        #expect(requests[0] == first && !first.hash.isEmpty && first.nodeId == nil)
         #expect(state.items[0].canWait)
         #expect(requests.map(\.answer) == [nil, .sent([1, 3]), .declined, .failed("Gone"), nil])
         #expect(requests.map(\.outcome) == [nil, "Sent pages 1, 3", "Not sent", "Not sent: Gone", "Not answered"])

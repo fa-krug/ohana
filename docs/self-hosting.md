@@ -5,9 +5,9 @@ Ohana runs as two containers from one image, sharing one volume:
 - **`ohana`** serves the API and the sign-in pages on port 8000. At every start it applies
   the database migrations and loads the shared units and ingredients.
 - **`ohana-worker`** runs the background jobs: assistant answers, appointment searches,
-  the daily notifications, cleanup and the nightly backup. It waits until `ohana` has migrated.
-- **`/app/data`** (the volume) holds the SQLite database `ohana.db`, `media/` (recipe photos)
-  and `backups/`.
+  the daily notifications, cleanup and the backups. It waits until `ohana` has migrated.
+- **`/app/data`** (the volume) holds the SQLite database `ohana.db`, `media/` (the families'
+  documents and photos) and `backups/`.
 
 A Raspberry Pi 4 or any small VPS is enough. Images are published for `linux/amd64` and
 `linux/arm64` at `ghcr.io/fa-krug/ohana`.
@@ -19,6 +19,11 @@ A Raspberry Pi 4 or any small VPS is enough. Images are published for `linux/amd
   the app talks to the server over the internet or your network. A reverse proxy (Caddy,
   Traefik, nginx) terminates TLS and forwards to port 8000. On a home network without a
   domain, password sign-in over plain HTTP works, but passkeys don't.
+- **Disk space** for the families' documents: the files themselves are on the server, each content
+  once, plus what is in the trash and the earlier versions of changed files (30 days each). The
+  nightly database copies hold the documents' text, so they grow too. When the disk is full, an
+  upload is refused and the original stays on the device. Put the volume on an SSD rather than an SD
+  card, and [back it up](#backups): for many families this is the only copy.
 
 ## Install
 
@@ -57,7 +62,12 @@ docker compose logs -f ohana
 Forward your domain to the `ohana` container's port 8000. Long-lived responses (the assistant's
 answers are streamed) must not be buffered.
 
-**Caddy** (gets certificates itself):
+**Large uploads must get through:** the app sends the family's documents, up to 100 MB each, in one
+request. A proxy with a smaller limit refuses them (the app then shows the file as not imported), and
+one with a short timeout cuts them off on a slow line. Ohana itself gives an upload 30 minutes. A
+service in front of your server (Cloudflare, say) may have a limit of its own.
+
+**Caddy** (gets certificates itself; no limits to raise):
 
 ```
 ohana.example.com {
@@ -74,12 +84,16 @@ server {
     listen 443 ssl;
     server_name ohana.example.com;
     # ssl_certificate …; ssl_certificate_key …;
-    client_max_body_size 20m;   # recipe photos, finance imports
+    client_max_body_size 110m;       # the family's documents: up to 100 MB each
     location / {
         proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;
+        proxy_request_buffering off;  # pass uploads on as they come
+        client_body_timeout 5m;
+        proxy_send_timeout 5m;
         proxy_read_timeout 1h;
     }
 }
@@ -88,7 +102,12 @@ server {
 **Traefik:** drop the `ports:` of the `ohana` service, put it on Traefik's network and add
 labels like `traefik.http.routers.ohana.rule=Host(\`ohana.example.com\`)` and
 `traefik.http.services.ohana.loadbalancer.server.port=8000`
-([docker-compose.production.yml](../docker-compose.production.yml) is a working example).
+([docker-compose.production.yml](../docker-compose.production.yml) is a working example). Traefik has
+no size limit, but current versions end a request that takes longer than 60 seconds to arrive: raise
+it for the entry point, e.g. `--entryPoints.websecure.transport.respondingTimeouts.readTimeout=30m`.
+
+Proxies usually write the addresses of requests into their access log. An upload's address holds the
+file's name, folder and tags: keep those logs short, or off.
 
 ## First run
 
@@ -168,12 +187,19 @@ every server sends them through a small **push relay** run by the project
   your server, the server encrypts every notification with it, and only the device can read it.
   The relay and Apple see that a notification goes to a device, from which server and when,
   never its text or its link.
-- Your server needs outbound HTTPS to the relay. It sends nothing when nobody turned
-  notifications on.
+- Your server needs outbound HTTPS to the relay.
+
+**Changed files** go through the relay too, without anyone turning notifications on: when a family's
+documents change, your server has the relay wake Ohana's place in Finder and the Files app on the
+members' devices. Nothing is shown, and the push holds only a random id per device and family, never a
+name or contents. Without the relay the app looks for changes when it is opened and every 15 minutes
+while it runs.
 
 To turn notifications to the app off on your server, set `PUSH_RELAY_URL=` (empty) in `.env`;
 the app then hides the switch and the channels work as before. Someone who builds the app under
-their own Apple developer account runs their own relay and sets `PUSH_RELAY_URL` to it.
+their own Apple developer account runs their own relay and sets `PUSH_RELAY_URL` to it. Update that
+relay before the app: one from before the pushes for changed files takes the app's token for them as
+an ordinary one.
 
 ### The week ahead
 
@@ -216,14 +242,112 @@ over HTTPS, only when someone starts a sync, with the family's bank login (store
 
 The worker writes a consistent copy of the database every night (after `BACKUP_HOUR`, default
 3) to `backups/ohana-YYYY-MM-DD.db` in the volume and keeps the newest `BACKUP_KEEP` (14).
-That protects against mistakes, not against losing the machine: copy the volume's `backups/`
-**and `media/`** (recipe photos) elsewhere, e.g. with restic or rclone on the host
-(`docker volume inspect ohana_ohana-data` shows its path).
+That protects against mistakes, not against losing the machine. The volume also holds the families'
+documents and photos (`media/`), so keep a copy of both elsewhere: with the backup to S3-compatible
+storage below, or by copying the volume's `backups/` **and `media/`** with a tool of your own, e.g.
+restic on the host (`docker volume inspect ohana_ohana-data` shows its path).
 
-To restore: `docker compose stop`, replace `ohana.db` in the volume with a backup (and delete
+To go back to one of these copies: `docker compose stop`, replace `ohana.db` in the volume with a backup (and delete
 `ohana.db-wal` / `ohana.db-shm` next to it), `docker compose start`. A restored database needs
 the same `AUTH_SECRET` / `ENCRYPTION_KEY` it was made with, or the stored AI keys and channel
 tokens have to be entered again.
+
+The server notices at its start that the database is an older one (it keeps a small
+`files-state.json` beside it, leave that where it is): the apps then read the family's files anew.
+Files added after the copy was made are still in `media/`, but the old database doesn't know their
+names; they turn up in the folder **Recovered** at the top of the family's files, marked *New* and
+named by the beginning of their SHA-256. Rename and file them, or put them in the trash.
+
+### Backup to S3-compatible storage
+
+The worker can send everything worth keeping to a bucket at AWS, Cloudflare R2, Backblaze B2,
+Hetzner, your own MinIO or any other service that speaks S3: each document and photo within
+about a minute after it was added, every night's database copy, and one in between within about an
+hour after documents changed (at most one an hour), so that a lost server doesn't take the names
+and folders of the day's documents with it. Make a **private** bucket and a
+key that may list, read, write and delete in it, then put into `.env`:
+
+```bash
+BACKUP_S3_ENDPOINT=https://s3.eu-central-1.amazonaws.com
+BACKUP_S3_REGION=eu-central-1
+BACKUP_S3_BUCKET=my-family-backup
+BACKUP_S3_PREFIX=ohana
+BACKUP_S3_ACCESS_KEY_ID=…
+BACKUP_S3_SECRET_ACCESS_KEY=…
+BACKUP_S3_ENCRYPTION_KEY=…   # openssl rand -base64 32
+```
+
+| Service | Endpoint | Region |
+| --- | --- | --- |
+| AWS | `https://s3.<region>.amazonaws.com` | e.g. `eu-central-1` |
+| Cloudflare R2 | `https://<account id>.r2.cloudflarestorage.com` | `auto` |
+| Backblaze B2 | `https://s3.<region>.backblazeb2.com` | e.g. `eu-central-003` |
+| Hetzner | `https://<location>.your-objectstorage.com` | e.g. `fsn1` |
+| MinIO | e.g. `http://192.168.1.10:9000` | `us-east-1` |
+
+`docker compose up -d` applies it; `docker compose logs ohana-worker` shows lines beginning with
+`[backup]`, and *Settings → Knowledge* in the app when the last backup went through or that it didn't.
+The app shows that to the editors of every family on the server, so it names no file and no address:
+the log does.
+
+**When a document or photo is missing on the server** although the database has it (a damaged disk, a folder
+deleted by hand), the worker fetches it back from the bucket (a document is checked against its SHA-256). While it can't,
+the app says "1 document is missing on the server" and the copy in the bucket stays, however long.
+Importing the same document again puts it back too. If *all* documents are gone and only an empty folder
+`media/files` is left, that looks like a disk that isn't mounted and nothing is fetched: mount it, or
+delete the empty folder to have the documents fetched.
+
+**If the whole `media/` folder was lost** while the database is fine, restore the backup and then put
+your own database back in place of the restored one:
+
+```bash
+docker compose down
+docker compose run --rm ohana sh -c 'mkdir data/aside && mv data/ohana.db* data/aside/'
+docker compose run --rm ohana restore-s3
+docker compose run --rm ohana sh -c 'rm data/ohana.db* && mv data/aside/ohana.db* data/ && rmdir data/aside'
+docker compose up -d
+```
+
+What `restore-s3` says about names that are lost and the folder *Recovered* is about the restored
+database; yours knows them.
+
+- **The encryption key** is optional but recommended: with it, the storage only holds encrypted
+  objects with meaningless names. It sees how many there are, how large, and the days (and times)
+  of the database copies. **Write the key down somewhere that isn't this server** (a password manager),
+  together with `AUTH_SECRET` / `ENCRYPTION_KEY`. If it is lost, the backup is worthless; nobody can
+  recover it. Without encryption, whoever can read the bucket can read every document.
+- **Setting or changing the key later** starts a new backup beside the old one, in a folder of its
+  own. Delete the old one (`media/` and `db/`, or the other `encrypted-…` folder) in the storage once
+  the app says the backup is complete.
+- **How long things stay:** the newest `BACKUP_KEEP` nightly database copies and the newest five of
+  those in between. A document or photo deleted in
+  Ohana stays in the bucket for 30 more days, longer only while one of these copies still needs it.
+- **One bucket folder per server:** two servers with the same `BACKUP_S3_PREFIX` would mix up and
+  delete each other's copies.
+- An upload cut off by a crash can leave invisible parts behind that cost storage: give the bucket a
+  lifecycle rule that removes incomplete multipart uploads after a few days, where the service offers it.
+
+**To restore** onto a new machine, set up `.env` as it was (the same `AUTH_SECRET` /
+`ENCRYPTION_KEY`, the same `BACKUP_S3_*` with the encryption key) and, before the first start:
+
+```bash
+docker compose run --rm ohana restore-s3                      # the newest database copy
+docker compose run --rm ohana restore-s3 --date 2026-11-01    # or the one of a night
+docker compose up -d
+```
+
+It only writes into a volume without a database. On a server that still has one, run `docker compose
+down` and move `ohana.db` (with `ohana.db-wal` and `ohana.db-shm`) out of the volume first. The
+documents and photos come back too, each document checked against its SHA-256, and the command says
+what is missing or damaged and then ends with an error. Documents added after the copy was made are
+in the folder **Recovered**, as described above; the command says how many. (`--date
+2026-11-01T1430` takes a copy from between the nights; a date that doesn't exist lists them all.) If the connection breaks off, run it again: it goes
+on where it was. What else was entered after the database copy was made is lost. The apps stay signed in if
+they were when the copy was made.
+
+**Try it once**, before you need it: on another machine (or with another volume) with the same
+`BACKUP_S3_*`, run `restore-s3`, then **take the `BACKUP_S3_*` lines out of that `.env`** before
+you start the server there. Otherwise the test server backs up into the same place.
 
 ## Updating
 

@@ -3,9 +3,9 @@
 Ohana is one app for the whole family: a shared **calendar**, the family's **finances**,
 **meals** (recipes, meal plan, shopping in Apple Reminders), **chores**, **doctor appointments** and an
 **AI assistant**
-that works across all of them.
+that works across all of them, with the family's **documents** in one place.
 
-It is open source and **self-hosted**. You run the server (one Docker image, one SQLite file) at
+It is open source and **self-hosted**. You run the server (one Docker image, one data folder) at
 home or on any small machine, and the family uses the **native app for iPhone, iPad and Mac**.
 Nobody else holds your family's data: not us, not a cloud service you didn't choose.
 
@@ -99,17 +99,29 @@ Ready to try it? Go to the [quick start](/quickstart).
 
 - **Scan a letter** (a school note, a notice, an invitation) with the camera, or share a photo or
   PDF with Ohana. The text is read on the device.
-- Save it as a **searchable PDF** into a folder of your choice, with a name ("date_Person_Title")
-  and Finder tags suggested from the letter: whose it is, what it's about.
+- Save it as a **searchable PDF** among the family's documents, with a name ("date_Person_Title")
+  and tags suggested from the letter: whose it is, what it's about.
 - With the assistant on, its **events, tasks and deadlines** are listed for you to tick: events
   go into the family's calendar, tasks and deadlines into Reminders.
+
+## Documents
+
+- The family's **paperwork on your server** (contracts, letters, medical reports, manuals), for
+  everyone in the family: in the app, in **Finder** and in the **Files** app.
+- An **inbox**: a folder on your device, e.g. your scanner app's. What lands in it is imported, and
+  the original goes to the Trash ([how](/app#the-inbox)).
+- Found by name, tag, person and **what's in them**, scans too: the text is read on your devices. With
+  the assistant, each document also gets a summary and its facts if you like.
+- The assistant **answers from them** and names its sources; a tap opens the original at the page.
+- Deleted files and earlier versions are kept for 30 days. Set up a
+  [backup](/self-hosting#backup-to-s3-compatible-storage): the server has the originals.
 
 ## Assistant
 
 - Chats with any **OpenAI-compatible** model: a cloud provider (OpenAI, Anthropic, Google,
   OpenRouter, …) or your own (Ollama, LM Studio).
-- It can **read and change** the calendar, finances, meals, chores and appointments, and every change
-  can be **undone**. Viewers get a read-only assistant.
+- It can **read and change** the calendar, finances, meals, chores, appointments and documents, and
+  every change can be **undone**. Viewers get a read-only assistant.
 - It can also read your **reminders** and your **Apple Calendar** and change them; you confirm
   every such change in the app first.
 - It finds the events, tasks and deadlines in a **letter** you attach and offers them to add.
@@ -135,13 +147,13 @@ English and German, in the app and on the server's pages.
  iPhone / iPad / Mac app ──HTTPS──▶  ohana (server/)            ohana-worker (same image)
    (apple/, SwiftUI)                  API /api/v1               assistant turns, appointment
                                       sign-in pages             searches, notifications, backups
-                                            └──── /app/data: SQLite (WAL), photos, backups ────┘
+                                            └──── /app/data: SQLite (WAL), files, backups ─────┘
 ```
 
 - **The server** ([`server/`](../server)) is TypeScript on Node.js: [Hono](https://hono.dev) for
   HTTP, Drizzle ORM over SQLite, passkeys and passwords. It runs as two containers from one
   image: `ohana` serves the API and the sign-in pages, `ohana-worker` does everything that takes
-  time (assistant answers, appointment searches, recipe imports, notifications, nightly backups).
+  time (assistant answers, appointment searches, recipe imports, notifications, backups).
 - **The app** ([`apple/`](../apple)) is a native SwiftUI app for iOS/iPadOS 26 and macOS 26. It
   keeps no data of its own beyond a copy for offline use: every screen reads and writes the
   server's API with the device's own token. Without a server it shows a read-only demo family.

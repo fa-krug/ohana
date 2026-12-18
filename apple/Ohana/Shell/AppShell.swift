@@ -98,6 +98,9 @@ struct AppShell: View {
             }
             // The family's recipes in Spotlight, again after they change.
             .modifier(RecipeSpotlightFamilyUpdates())
+            #if os(iOS)
+            .modifier(KnowledgeSpotlightFamilyUpdates())
+            #endif
             // The shopping list in Reminders: at becoming active, on showing the family, after changes.
             .modifier(ShoppingRemindersUpdates())
             .environment(context)
@@ -223,7 +226,9 @@ struct AppShell: View {
                 #endif
             }
             .tabViewStyle(.sidebarAdaptable)
-            .tabViewSidebarHeader { FamilySwitcher() }
+            // With its environment: turned to landscape, an iPad builds the sidebar without the shell's,
+            // and the app crashed.
+            .tabViewSidebarHeader { FamilySwitcher().environment(app).environment(context) }
             #if os(iOS)
             .tabViewSidebarBottomBar {
                 SidebarSettingsButton(selected: selection.wrappedValue == .settings) { module = .settings }

@@ -1,5 +1,5 @@
 // The client of the push relay (relay/, phase 9): POST {relay}/v1/send with up to 100 sealed
-// messages; one result per message. A relay that can't be reached or answers with an error
+// messages, or with the File Provider domains whose files changed; one result per message. A relay that can't be reached or answers with an error
 // gives `error` for every message (never throws).
 
 export type RelayStatus = "ok" | "gone" | "invalid" | "limited" | "error";
@@ -13,6 +13,13 @@ export interface RelayMessage {
   ttl?: number;
 }
 
+/** To a token registered as `fileprovider` (phase 14): which of the device's domains changed. */
+export interface RelayFilesMessage {
+  relayToken: string;
+  /** 1 to 64 of A-Z, a-z, 0-9, _ and -. */
+  domain: string;
+}
+
 export interface RelayResult {
   status: RelayStatus;
   retryAfter?: number;
@@ -22,11 +29,15 @@ export interface RelayClient {
   send(relayUrl: string, messages: RelayMessage[]): Promise<RelayResult[]>;
 }
 
+export interface RelayFilesClient {
+  sendFiles(relayUrl: string, messages: RelayFilesMessage[]): Promise<RelayResult[]>;
+}
+
 const BATCH = 100;
 const TIMEOUT_MS = 10_000;
 const STATUSES: readonly RelayStatus[] = ["ok", "gone", "invalid", "limited", "error"];
 
-async function sendBatch(relayUrl: string, messages: RelayMessage[]): Promise<RelayResult[]> {
+async function sendBatch(relayUrl: string, messages: (RelayMessage | RelayFilesMessage)[]): Promise<RelayResult[]> {
   const failed = (reason: string): RelayResult[] => {
     console.warn(`[push] relay ${relayUrl}: ${reason}`);
     return messages.map(() => ({ status: "error" }));
@@ -60,10 +71,20 @@ async function sendBatch(relayUrl: string, messages: RelayMessage[]): Promise<Re
   });
 }
 
-export const fetchRelay: RelayClient = {
-  async send(relayUrl, messages) {
-    const out: RelayResult[] = [];
-    for (let i = 0; i < messages.length; i += BATCH) out.push(...(await sendBatch(relayUrl, messages.slice(i, i + BATCH))));
-    return out;
-  },
-};
+async function sendAll(relayUrl: string, messages: (RelayMessage | RelayFilesMessage)[]): Promise<RelayResult[]> {
+  const out: RelayResult[] = [];
+  for (let i = 0; i < messages.length; i += BATCH) out.push(...(await sendBatch(relayUrl, messages.slice(i, i + BATCH))));
+  return out;
+}
+
+/** The answers to a message each of `count`, sent by `send`: "error" for all when that fails. */
+export async function answersOf(count: number, send: () => Promise<RelayResult[]>): Promise<RelayResult[]> {
+  try {
+    return await send();
+  } catch (e) {
+    console.warn("[push] relay failed:", e instanceof Error ? e.message : e);
+    return Array.from({ length: count }, () => ({ status: "error" }));
+  }
+}
+
+export const fetchRelay: RelayClient & RelayFilesClient = { send: sendAll, sendFiles: sendAll };

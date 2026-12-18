@@ -457,7 +457,7 @@ describe("cards: the worker", () => {
     await index();
     await cards();
     expect(doc(id)).toMatchObject({ status: "ready", cardStatus: "failed", cardError: "The AI model's answer was not valid JSON", cardRunToken: null });
-    expect((await edit("GET", `/knowledge/documents/${id}`)).data.document).toMatchObject({ status: "ready", cardStatus: "failed", summary: null });
+    expect((await edit("GET", `/knowledge/documents/${id}`)).data.document).toMatchObject({ status: "ready", cardStatus: "failed", cardProblem: { code: "ai_bad_answer" }, summary: null });
     expect(await cards()).toBe(0);
     // A reindex makes it again.
     await edit("POST", `/knowledge/documents/${id}/reindex`);
@@ -643,6 +643,7 @@ describe("cards: failures, retries and fairness", () => {
     expect((await edit("GET", `/knowledge/documents/${id}`)).data.document).toMatchObject({
       cardStatus: "failed",
       cardError: expect.stringContaining("502"),
+      cardProblem: { code: "ai_refused", detail: expect.stringMatching(/^502/) },
     });
     expect(logs).toContainEqual(expect.stringMatching(/failed for now .*429.*tried again in 5 min/));
   });

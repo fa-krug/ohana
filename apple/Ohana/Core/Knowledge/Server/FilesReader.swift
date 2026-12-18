@@ -1,0 +1,246 @@
+import Foundation
+import Observation
+
+/// What a device keeps of its reading: which files it couldn't read, and what *Read All* has left.
+nonisolated struct FilesReaderKept: Codable, Equatable, Sendable {
+    struct Failed: Codable, Equatable, Sendable {
+        var hash: String
+        var reader: Int
+        /// Its text is on the server; only its pages' pictures weren't wanted.
+        var sent: Bool?
+    }
+
+    /// A file of *Read All*.
+    struct Again: Codable, Equatable, Sendable {
+        var id: String
+        var path: String
+    }
+
+    /// By the file's id.
+    var failed: [String: Failed] = [:]
+    var again: [Again] = []
+    /// How many files *Read All* began with.
+    var total = 0
+}
+
+/// Reads the texts of the family's files for the server on an editor's device: the files it lists as
+/// unread (GET …/unread), and all of them again for *Read All*. Each is downloaded to a temporary file,
+/// read (`KnowledgeText`) and its text sent (`FilesTextSender`). What this device can't read isn't
+/// tried again here until the file or the reader changes; another device may manage.
+@Observable
+final class FilesReader {
+    typealias Kept = FilesReaderKept
+
+    let api: FamilyAPI
+    let files: FilesAPI
+    let scans: FilesScanStatus
+    /// What may be loaded on this connection (iOS: not in Low Data Mode nor on cellular).
+    @ObservationIgnored var downloads: () -> KnowledgeDownloads = { KnowledgeDownloads.current() }
+
+    /// The file being read, for the progress row.
+    private(set) var reading = false
+    /// The last run sent some text.
+    private(set) var readSomething = false
+    /// Files left for *Read All*.
+    private(set) var againLeft = 0
+    private(set) var againTotal = 0
+    /// Files this device can't read, by path.
+    private(set) var unreadable: [String: KnowledgeIndexer.Unreadable] = [:]
+
+    @ObservationIgnored private var kept = Kept()
+    @ObservationIgnored private var loaded = false
+    @ObservationIgnored private let store: KnowledgeKept<Kept>
+    /// Bytes this run may still load.
+    @ObservationIgnored private var budget: Int64?
+
+    init(api: FamilyAPI, files: FilesAPI, scans: FilesScanStatus, directory: URL) {
+        self.api = api
+        self.files = files
+        self.scans = scans
+        store = KnowledgeKept(directory.appending(path: "read.json"))
+    }
+
+    private var sender: FilesTextSender { FilesTextSender(api: api, files: files) }
+
+    func load() async {
+        guard !loaded else { return }
+        let saved = await store.load()
+        guard !loaded else { return }
+        loaded = true
+        if let saved { kept = saved }
+        counted()
+    }
+
+    private func counted() {
+        againLeft = kept.again.count
+        againTotal = kept.again.isEmpty ? 0 : max(kept.total, kept.again.count)
+    }
+
+    // MARK: What the server asks for
+
+    /// Reads what is unread, then goes on with *Read All*; ends early once `pause` says so (an import
+    /// waits).
+    func run(pause: () -> Bool) async -> FilesWorkEnd {
+        await load()
+        let allowed = downloads()
+        guard allowed.allowed else { return .done }
+        budget = allowed.budget
+        reading = true
+        readSomething = false
+        defer { reading = false }
+        do {
+            guard try await readUnread(pause: pause), try await readAgain(pause: pause) else { return .later }
+            return .done
+        } catch {
+            return FilesWorkEnd(error)
+        }
+    }
+
+    /// False when it was paused.
+    private func readUnread(pause: () -> Bool) async throws -> Bool {
+        var cursor: String?
+        var cannot: [String: KnowledgeIndexer.Unreadable] = [:]
+        repeat {
+            let page = try await files.unread(reader: KnowledgeText.readerVersion, cursor: cursor, limit: 100)
+            for item in page.items {
+                if pause() || Task.isCancelled { return false }
+                if let reason = try await readOne(item) { cannot[item.path] = reason }
+            }
+            cursor = page.items.isEmpty ? nil : page.nextCursor
+        } while cursor != nil
+        unreadable = cannot
+        return true
+    }
+
+    /// Reads one unread file; why this device can't, if so. A refusal of one file doesn't stop the rest.
+    private func readOne(_ item: FilesItem) async throws -> KnowledgeIndexer.Unreadable? {
+        guard !item.isFolder, let hash = item.hash else { return nil }
+        guard KnowledgeText.canRead(URL(filePath: "/" + item.name)) else { return .format }
+        let reader = KnowledgeText.reader(forPath: item.name)
+        if let failed = kept.failed[item.id], failed.hash == hash, failed.reader >= reader {
+            return failed.sent == true ? nil : .failed
+        }
+        if let left = budget {
+            guard item.size <= left else { return nil }
+            budget = left - item.size
+        }
+        var failed = Kept.Failed(hash: hash, reader: reader)
+        do {
+            let capture = await scans.capture(for: item.name)
+            guard let text = try await text(of: item.id, name: item.name, hash: hash, capture: capture) else {
+                await remember(failed, for: item.id)
+                return .failed
+            }
+            let complete = try await sender.send(text, for: item.id, hash: hash)
+            readSomething = true
+            failed.sent = true
+            // Pictures it doesn't want: the server would ask for the same file again and again.
+            await remember(complete ? nil : failed, for: item.id)
+            return nil
+        } catch {
+            // Deleted, trashed or changed meanwhile: not this file any more.
+            if Self.endsRun(error) { throw error }
+            return nil
+        }
+    }
+
+    /// Whether `error` is about the connection or the account rather than one file.
+    private static func endsRun(_ error: any Error) -> Bool {
+        if error is CancellationError || APIError.isTemporary(error) { return true }
+        guard let error = error as? FilesError else { return false }
+        if case .forbidden = error { return true }
+        return error == .unauthorized || error.isTemporary
+    }
+
+    private func remember(_ failed: Kept.Failed?, for id: String) async {
+        guard kept.failed[id] != failed else { return }
+        kept.failed[id] = failed
+        await store.save(kept)
+    }
+
+    /// The text of the file, downloaded for it; nil when none came out.
+    private func text(of id: String, name: String, hash: String?,
+                      capture: KnowledgeText.ScanCapture) async throws -> FilesReadText? {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "KnowledgeReading/\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ext = (name as NSString).pathExtension
+        let file = folder.appending(path: ext.isEmpty ? "file" : "file.\(ext)", directoryHint: .notDirectory)
+        try await files.download(id, version: hash, to: file)
+        return await Self.read(file, name: name, capture: capture)
+    }
+
+    /// Reads a file that is on the device; nil when no text comes out (or its kind isn't read here).
+    @concurrent
+    nonisolated static func read(_ file: URL, name: String,
+                                 capture: KnowledgeText.ScanCapture) async -> FilesReadText? {
+        let reading = await KnowledgeText.read(file, capture: capture)
+        guard case let .pages(pages) = reading.outcome else { return nil }
+        return FilesReadText(pages: pages, scans: reading.scans, reader: KnowledgeText.reader(forPath: name),
+                             checkedScans: capture == .all)
+    }
+
+    // MARK: Reading again
+
+    /// *Read Again* (`assistant`: with every page's picture to the family's AI), now and whatever the
+    /// connection costs: the user asked.
+    func reread(_ id: String, assistant: Bool) async throws -> KnowledgeIndexer.RereadOutcome {
+        await load()
+        let item = try await files.item(id)
+        guard let hash = item.hash, KnowledgeText.canRead(URL(filePath: "/" + item.name)) else {
+            return .unreadable(.format)
+        }
+        reading = true
+        defer { reading = false }
+        let capture = await scans.capture(for: item.name, forced: assistant)
+        guard let text = try await text(of: id, name: item.name, hash: hash, capture: capture) else {
+            return .unreadable(.failed)
+        }
+        try await sender.send(text, for: id, hash: hash, again: true, forced: assistant)
+        readSomething = true
+        unreadable[item.path] = nil
+        await remember(nil, for: id)
+        return .sent
+    }
+
+    /// *Read All*: every file of the knowledge base is put down to be read again; `run` does it.
+    func readAll() async throws {
+        await load()
+        var all: [Kept.Again] = []
+        var cursor: String?
+        repeat {
+            let query = KnowledgeDocumentQuery().items(cursor: cursor, limit: 200)
+            let page: KnowledgeDocumentsPage = try await api.get("/knowledge/documents", query: query)
+            all += page.documents.compactMap { document in
+                document.nodeId.map { Kept.Again(id: $0, path: document.path) }
+            }
+            cursor = page.documents.isEmpty ? nil : page.nextCursor
+        } while cursor != nil
+        kept.again = all
+        kept.total = all.count
+        kept.failed = [:]
+        counted()
+        await store.save(kept)
+    }
+
+    /// False when it was paused.
+    private func readAgain(pause: () -> Bool) async throws -> Bool {
+        while let next = kept.again.first {
+            if pause() || Task.isCancelled { return false }
+            do {
+                if case let .unreadable(reason) = try await reread(next.id, assistant: false) {
+                    unreadable[next.path] = reason
+                }
+            } catch {
+                if Self.endsRun(error) { throw error }
+            }
+            reading = true
+            // Asked for anew meanwhile: that list counts.
+            if kept.again.first == next { kept.again.removeFirst() }
+            counted()
+            await store.save(kept)
+        }
+        return true
+    }
+}

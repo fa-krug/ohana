@@ -274,3 +274,5 @@ export * from "./schema/chores";
 export * from "./schema/holidays";
 export * from "./schema/knowledge";
 export * from "./schema/health";
+export * from "./schema/backup";
+export * from "./schema/push-files";

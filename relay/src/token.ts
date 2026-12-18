@@ -1,7 +1,7 @@
 // Relay tokens: what the app gets from /v1/register and hands to its server, and what servers
 // send to. "r1." + base64url (no padding) of 12-byte IV ‖ AES-256-GCM ciphertext ‖ 16-byte tag
-// of {"t": APNs token (lowercase hex), "e": environment, "p": platform, "iat": unix seconds},
-// sealed with RELAY_SECRET. Servers never see the APNs token, and the relay needs no database:
+// of {"t": APNs token (lowercase hex), "e": environment, "p": platform, "k": kind, "iat": unix
+// seconds}, sealed with RELAY_SECRET. Servers never see the APNs token, and the relay needs no database:
 // it only takes tokens it sealed itself. While RELAY_SECRET is being rotated, tokens sealed
 // with RELAY_SECRET_OLD still open; new ones are always sealed with RELAY_SECRET.
 
@@ -9,11 +9,15 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 export type Environment = "production" | "sandbox";
 export type Platform = "ios" | "macos";
+/** What the APNs token is for: notifications, or telling the app's File Provider extension that
+ *  files changed (PushKit's `.fileProvider` token). */
+export type Kind = "alert" | "fileprovider";
 
 export type Device = {
   apnsToken: string;
   environment: Environment;
   platform: Platform;
+  kind: Kind;
   /** When the token was issued (unix seconds). */
   issuedAt: number;
 };
@@ -36,6 +40,7 @@ export function sealToken(secrets: Secrets, device: Device): string {
     t: device.apnsToken,
     e: device.environment,
     p: device.platform,
+    k: device.kind,
     iat: device.issuedAt,
   });
   const iv = randomBytes(IV_BYTES);
@@ -80,10 +85,12 @@ function parseDevice(plain: string): Device | null {
     return null;
   }
   if (!data || typeof data !== "object") return null;
-  const { t, e, p, iat } = data as Record<string, unknown>;
+  const { t, e, p, k = "alert", iat } = data as Record<string, unknown>;
   if (typeof t !== "string" || !APNS_TOKEN_RE.test(t)) return null;
   if (e !== "production" && e !== "sandbox") return null;
   if (p !== "ios" && p !== "macos") return null;
+  // Tokens sealed before there were kinds have none: they are for alerts.
+  if (k !== "alert" && k !== "fileprovider") return null;
   if (typeof iat !== "number" || !Number.isInteger(iat)) return null;
-  return { apnsToken: t, environment: e, platform: p, issuedAt: iat };
+  return { apnsToken: t, environment: e, platform: p, kind: k, issuedAt: iat };
 }

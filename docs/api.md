@@ -28,7 +28,8 @@ works for **one hour** and **only for that family's API** (`/api/v1/families/{id
 the administration, invites or your other families (`403`). It acts with your role in the
 family, so a viewer's agent can only read, and an editor's can change everything but what would
 outlast the hour or send the family's data elsewhere: members and people, invites, notification
-channels, the assistant's settings and deleting the family stay with the app (`403`). The token shows among your API tokens until it
+channels, the assistant's settings, the family's files (an agent may read them) and deleting the
+family stay with the app (`403`). The token shows among your API tokens until it
 expires, and you can revoke it there. Scripts get the same with
 `POST /api/v1/families/{id}/agent/token` → `{ "token", "expiresAt", "prompt" }`. The prompt
 points the agent to `GET /api/v1/families/{id}/agent`: the family's instructions (its calendar's
@@ -66,6 +67,32 @@ modules are on.
   `undo` for the meal plan) instead of the server keeping a history.
 - **The API only grows.** Fields and routes are added, not removed or renamed; a change older
   apps can't handle raises `apiVersion` in `/api/v1/server`.
+
+## The family's documents
+
+The files are under `/api/v1/families/{id}/knowledge/files`: folders and files are *items* with an
+id (`root` is the top folder), and a file's contents go by their SHA-256.
+
+```bash
+FILES="https://ohana.example.com/api/v1/families/$FAMILY_ID/knowledge/files"
+
+# What is in the top folder, and a file's contents
+curl -H "Authorization: Bearer $OHANA_TOKEN" "$FILES/items/root/children"
+curl -H "Authorization: Bearer $OHANA_TOKEN" -o letter.pdf "$FILES/items/$ITEM_ID/content"
+
+# Add a file (up to 100 MB) to a folder, made when it isn't there; a taken name gets a number
+curl -X PUT -H "Authorization: Bearer $OHANA_TOKEN" --data-binary @letter.pdf \
+  "$FILES/upload?parentId=root&folder=Letters&name=letter.pdf&ifNew=1&rename=1"
+
+# Earlier contents of a file (kept for 30 days), and bringing one back
+curl -H "Authorization: Bearer $OHANA_TOKEN" "$FILES/items/$ITEM_ID/versions"
+curl -X POST -H "Authorization: Bearer $OHANA_TOKEN" "$FILES/items/$ITEM_ID/versions/$HASH/restore"
+```
+
+`ifNew=1` answers with the file that has these contents already instead of storing them twice.
+`GET /changes?since=<anchor>` lists what changed since an earlier answer (start with `GET /anchor`);
+`410` means: read everything anew. The text of a new file is read by an editor's app, so its contents
+are found by the search once one was open.
 
 ## Calendar events
 

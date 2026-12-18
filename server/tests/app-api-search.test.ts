@@ -183,9 +183,10 @@ describe("GET /search", () => {
 
     const hausrat = (await s.get(s.editor.id, "q=hausrat&today=2026-11-02")).data;
     expect(pick(hausrat.results, "knowledge")).toEqual([
-      { kind: "knowledge", id: "k1", title: "Hausrat Police.pdf", detail: "Versicherungen · Versicherung, Haus", day: "2026-03-03" },
+      { kind: "knowledge", id: "k1", nodeId: null, title: "Hausrat Police.pdf", detail: "Versicherungen · Versicherung, Haus", day: "2026-03-03" },
       {
         kind: "knowledge",
+        nodeId: null,
         id: "k2",
         title: "Schreiben.pdf",
         detail: "Briefe",

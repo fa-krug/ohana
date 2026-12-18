@@ -39,6 +39,7 @@ export function findKnowledgeValues(db: Db, familyId: string, q: ValueQuery): Va
   const filters: SQL[] = [
     eq(kbDocuments.familyId, familyId),
     inArray(kbDocuments.status, ["ready", "pending"]),
+    eq(kbDocuments.trashed, false),
     isNotNull(kbDocuments.values),
   ];
   if (q.documentId) filters.push(eq(kbDocuments.id, q.documentId));

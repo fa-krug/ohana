@@ -199,6 +199,11 @@ class ChatRoutes {
     this.store = env.store;
   }
 
+  /** The context the app sent, and whether an agent token did (its turn then changes no files). */
+  private contextOf(body: Record<string, unknown>): ChatContext {
+    return { ...cleanContext(body), ...(this.ctx.scopedTo ? { agent: true } : {}) };
+  }
+
   /** The user's chat in the family. */
   private async ownChat(id: string) {
     const { family } = await this.ctx.load("view");
@@ -249,6 +254,30 @@ class ChatRoutes {
     await this.store.updateChat(id, { status: "idle", run_token: null, run_until: null }, token).catch(() => {});
   }
 
+  /** Goes on with a chat whose last turn waits for the user or the app: claims it (409 while a turn
+   *  runs) and starts the next one with `start`; when that fails the chat is let go again. */
+  private async goOn(
+    id: string,
+    start: (at: { familyId: string; chat: ChatRow; token: string; shown: Item[]; messages: StoredMessage[] }) => Promise<Response>,
+  ): Promise<Response> {
+    const { family } = await this.ownChat(id);
+    await this.checkSetUp(family.id);
+    const token = randomToken(32);
+    const chat = await this.store.claimChat(id, token, leaseUntil(this.env), "start");
+    if (!chat) throw new HttpError(409, "The assistant is still answering in this chat");
+    try {
+      const [items, messages] = await Promise.all([this.store.listChatItems(id), this.store.listChatMessages(id)]);
+      return await start({
+        familyId: family.id, chat, token,
+        shown: items.map((r) => r.item as unknown as Item),
+        messages: messages.map((r) => r.message as unknown as StoredMessage),
+      });
+    } catch (err) {
+      await this.letGo(id, token);
+      throw err;
+    }
+  }
+
   /** Starts a turn on a chat that is claimed for `token`: saves the new messages and items and
    *  hands the chat to the worker, then streams it. If saving fails, the chat is let go again. */
   private async begin(
@@ -294,7 +323,7 @@ class ChatRoutes {
     const store = this.store;
     const body = await readBody(this.ctx.req);
     const message = userMessage(body);
-    const context = cleanContext(body);
+    const context = this.contextOf(body);
     const token = randomToken(32);
     let chat: ChatRow;
     if (id === null) {
@@ -354,7 +383,7 @@ class ChatRoutes {
       id: crypto.randomUUID(),
       item: message.item as UserItem,
       content: message.content,
-      context: onPage(chat, cleanContext(body)),
+      context: onPage(chat, this.contextOf(body)),
     };
     let row = await store.queueChatMessage(id, entry as unknown as Record<string, unknown>);
     if (!row) throw new HttpError(404, "Chat not found");
@@ -378,25 +407,14 @@ class ChatRoutes {
   /** POST /ai/chats/{id}/answer {id, selected, text?, page, year, lang, today}: the user's
    *  answer to the waiting question (picked options and/or an own answer); the turn goes on. */
   async answer(id: string) {
-    const store = this.store;
     const body = await readBody(this.ctx.req);
     const selected = Array.isArray(body.selected)
       ? body.selected.filter((s): s is string => typeof s === "string").slice(0, 8)
       : [];
     const own = typeof body.text === "string" ? body.text.trim().slice(0, MAX_TEXT) : "";
     if (!selected.length && !own) throw new HttpError(400, "Pick an answer or write one");
-    const { family } = await this.ownChat(id);
-    await this.checkSetUp(family.id);
-    const token = randomToken(32);
-    const chat = await store.claimChat(id, token, leaseUntil(this.env), "start");
-    if (!chat) throw new HttpError(409, "The assistant is still answering in this chat");
-    try {
-      const [items, messages] = await Promise.all([store.listChatItems(id), store.listChatMessages(id)]);
-      const shown = items.map((r) => r.item as unknown as Item);
-      const q = openQuestion(
-        shown,
-        messages.map((r) => r.message as unknown as StoredMessage),
-      );
+    return this.goOn(id, async ({ chat, token, shown, messages }) => {
+      const q = openQuestion(shown, messages);
       if (!q || q.id !== body.id) throw new HttpError(409, "This question doesn't wait any more");
       const picked = selected.filter((s) => q.options.includes(s));
       const answer = { selected: picked, ...(own ? { text: own } : {}) };
@@ -410,12 +428,9 @@ class ChatRoutes {
           },
         ],
         items: [{ seq: shown.indexOf(q), item: { ...q, answer } }],
-        context: onPage(chat, cleanContext(body)),
+        context: onPage(chat, this.contextOf(body)),
       });
-    } catch (err) {
-      await this.letGo(id, token);
-      throw err;
-    }
+    });
   }
 
   /** POST /ai/chats/{id}/reminders {id, applied, results?, reminders?, page, year, lang, today}
@@ -425,23 +440,11 @@ class ChatRoutes {
    *  {ok: false, declined: true}) or declined it (applied: false); the turn goes on with that as
    *  the tool's result. The context's snapshot is the fresh one after the change. */
   async edit(id: string, kind: EditKind) {
-    const store = this.store;
     const body = await readBody(this.ctx.req);
     if (typeof body.applied !== "boolean") throw new HttpError(400, "applied must be true or false");
     if (body.applied && !Array.isArray(body.results)) throw new HttpError(400, "results must be a list");
-    const { family } = await this.ownChat(id);
-    await this.checkSetUp(family.id);
-    const token = randomToken(32);
-    const chat = await store.claimChat(id, token, leaseUntil(this.env), "start");
-    if (!chat) throw new HttpError(409, "The assistant is still answering in this chat");
-    try {
-      const [items, messages] = await Promise.all([store.listChatItems(id), store.listChatMessages(id)]);
-      const shown = items.map((r) => r.item as unknown as Item);
-      const edit = openEdit(
-        kind,
-        shown,
-        messages.map((r) => r.message as unknown as StoredMessage),
-      );
+    return this.goOn(id, async ({ chat, token, shown, messages }) => {
+      const edit = openEdit(kind, shown, messages);
       if (!edit || edit.id !== body.id) throw new HttpError(409, "This change doesn't wait any more");
       const ops: (ReminderOp | AppleCalendarOp | NoteOp | SuggestionOp | MemoryOp)[] = edit.ops;
       let answer: EditAnswer;
@@ -472,12 +475,9 @@ class ChatRoutes {
       return await this.begin(chat, token, {
         messages: [{ role: "tool", tool_call_id: edit.id, content: JSON.stringify(result) }],
         items: [{ seq: shown.indexOf(edit), item: { ...edit, answer } }],
-        context: onPage(chat, cleanContext(body)),
+        context: onPage(chat, this.contextOf(body)),
       });
-    } catch (err) {
-      await this.letGo(id, token);
-      throw err;
-    }
+    });
   }
 
   /** PUT /ai/chats/{id}/pages?call=&page= (image/jpeg, at most 4 MB): page `page` of the document
@@ -504,25 +504,14 @@ class ChatRoutes {
    *  couldn't (`error`, e.g. the file isn't there). The turn goes on: the tool's result says
    *  what came, and the pages follow as images in a message of their own. */
   async pages(id: string) {
-    const store = this.store;
     const body = await readBody(this.ctx.req);
-    const { family } = await this.ownChat(id);
-    await this.checkSetUp(family.id);
-    const token = randomToken(32);
-    const chat = await store.claimChat(id, token, leaseUntil(this.env), "start");
-    if (!chat) throw new HttpError(409, "The assistant is still answering in this chat");
-    try {
-      const [items, messages] = await Promise.all([store.listChatItems(id), store.listChatMessages(id)]);
-      const shown = items.map((r) => r.item as unknown as Item);
-      const q = openPages(
-        shown,
-        messages.map((r) => r.message as unknown as StoredMessage),
-      );
+    return this.goOn(id, async ({ familyId, chat, token, shown, messages }) => {
+      const q = openPages(shown, messages);
       if (!q || q.id !== body.id) throw new HttpError(409, "These pages aren't asked for any more");
       const error = str(body.error, 500).trim();
       const asked = Array.isArray(body.sent) ? body.sent : [];
       const sent = q.pages.filter(
-        (p) => asked.includes(p) && pageFileExists(pageFilePath(family.id, id, q.id, p)),
+        (p) => asked.includes(p) && pageFileExists(pageFilePath(familyId, id, q.id, p)),
       );
       let answer: PagesAnswer;
       let result: Record<string, unknown>;
@@ -552,19 +541,16 @@ class ChatRoutes {
           { type: "text", text: `${PAGES_HEAD}: “${q.name}”, ${sent.length === 1 ? "page" : "pages"} ${pagesText(sent)}]` },
         ];
         for (const p of sent) {
-          parts.push({ type: "text", text: `Page ${p}:` }, pagePart(pageFilePath(family.id, id, q.id, p)));
+          parts.push({ type: "text", text: `Page ${p}:` }, pagePart(pageFilePath(familyId, id, q.id, p)));
         }
         add.push({ role: "user", content: parts });
       }
       return await this.begin(chat, token, {
         messages: [{ role: "tool", tool_call_id: q.id, content: JSON.stringify(result) }, ...add],
         items: [{ seq: shown.indexOf(q), item: { ...q, answer } }],
-        context: onPage(chat, cleanContext(body)),
+        context: onPage(chat, this.contextOf(body)),
       });
-    } catch (err) {
-      await this.letGo(id, token);
-      throw err;
-    }
+    });
   }
 
   /** POST /ai/chats/{id}/page {page}: moves the chat to another page; its next turn is about

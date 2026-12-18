@@ -33,5 +33,5 @@ services:
       disable: true
 
 volumes:
-  # /app/data: the SQLite database, media/ (recipe photos) and backups/.
+  # /app/data: the SQLite database, media/ (documents, photos) and backups/.
   ohana-data:

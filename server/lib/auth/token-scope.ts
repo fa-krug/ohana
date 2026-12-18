@@ -19,7 +19,7 @@ import type { AuthToken } from "./tokens";
 export const AGENT_TOKEN_NAME = "AI agent";
 export const AGENT_TOKEN_TTL_MS = 60 * 60 * 1000;
 export const OUT_OF_SCOPE = "This token only works for the family's API.";
-export const AGENT_HOLD = "An AI agent can't change this: members, invites, notification channels, the assistant's settings, the assistant's memory, reading scans with the assistant, rewriting all summaries and deleting the family are done in the app.";
+export const AGENT_HOLD = "An AI agent can't change this: members, invites, notification channels, the assistant's settings, the assistant's memory, the family's files, reading scans with the assistant, rewriting all summaries and deleting the family are done in the app.";
 
 /** Whether a token may be used for the family `familyId` (null: anything outside a family). */
 export function tokenAllowsFamily(token: Pick<AuthToken, "familyId">, familyId: string | null): boolean {
@@ -56,7 +56,8 @@ export function pathInScope(pathname: string, familyId: string): boolean {
  *  every chat) and the knowledge base's page scans: the family's setting whether pages go to the
  *  AI provider (PATCH /knowledge/folder) and the pages themselves (PUT …/pages/{page}/scan, which
  *  may be forced past that setting), and rewriting all the cards (POST /knowledge/cards: an AI
- *  request per document, on the family's bill). */
+ *  request per document, on the family's bill); and the files themselves (/knowledge/files:
+ *  an agent may read them, not add, change or delete any). */
 export function agentMayChange(method: string, rest: string[]): boolean {
   if (method === "GET" || method === "HEAD") return true;
   const [first, second] = rest;
@@ -66,6 +67,7 @@ export function agentMayChange(method: string, rest: string[]): boolean {
   }
   if (first === "ai") return !["settings", "models", "test", "memories"].includes(second);
   if (first === "knowledge") {
+    if (second === "files") return false;
     if (second === "folder" && method === "PATCH") return false;
     if (second === "documents" && rest[3] === "pages") return false;
     if (second === "cards") return false;

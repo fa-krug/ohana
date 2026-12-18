@@ -502,9 +502,13 @@ nonisolated struct AssistantPagesRequest: Decodable, Equatable, Sendable {
     /// What it asks, e.g. "Look at pages 1–3 of “Befund.pdf”".
     var summary: String
     var documentId: String
+    /// Its file on the server; nil for one only in a linked folder.
+    var nodeId: String?
     var name: String
     /// Relative to the knowledge folder, NFC, "/"-separated.
     var path: String
+    /// The file's SHA-256 as indexed.
+    var hash = ""
     var pages: [Int]
     /// The document's pages as the index knows them (0: not known).
     var total: Int
@@ -520,7 +524,9 @@ nonisolated struct AssistantPagesRequest: Decodable, Equatable, Sendable {
         case failed(String)
     }
 
-    private enum Keys: String, CodingKey { case id, summary, documentId, name, path, pages, total, auto, answer, skipped }
+    private enum Keys: String, CodingKey {
+        case id, summary, documentId, nodeId, name, path, hash, pages, total, auto, answer, skipped
+    }
     private enum AnswerKeys: String, CodingKey { case sent, declined, error }
 
     init(id: String, summary: String, documentId: String, name: String, path: String, pages: [Int], total: Int,
@@ -557,6 +563,8 @@ nonisolated struct AssistantPagesRequest: Decodable, Equatable, Sendable {
             auto: (try? c.decodeIfPresent(Bool.self, forKey: .auto)) ?? false,
             answer: answer, skipped: (try? c.decodeIfPresent(Bool.self, forKey: .skipped)) ?? false
         )
+        nodeId = try? c.decodeIfPresent(String.self, forKey: .nodeId)
+        hash = str(.hash)
     }
 }
 
@@ -882,6 +890,22 @@ struct AssistantPagesAnswerInput: Encodable {
     var reminders: AssistantRemindersContext?
     var appleCalendar: AssistantCalendarContext?
     var knowledgeFolder: String?
+}
+
+/// A request of a turn on a device that loads the family's files from the server: the assistant may ask
+/// for pages of them without a linked folder, and write notes there.
+struct AssistantFilesInput<Body: Encodable>: Encodable {
+    let body: Body
+    let hasFiles: Bool
+
+    private enum Keys: String, CodingKey { case knowledgeFiles }
+
+    func encode(to encoder: any Encoder) throws {
+        try body.encode(to: encoder)
+        guard hasFiles else { return }
+        var container = encoder.container(keyedBy: Keys.self)
+        try container.encode(true, forKey: .knowledgeFiles)
+    }
 }
 
 nonisolated struct AssistantOutgoingAttachment: Encodable, Equatable {

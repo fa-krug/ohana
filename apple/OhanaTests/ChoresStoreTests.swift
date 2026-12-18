@@ -260,14 +260,6 @@ struct ChoresStoreTests {
                                            session: URLSession(configuration: config), cache: cache), familyID: "f1")
     }
 
-    private func until(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<300 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return condition()
-    }
-
     /// Ben's daily dishes and a single chore today, as the server answers them.
     private func answers(canEdit: Bool = true) throws -> (page: Data, agenda: Data) {
         let ben = ChorePerson(id: "u1", name: "Ben", account: true)

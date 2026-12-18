@@ -1,0 +1,1 @@
+ALTER TABLE `backup_state` ADD `problem` text;

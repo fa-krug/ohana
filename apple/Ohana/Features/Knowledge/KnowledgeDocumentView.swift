@@ -6,9 +6,10 @@ import SwiftUI
 /// their page); where it stands when it isn't simply there; and its text page by page
 /// (collapsed; a route's page open, its quote marked; pages the family's AI transcribed from their
 /// image marked "Read by the assistant"). *Open Original* in the toolbar, the rest in its More menu:
-/// *Show in Finder* (Mac), *Read Again* and *Read Again with the Assistant* (this device reads the
-/// file now and sends it, `KnowledgeIndexer.reread`; the latter sends every page's image to the
-/// family's AI too), *Leave Out* / *Include Again*: those only for editors (`knowledgeEditable`),
+/// *Share*, *History* (`KnowledgeHistoryView`) and what else a file on the server has
+/// (`KnowledgeFileMenu`), *Show in Finder* (Mac), *Read Again* and *Read Again with the Assistant*
+/// (this device reads the file now and sends it, `KnowledgeIndexer.reread`; the latter sends every
+/// page's image to the family's AI too), *Leave Out* / *Include Again*: those only for editors (`knowledgeEditable`),
 /// a viewer reads.
 struct KnowledgeDocumentView: View {
     let target: KnowledgeDocumentTarget
@@ -27,6 +28,11 @@ struct KnowledgeDocumentView: View {
     /// The pages whose text is open.
     @State private var expanded: Set<Int> = []
     @State private var leavingOut = false
+    /// The inbox brought it: how to file it is offered as long as the page is open (opening it counts
+    /// as having looked).
+    @State private var filesNew = false
+    /// What an editor does to the file on the server, with its alerts and sheets.
+    @State private var fileActions = KnowledgeFileActions()
 
     var body: some View {
         LoadStateView(state: state, retry: load) { detail in
@@ -43,18 +49,27 @@ struct KnowledgeDocumentView: View {
         .task(id: family.revision(.knowledge)) { await load() }
         .onAppear { if let page = target.page { expanded.insert(page) } }
         .knowledgeOriginal(opener)
+        .knowledgeFileActions(fileActions)
+        .navigationDestination(isPresented: $fileActions.showsHistory) {
+            if let document = state.value?.document { KnowledgeHistoryView(document: document).shellPageItems() }
+        }
         .alert(Text("Leave “\(state.value?.document.name ?? "")” out of the knowledge base?"),
                isPresented: $leavingOut) {
             Button("Leave Out", role: .destructive) { setExcluded(true) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its text leaves the index; the file stays in the folder.")
+            if state.value?.document.nodeId != nil {
+                Text("Its text leaves the index and viewers no longer see it; the file stays.")
+            } else {
+                Text("Its text leaves the index; the file stays in the folder.")
+            }
         }
     }
 
     /// The document, whether cards are made (the status' copy on the device, else the server's)
     /// and the members, side by side.
     private func load() async {
+        guard !fileActions.trashed else { return }
         async let status = statusInfo()
         async let found = loadMembers()
         await LoadState.run($state, family.api.knowledgeDocument(target.id)) { $0.document }
@@ -63,6 +78,16 @@ struct KnowledgeDocumentView: View {
             readsScans = status.readsScans
         }
         if let found = await found { members = found }
+        await looked()
+    }
+
+    /// An editor opened a file the inbox brought: it's no longer *New*.
+    private func looked() async {
+        guard case let .loaded(detail) = state, detail.document.isNew, let node = detail.document.nodeId,
+              let server = family.knowledgeFiles else { return }
+        filesNew = true
+        guard (try? await server.files.update(node, FilesPatch(reviewed: true))) != nil else { return }
+        family.didChange(.knowledge)
     }
 
     /// The index's status: the copy on the device, else the server's.
@@ -82,7 +107,11 @@ struct KnowledgeDocumentView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    header(detail.document)
+                    if let server = family.knowledgeFiles, filesNew || detail.document.isNew {
+                        KnowledgeNewNote(detail: detail, server: server) { header(detail.document) }
+                    } else {
+                        header(detail.document)
+                    }
                     statusNote(detail.document)
                     rereadStatus
                     scansNote(detail)
@@ -146,8 +175,20 @@ struct KnowledgeDocumentView: View {
     private func statusNote(_ document: KnowledgeDocumentSummary) -> some View {
         switch document.status {
         case .failed:
-            Label(document.error ?? String(localized: "Its text couldn’t be indexed."), systemImage: "exclamationmark.triangle")
+            Label(KnowledgeWording.failure(document), systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
+                .contentCard()
+        case .pending where document.unread && !KnowledgeWording.canRead(document):
+            Label("Ohana can’t read this kind of file. It’s found by its name and tags.", systemImage: "info.circle")
+                .foregroundStyle(.secondary)
+                .contentCard()
+        case .pending where document.unread && unreadable(document) != nil:
+            Label(unreadable(document)?.reason ?? "", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .contentCard()
+        case .pending where document.unread:
+            Label("A device of the family’s editors reads its text next.", systemImage: "clock")
+                .foregroundStyle(.secondary)
                 .contentCard()
         case .pending:
             Label("Waiting to be read", systemImage: "clock")
@@ -162,29 +203,39 @@ struct KnowledgeDocumentView: View {
                 .foregroundStyle(.secondary)
                 .contentCard()
         case .ready:
-            switch document.cardStatus {
-            case .pending where makesCards && document.summary == nil:
-                Label("Summary is being written", systemImage: "sparkles")
-                    .foregroundStyle(.secondary)
-                    .contentCard()
-            case .failed:
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("No summary could be written.")
-                    if let reason = document.cardError, !reason.isEmpty {
-                        Text(verbatim: reason)
-                            .foregroundStyle(.tertiary)
-                    }
-                    if family.knowledgeEditable {
-                        Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
-                            .disabled(state.isSaved)
-                    }
-                }
-                .font(.footnote)
+            cardNote(document)
+        }
+    }
+
+    /// Why this device can't read it, if it tried.
+    private func unreadable(_ document: KnowledgeDocumentSummary) -> KnowledgeIndexer.Unreadable? {
+        family.knowledgeFiles?.reader.unreadable[document.path]
+    }
+
+    /// The card of a document that is there: being written, or why it couldn't be.
+    @ViewBuilder
+    private func cardNote(_ document: KnowledgeDocumentSummary) -> some View {
+        switch document.cardStatus {
+        case .pending where makesCards && document.summary == nil:
+            Label("Summary is being written", systemImage: "sparkles")
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
-            default:
-                EmptyView()
+                .contentCard()
+        case .failed:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("No summary could be written.")
+                if let reason = KnowledgeProblem.reason(document.cardProblem, document.cardError) {
+                    Text(verbatim: reason)
+                }
+                if family.knowledgeEditable {
+                    Button("Write Summary Again", systemImage: "sparkles") { rewriteCard() }
+                        .disabled(state.isSaved)
+                }
             }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+        default:
+            EmptyView()
         }
     }
 
@@ -220,9 +271,8 @@ struct KnowledgeDocumentView: View {
                 ForEach(failed, id: \.page) { scan in
                     VStack(alignment: .leading, spacing: 2) {
                         Text("The assistant couldn’t read page \(scan.page).")
-                        if let error = scan.error, !error.isEmpty {
-                            Text(verbatim: error)
-                                .foregroundStyle(.tertiary)
+                        if let reason = KnowledgeProblem.reason(scan.problem, scan.error) {
+                            Text(verbatim: reason)
                         }
                     }
                 }
@@ -264,7 +314,7 @@ struct KnowledgeDocumentView: View {
 
     private func factRow(_ fact: KnowledgeFact, document: KnowledgeDocumentSummary) -> some View {
         Button {
-            opener.open(document, page: fact.page, quote: fact.quote, folder: family.knowledge.folder)
+            opener.open(family.original(of: document), name: document.name, page: fact.page, quote: fact.quote)
         } label: {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -334,7 +384,7 @@ struct KnowledgeDocumentView: View {
 
     private func valueRow(_ value: KnowledgeValue, document: KnowledgeDocumentSummary) -> some View {
         Button {
-            opener.open(document, page: value.page, quote: value.name, folder: family.knowledge.folder)
+            opener.open(family.original(of: document), name: document.name, page: value.page, quote: value.name)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -395,7 +445,7 @@ struct KnowledgeDocumentView: View {
                             if detail.document.aiPages.contains(page.page) {
                                 Label("Read by the assistant", systemImage: "sparkles")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                             }
                         }
                     }
@@ -428,35 +478,32 @@ struct KnowledgeDocumentView: View {
     private func toolbar(_ document: KnowledgeDocumentSummary) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button("Open Original", systemImage: "arrow.up.forward.square") {
-                opener.open(document, page: target.page, quote: target.quote, folder: family.knowledge.folder)
+                opener.open(family.original(of: document), name: document.name, page: target.page, quote: target.quote)
             }
             .disabled(opener.loading)
         }
-        // A viewer changes nothing: on iOS no More menu at all, on the Mac only Show in Finder.
-        if moreMenu {
-            ToolbarItem(placement: .primaryAction) {
-                Menu { moreItems(document) } label: {
-                    Label("More", systemImage: "ellipsis")
-                }
+        ToolbarItem(placement: .primaryAction) {
+            Menu { moreItems(document) } label: {
+                Label("More", systemImage: "ellipsis")
             }
         }
-    }
-
-    private var moreMenu: Bool {
-        #if os(macOS)
-        true
-        #else
-        family.knowledgeEditable
-        #endif
     }
 
     @ViewBuilder
     private func moreItems(_ document: KnowledgeDocumentSummary) -> some View {
-        #if os(macOS)
-        Button("Show in Finder", systemImage: "folder") { showInFinder(document) }
-        #endif
+        Button("Share", systemImage: "square.and.arrow.up") {
+            opener.share(family.original(of: document), name: document.name)
+        }
+        .disabled(opener.loading)
+        if family.files != nil, document.nodeId != nil {
+            KnowledgeFileMenu(document: document, actions: fileActions)
+        } else {
+            #if os(macOS)
+            Button("Show in Finder", systemImage: "folder") { showInFinder(document) }
+            #endif
+        }
         if family.knowledgeEditable {
-            if document.status != .excluded, document.status != .missing {
+            if ![.excluded, .missing].contains(document.status), KnowledgeWording.canRead(document) {
                 Button("Read Again", systemImage: "arrow.clockwise") { reread(document, assistant: false) }
                     .disabled(state.isSaved || rereading)
                 if readsScans {
@@ -500,7 +547,7 @@ struct KnowledgeDocumentView: View {
         Task {
             defer { rereading = false }
             do {
-                switch try await family.knowledge.reread(path: document.path, assistant: assistant) {
+                switch try await readAgain(document, assistant: assistant) {
                 case .sent:
                     rereadNote = assistant ? String(localized: "Read again. The assistant reads its pages next.")
                         : String(localized: "Read again on this device.")
@@ -516,6 +563,15 @@ struct KnowledgeDocumentView: View {
                 ErrorBanner.shared.show(error)
             }
         }
+    }
+
+    /// From the server where the file is there, else from the folder linked here.
+    private func readAgain(_ document: KnowledgeDocumentSummary,
+                           assistant: Bool) async throws -> KnowledgeIndexer.RereadOutcome {
+        if let node = document.nodeId, let server = family.knowledgeFiles {
+            return try await server.reader.reread(node, assistant: assistant)
+        }
+        return try await family.knowledge.reread(path: document.path, assistant: assistant)
     }
 
     /// The card written again (the server's 409, e.g. without the assistant, goes to the banner).

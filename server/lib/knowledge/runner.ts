@@ -11,16 +11,20 @@
 // the newer state stays. A worker that died leaves a pending document whose lease runs out: it is
 // run once more, then marked failed.
 //
+// A document no device has read yet (`reader` 0: a file just uploaded to the server) has no text to
+// index and is left alone, and so is one whose file is in the trash.
+//
 // A document whose text is empty (no pages, or only empty ones: a scan without OCR, a format the
 // device read nothing from) becomes ready without chunks; the app shows it has no text.
 
-import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or } from "drizzle-orm";
 import { HttpError, randomToken } from "@/lib/api/http";
 import type { Db } from "@/lib/db";
 import { kbChunks, kbDocuments } from "@/lib/db/schema";
 import { moduleEnabled } from "@/lib/server-info";
 import { type TextChunk, chunkPages, storedPages } from "./chunk";
-import { CARD_RESET, deleteChunks } from "./documents";
+import { CARD_RESET, UNREAD, deleteChunks } from "./documents";
+import { REASON } from "./reasons";
 import { JobRunner } from "@/lib/settle";
 
 /** How long one document's chunks may take. */
@@ -62,7 +66,7 @@ function held(d: Due) {
 }
 
 function shortError(err: unknown): string {
-  const message = err instanceof HttpError ? err.message : err instanceof Error && err.message ? err.message : "Indexing failed";
+  const message = err instanceof HttpError ? err.message : err instanceof Error && err.message ? err.message : REASON.indexingFailed;
   return message.length > MAX_ERROR ? `${message.slice(0, MAX_ERROR - 1)}…` : message;
 }
 
@@ -125,6 +129,8 @@ export class KnowledgeRunner extends JobRunner<Running> {
         .where(
           and(
             eq(kbDocuments.status, "pending"),
+            gt(kbDocuments.reader, UNREAD),
+            eq(kbDocuments.trashed, false),
             or(isNull(kbDocuments.runUntil), lte(kbDocuments.runUntil, now)),
           ),
         )
@@ -187,7 +193,7 @@ export class KnowledgeRunner extends JobRunner<Running> {
         if (this.stopped) this.release(doc, run);
         return;
       }
-      const message = timeout.aborted ? "Indexing took too long" : shortError(err);
+      const message = timeout.aborted ? REASON.indexingTimeout : shortError(err);
       if (!(err instanceof HttpError) && !timeout.aborted) console.error(`[knowledge] document ${doc.id} failed:`, err);
       this.fail(doc, run, message);
       return;
@@ -279,7 +285,7 @@ export class KnowledgeRunner extends JobRunner<Running> {
         const changed =
           tx
             .update(kbDocuments)
-            .set({ status: "failed", error: "Indexing was interrupted", indexedAt: null, runToken: null, runUntil: null, updatedAt: now })
+            .set({ status: "failed", error: REASON.indexingInterrupted, indexedAt: null, runToken: null, runUntil: null, updatedAt: now })
             .where(held(doc))
             .run().changes === 1;
         if (changed) deleteChunks(tx, doc.id);

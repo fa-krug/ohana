@@ -16,6 +16,7 @@
     "db:migrate": "tsx scripts/db-migrate.ts && tsx scripts/seed.ts",
     "db:seed": "tsx scripts/seed.ts",
     "setup-link": "tsx scripts/setup-link.ts",
+    "restore-s3": "tsx scripts/restore-s3.ts",
     "mock-ai": "tsx scripts/mock-ai.ts"
   },
   "dependencies": {

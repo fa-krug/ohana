@@ -29,6 +29,7 @@ import { familyLocale } from "@/lib/notifications/locale";
 import { moduleEnabled } from "@/lib/server-info";
 import { TemporaryCardError } from "./card";
 import { CARD_RESET, MAX_TEXT_BYTES, parseJsonArray } from "./documents";
+import { REASON } from "./reasons";
 import { deleteScanFiles } from "./scan-files";
 import { TRANSCRIBE_TIMEOUT_MS, type TranscribeInput, transcribePage } from "./transcribe";
 import { JobRunner } from "@/lib/settle";
@@ -93,7 +94,7 @@ function mine(s: Pick<ScanRow, "documentId" | "page">, run: Running) {
 }
 
 function shortError(err: unknown): string {
-  const message = err instanceof HttpError ? err.message : "Reading the page failed";
+  const message = err instanceof HttpError ? err.message : REASON.scanFailed;
   return message.length > MAX_ERROR ? `${message.slice(0, MAX_ERROR - 1)}…` : message;
 }
 
@@ -152,6 +153,7 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
           and(eq(kbPageScans.status, "running"), lte(kbPageScans.runUntil, now)),
         ),
         notInArray(kbDocuments.status, ["excluded", "missing"]),
+        eq(kbDocuments.trashed, false),
         eq(kbDocuments.hash, kbPageScans.hash),
         or(eq(kbPageScans.forced, true), eq(kbFolders.aiScans, true)),
       );
@@ -242,7 +244,7 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
       .get();
     const image = await readImage(claimed.path);
     if (!doc || !image) {
-      this.fail(scan, claimed, run, doc ? "The page's picture is gone" : "The document is gone");
+      this.fail(scan, claimed, run, doc ? REASON.pictureGone : REASON.documentGone);
       return;
     }
     let text: string | null;
@@ -267,7 +269,7 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
         if (this.stopped) this.release(scan, run);
         return;
       }
-      const message = timeout.aborted ? "Reading the page took too long" : shortError(err);
+      const message = timeout.aborted ? REASON.scanTimeout : shortError(err);
       if (!(err instanceof HttpError) && !timeout.aborted) console.error(`[knowledge] scan of page ${scan.page} of document ${scan.documentId} failed:`, err);
       if (timeout.aborted || err instanceof TemporaryCardError) this.retryLater(scan, claimed, run, message);
       else this.fail(scan, claimed, run, message);
@@ -330,7 +332,7 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
     );
     if (outcome === "done") deleteScanFiles([claimed.path]);
     else if (outcome === "waiting") this.release(scan, run);
-    else if (outcome === "failed") this.fail(scan, claimed, run, "The document's text would be too long");
+    else if (outcome === "failed") this.fail(scan, claimed, run, REASON.textTooLong);
     return outcome;
   }
 
@@ -383,7 +385,7 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
   private interrupted(scan: Due, now: Date): void {
     const row = this.db
       .update(kbPageScans)
-      .set({ status: "failed", error: "Reading the page was interrupted", runToken: null, runUntil: null, updatedAt: now })
+      .set({ status: "failed", error: REASON.scanInterrupted, runToken: null, runUntil: null, updatedAt: now })
       .where(held(scan))
       .returning({ path: kbPageScans.path })
       .get();

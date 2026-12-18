@@ -7,7 +7,35 @@ import AppKit
 // *Open original*: a document's file in the family's knowledge folder on this device (its
 // bookmark + the document's path), loaded from iCloud when it isn't on the device, and copied out
 // of the folder for the viewer, so the folder's security scope ends at once (the copy goes when the
-// viewer closes). The server never has the file.
+// viewer closes). A file on the server is downloaded instead (`FilesCache` keeps it for the next time).
+
+/// Where a document's original is.
+nonisolated enum KnowledgeOriginalSource: Sendable {
+    /// In the knowledge folder linked on this device, at `path`.
+    case folder(KnowledgeFolder, path: String)
+    /// Among the family's files on the server; `hash`: its contents as last known.
+    case server(FilesAPI, id: String, hash: String)
+    /// The contents such a file had before (or has), by their hash.
+    case version(FilesAPI, id: String, hash: String)
+
+    /// The original, copied for a viewer or another app and called `name`; `loader`: what stops a wait
+    /// for iCloud. Without a connection (`online`) only what is on the device. Throws
+    /// `KnowledgeOriginalError`, or `CancellationError`.
+    @concurrent
+    func fetch(name: String, online: Bool,
+               loader: KnowledgeOriginalLoader = KnowledgeOriginalLoader()) async throws -> KnowledgeOriginalFile {
+        switch self {
+        case let .folder(folder, path):
+            try await loader.fetch(path: path, name: name, folder: folder, online: online)
+        case let .server(files, id, hash):
+            try await FilesCache(server: files.server)
+                .copy(of: id, hash: hash, name: name, files: files, online: online)
+        case let .version(files, id, hash):
+            try await FilesCache(server: files.server)
+                .copy(of: id, hash: hash, name: name, files: files, exactly: true, online: online)
+        }
+    }
+}
 
 /// Why the original can't be opened.
 nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
@@ -25,6 +53,10 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
     case offline
     /// Loading it from iCloud took too long.
     case timedOut
+    /// The file is on the server, which can't be reached, and not kept on this device.
+    case notLoaded
+    /// The file isn't on the server any more.
+    case gone
 
     var errorDescription: String? {
         switch self {
@@ -42,6 +74,10 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
             String(localized: "The file isn’t on this device, and without a connection iCloud can’t load it.")
         case .timedOut:
             String(localized: "Loading the file from iCloud took too long. Try again later.")
+        case .notLoaded:
+            String(localized: "The file isn’t on this device, and the server can’t be reached.")
+        case .gone:
+            String(localized: "This file isn’t on the server any more.")
         }
     }
 
@@ -49,7 +85,7 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
     var offersSettings: Bool {
         switch self {
         case .noFolder, .folderMissing, .folderReplaced: true
-        case .notFound, .unreadable, .offline, .timedOut: false
+        case .notFound, .unreadable, .offline, .timedOut, .notLoaded, .gone: false
         }
     }
 }
@@ -278,21 +314,22 @@ nonisolated final class KnowledgeOriginalLoader: @unchecked Sendable {
         }
     }
 
-    /// The original of the document at `path`, copied for the viewer. `online`: there's a
-    /// connection (else a file iCloud keeps off the device isn't waited for). Throws
-    /// `KnowledgeOriginalError`, or `CancellationError` after `cancel()`.
+    /// The original of the document at `path`, copied for the viewer (as `name`, else its own).
+    /// `online`: there's a connection (else a file iCloud keeps off the device isn't waited for).
+    /// Throws `KnowledgeOriginalError`, or `CancellationError` after `cancel()`.
     @concurrent
-    func fetch(path: String, folder: KnowledgeFolder, online: Bool,
+    func fetch(path: String, name: String? = nil, folder: KnowledgeFolder, online: Bool,
                timeout: Duration = KnowledgeOriginalLoader.defaultTimeout) async throws -> KnowledgeOriginalFile {
         try await withTaskCancellationHandler {
-            try await load(path: path, folder: folder, online: online, timeout: timeout)
+            try await load(path: path, name: name, folder: folder, online: online, timeout: timeout)
         } onCancel: {
             cancel()
         }
     }
 
     @concurrent
-    private func load(path: String, folder: KnowledgeFolder, online: Bool, timeout: Duration) async throws -> KnowledgeOriginalFile {
+    private func load(path: String, name: String?, folder: KnowledgeFolder, online: Bool,
+                      timeout: Duration) async throws -> KnowledgeOriginalFile {
         if let stopped { throw Self.error(stopped) }
         let root = try KnowledgeOriginal.linkedRoot(folder.state())
         let access = root.startAccessingSecurityScopedResource()
@@ -308,8 +345,7 @@ nonisolated final class KnowledgeOriginalLoader: @unchecked Sendable {
             if !Task.isCancelled { self?.halt(.timedOut) }
         }
         defer { timer.cancel() }
-        let name = KnowledgePath.parts(path).last ?? url.lastPathComponent
-        return try await copied(url, name: name)
+        return try await copied(url, name: name ?? KnowledgePath.parts(path).last ?? url.lastPathComponent)
     }
 
     /// The copy, on a thread of its own (a coordinated read blocks until iCloud has loaded the

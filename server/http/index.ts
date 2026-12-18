@@ -1,20 +1,42 @@
 // The server process (`docker-entrypoint.sh web`, `npm run dev`): serves http/app.ts on PORT.
 import { serve } from "@hono/node-server";
-import { db, sqlite } from "../lib/db/client";
+import { dirname, join } from "node:path";
+import { db, getDbPath, sqlite } from "../lib/db/client";
 import { enabledModules, serverVersion } from "../lib/server-info";
+import { FILES_STATE_FILE, checkFilesState, rememberFilesState } from "../lib/knowledge/files/watermark";
 import { createApp } from "./app";
 
 const port = Number(process.env.PORT ?? 3000);
 const hostname = process.env.HOST ?? "0.0.0.0";
 
-const server = serve({ fetch: createApp({ db }).fetch, port, hostname }, (info) => {
+/** How long a request may take to arrive: a file of 100 MB over a slow line takes longer than
+ *  Node's five minutes. (Its headers still have to be there within a minute.) */
+const REQUEST_TIMEOUT_MS = 30 * 60 * 1000;
+
+// Whether an older copy of the database was put in place since the last start, and from then on how
+// far it is (lib/knowledge/files/watermark.ts). Never a reason not to start.
+const FILES_STATE_MS = 10_000;
+const filesState = getDbPath() === ":memory:" ? null : join(dirname(getDbPath()), FILES_STATE_FILE);
+const noteFilesState = (note: (d: typeof db, file: string) => unknown) => {
+  try {
+    if (filesState) note(db, filesState);
+  } catch (err) {
+    console.error("[files] the state of the files can't be noted:", err);
+  }
+};
+noteFilesState(checkFilesState);
+setInterval(() => noteFilesState(rememberFilesState), FILES_STATE_MS).unref();
+
+const server = serve({ fetch: createApp({ db }).fetch, port, hostname, serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS } }, (info) => {
   console.log(`[http] Ohana ${serverVersion()} listening on ${hostname}:${info.port} (modules: ${enabledModules().join(", ")})`);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     console.log(`[http] ${signal}, stopping`);
+    noteFilesState(rememberFilesState);
     server.close(() => {
+      noteFilesState(rememberFilesState);
       sqlite.close();
       process.exit(0);
     });

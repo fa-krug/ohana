@@ -5,20 +5,27 @@
 // GET   /knowledge/folder                      {folder: {id, createdAt, lastManifestAt, lastManifestDevice, aiScans} | null}
 // POST  /knowledge/folder                      {replace?} → {folder} (201 when this made it; replace: a new one, the old one's documents gone)
 // PATCH /knowledge/folder                      {aiScans} → {folder} (404 without one; off: the waiting scans not asked for go)
-// GET  /knowledge/status                       {folder | null, counts: {pending, ready, failed, missing, excluded}, chunks, cards, cardCounts, scans, aiScans, working}
+// GET  /knowledge/status                       {folder | null, counts: {pending, ready, failed, missing, excluded}, chunks, cards, cardCounts, scans, aiScans, working,
+//                                                files: {count, bytes, trashed, unread, new}, backup: {configured, lastAt, databaseAt, pending, error}}
 // POST /knowledge/cards                        {all?} → 202 {queued, cardCounts} (cards written again: the older ones and failed, or all; 409 while none are made: without the family's AI or with `aiScans` off)
 // POST /knowledge/manifest                     {folderId, device?, files: [{path, size, mtime, hash | null, tags, reader?}]} → {upload: [path]}
 // PUT  /knowledge/documents                    {folderId, path, hash, size, mtime, tags, reader?, reread?, scansChecked?, pages: [text]} → 202 {id, status}
 // PUT  /knowledge/documents/{id}/pages/{page}/scan?hash=&force=   (image/jpeg) → 202 {page, status} (scans.ts)
-// GET  /knowledge/documents?q=&tag=&folder=&person=&status=&cursor=&limit=   {documents, nextCursor}
+// GET  /knowledge/documents?q=&tag=&folder=&person=&status=&new=&cursor=&limit=   {documents, nextCursor}
 // GET  /knowledge/documents/{id}               {document} (with the card's facts and the chunks)
 // POST /knowledge/documents/{id}/reindex       202 {document}
 // POST /knowledge/documents/{id}/exclude       {excluded} → {document}
 // POST /knowledge/documents/{id}/card          202 {document} (the card made again; 409 unless ready with text)
 // GET  /knowledge/tags                         {tags: [{tag, count}]}
+//      /knowledge/files/…                      the files themselves, on the server (files/routes.ts)
 
+import { eq } from "drizzle-orm";
 import type { Ctx, Loaded } from "@/lib/api/family-api";
 import { HttpError, json } from "@/lib/api/http";
+import type { Db } from "@/lib/db";
+import { backupState } from "@/lib/db/schema";
+import { backupConfigured } from "@/lib/maintenance/s3/config";
+import type { Problem } from "@/lib/maintenance/s3/problem";
 import { cardsEnabled, cardsOn } from "./card";
 import {
   STATUSES,
@@ -36,6 +43,8 @@ import {
   setExcluded,
   uploadDocument,
 } from "./documents";
+import { filesStatus } from "./files/items";
+import { handleFiles } from "./files/routes";
 import { ensureFolder, folderDto, getFolder, replaceFolder, requireFolder, setAiScans } from "./folders";
 import { cleanFileInfo, cleanFolderFilter, readLimitedBody } from "./input";
 import { applyManifest, cleanDevice, cleanManifestFiles } from "./manifest";
@@ -48,7 +57,7 @@ const MAX_UPLOAD_BODY = 8_000_000;
 /** Routes /families/{id}/knowledge[/…]; null for anything else. */
 export function handleKnowledge(ctx: Ctx): Promise<Response> | null {
   if (ctx.rest[0] !== "knowledge") return null;
-  return ctx.load(ctx.method === "GET" ? "view" : "edit").then((loaded) => route(ctx, loaded));
+  return ctx.load(ctx.method === "GET" ? "view" : "edit").then((loaded) => (ctx.rest[1] === "files" ? handleFiles(ctx, loaded) : route(ctx, loaded)));
 }
 
 const notFound = () => new HttpError(404, "Not found");
@@ -73,7 +82,7 @@ function route(ctx: Ctx, { family, access }: Loaded): Promise<Response> {
       throw notAllowed();
     case "status":
       if (id !== undefined) throw notFound();
-      if (method === "GET") return statusRoute(ctx, familyId);
+      if (method === "GET") return statusRoute(ctx, familyId, viewer);
       throw notAllowed();
     case "cards":
       if (id !== undefined) throw notFound();
@@ -142,8 +151,9 @@ async function patchFolderRoute(ctx: Ctx, familyId: string): Promise<Response> {
 /** The settings screen's view: the folder (with the last manifest), documents by status, chunks,
  *  the cards by status (`cardCounts`, countCards), whether scans can be read (`scans`: the family's AI set up, the assistant on),
  *  whether the family has its AI read the knowledge base (`aiScans`) and so whether cards are made (`cards`: both),
- *  and how many documents the worker still has to finish (`working`, countWorking). */
-async function statusRoute(ctx: Ctx, familyId: string): Promise<Response> {
+ *  how many documents the worker still has to finish (`working`, countWorking), the files on the
+ *  server (`files`, a viewer's without those left out) and how their backup is doing (`backup`). */
+async function statusRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise<Response> {
   const folder = getFolder(ctx.db, familyId);
   const { counts, chunks } = countDocuments(ctx.db, familyId);
   const cards = cardsOn(ctx.db, familyId);
@@ -158,7 +168,25 @@ async function statusRoute(ctx: Ctx, familyId: string): Promise<Response> {
     scans,
     aiScans,
     working: countWorking(ctx.db, familyId, { cards, scans, aiScans }),
+    files: filesStatus(ctx.db, familyId, { canEdit: !viewer }),
+    backup: backupStatus(ctx.db),
   });
+}
+
+/** The server's backup to S3-compatible storage: whether it is set up, when one last went through,
+ *  when the newest database copy went up, how many files wait for it and the last problem (null once one
+ *  goes through), without a path or an address: a code with its numbers, and as an English sentence
+ *  (lib/maintenance/s3/problem.ts). */
+function backupStatus(db: Db) {
+  const row = db.select().from(backupState).where(eq(backupState.id, 1)).get();
+  return {
+    configured: backupConfigured(),
+    lastAt: row?.lastAt?.toISOString() ?? null,
+    databaseAt: row?.databaseAt?.toISOString() ?? null,
+    pending: row?.pending ?? 0,
+    error: row?.error ?? null,
+    problem: row?.problem ? (JSON.parse(row.problem) as Problem) : null,
+  };
 }
 
 /** Settings → Knowledge's *Read All* (with the assistant on): the cards made before keywords and
@@ -202,13 +230,17 @@ function documentFor(ctx: Ctx, familyId: string, id: string, viewer: boolean) {
   return document;
 }
 
+/** The status asked for, null for none; what was left out is only for editors (403). */
+function statusParam(raw: string | null, viewer: boolean): DocumentStatus | null {
+  const status = (raw || null) as DocumentStatus | null;
+  if (status !== null && !STATUSES.includes(status)) throw new HttpError(400, `status must be one of ${STATUSES.join(", ")}`);
+  if (viewer && status === "excluded") throw new HttpError(403, "Only editors see the documents left out");
+  return status;
+}
+
 async function listRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise<Response> {
   const p = ctx.url.searchParams;
-  const status = p.get("status") || null;
-  if (status !== null && !STATUSES.includes(status as DocumentStatus)) {
-    throw new HttpError(400, `status must be one of ${STATUSES.join(", ")}`);
-  }
-  if (viewer && status === "excluded") throw new HttpError(403, "Only editors see the documents left out");
+  const status = statusParam(p.get("status"), viewer);
   const rawLimit = p.get("limit");
   const limit = rawLimit ? Number(rawLimit) : undefined;
   if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) throw new HttpError(400, "limit must be a whole number ≥ 1");
@@ -220,7 +252,8 @@ async function listRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise<R
       tag: p.get("tag") || null,
       folder: cleanFolderFilter(p.get("folder")),
       person,
-      status: status as DocumentStatus | null,
+      status,
+      isNew: p.get("new") === "1" || p.get("new") === "true",
       cursor: p.get("cursor") || null,
       limit,
     }),

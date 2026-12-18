@@ -2,9 +2,12 @@
 // servers send opaque, end-to-end encrypted payloads to relay tokens. The relay builds the
 // APNs request itself, so a server can't put text of its own on a lock screen: the visible
 // text is the app's PUSH_FALLBACK string, shown only when the app's extension can't decrypt.
+// A token registered as `fileprovider` takes no payload, only the File Provider domain whose
+// files changed: nothing is shown, the system asks the app's extension to look.
 //
-//   POST /v1/register  {apnsToken, environment, platform} → {relayToken}
-//   POST /v1/send      {messages: [{relayToken, payload, collapseId?, ttl?}]} → {results}
+//   POST /v1/register  {apnsToken, environment, platform, kind?} → {relayToken}
+//   POST /v1/send      {messages: [{relayToken, payload, collapseId?, ttl?}
+//                                  | {relayToken, domain, ttl?}]} → {results}
 //   GET  /health, GET /v1
 
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -16,7 +19,7 @@ import pkg from "../package.json";
 import type { ApnsClient, ApnsResponse } from "./apns";
 import { DEFAULT_LIMITS, Limiter, type LimitsConfig } from "./limits";
 import { Stats, type SendStatus } from "./stats";
-import { APNS_TOKEN_RE, openToken, sealToken, type Secrets } from "./token";
+import { APNS_TOKEN_RE, type Device, openToken, sealToken, type Secrets } from "./token";
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_MESSAGES = 100;
@@ -46,18 +49,22 @@ const registerSchema = z.object({
   apnsToken: z.string(),
   environment: z.enum(["production", "sandbox"]),
   platform: z.enum(["ios", "macos"]),
+  kind: z.enum(["alert", "fileprovider"]).default("alert"),
 });
 
 // Only the shape: values out of range make that one message `invalid`, not the request a 400.
 const sendSchema = z.object({
   messages: z
     .array(
-      z.object({
-        relayToken: z.string(),
-        payload: z.string(),
-        collapseId: z.string().nullish(),
-        ttl: z.number().nullish(),
-      }),
+      z
+        .object({
+          relayToken: z.string(),
+          payload: z.string().optional(),
+          domain: z.string().optional(),
+          collapseId: z.string().nullish(),
+          ttl: z.number().nullish(),
+        })
+        .refine((m) => m.payload !== undefined || m.domain !== undefined),
     )
     .min(1)
     .max(MAX_MESSAGES),
@@ -68,6 +75,7 @@ type Message = z.infer<typeof sendSchema>["messages"][number];
 const BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 // Goes into an HTTP header: printable ASCII only.
 const COLLAPSE_ID_RE = /^[\x20-\x7e]+$/;
+const DOMAIN_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function createApp(options: AppOptions) {
   const { apns, secrets } = options;
@@ -99,7 +107,7 @@ export function createApp(options: AppOptions) {
 
     const parsed = registerSchema.safeParse(await readJson(c));
     if (!parsed.success) {
-      return c.json({ error: "Expected {apnsToken, environment: production | sandbox, platform: ios | macos}" }, 400);
+      return c.json({ error: "Expected {apnsToken, environment: production | sandbox, platform: ios | macos, kind?: alert | fileprovider}" }, 400);
     }
     const apnsToken = parsed.data.apnsToken.toLowerCase();
     if (!APNS_TOKEN_RE.test(apnsToken)) {
@@ -110,6 +118,7 @@ export function createApp(options: AppOptions) {
       apnsToken,
       environment: parsed.data.environment,
       platform: parsed.data.platform,
+      kind: parsed.data.kind,
       issuedAt: Math.floor(now() / 1000),
     });
     return c.json({ relayToken });
@@ -126,7 +135,7 @@ export function createApp(options: AppOptions) {
       return tooMany(c, limited.retryAfter);
     }
     if (!parsed.success) {
-      return c.json({ error: `Expected {messages: [{relayToken, payload, collapseId?, ttl?}]}, 1 to ${MAX_MESSAGES} messages` }, 400);
+      return c.json({ error: `Expected {messages: [{relayToken, payload | domain, collapseId?, ttl?}]}, 1 to ${MAX_MESSAGES} messages` }, 400);
     }
     const { messages } = parsed.data;
 
@@ -135,32 +144,22 @@ export function createApp(options: AppOptions) {
     const results: SendResult[] = new Array(messages.length);
     const jobs: (() => Promise<void>)[] = [];
     messages.forEach((message, i) => {
-      const checked = check(message);
-      if (!checked) {
-        results[i] = { status: "invalid" };
-        return;
-      }
       const device = openToken(secrets, message.relayToken);
-      if (!device) {
+      const push = device && buildPush(device.kind, message, topic, Math.floor(at / 1000));
+      if (!device || !push) {
         results[i] = { status: "invalid" };
         return;
       }
-      const taken = deviceLimit.take(device.apnsToken, at);
+      // By kind, so that changed files never use up a device's notifications.
+      const taken = deviceLimit.take(`${device.kind}:${device.apnsToken}`, at);
       if (!taken.ok) {
         results[i] = { status: "limited", retryAfter: taken.retryAfter };
         return;
       }
-      const headers: Record<string, string> = {
-        "apns-push-type": "alert",
-        "apns-priority": "10",
-        "apns-topic": topic,
-        "apns-expiration": String(checked.ttl === 0 ? 0 : Math.floor(at / 1000) + checked.ttl),
-      };
-      if (checked.collapseId) headers["apns-collapse-id"] = checked.collapseId;
       jobs.push(async () => {
         let res: ApnsResponse;
         try {
-          res = await apns.send(device.environment, device.apnsToken, headers, apnsBody(message.payload));
+          res = await apns.send(device.environment, device.apnsToken, push.headers, push.body);
         } catch (err) {
           log(`[apns] ${device.environment}: request failed: ${(err as Error)?.message ?? err}`);
           results[i] = { status: "error" };
@@ -194,6 +193,16 @@ export function apnsBody(payload: string): string {
   });
 }
 
+/** The body that makes the system ask the app's File Provider extension for `domain`'s changes
+ *  (the literal value of NSFileProviderItemIdentifier.workingSet, the only container a
+ *  replicated extension is signalled for). */
+export function fileProviderBody(domain: string): string {
+  return JSON.stringify({
+    "container-identifier": "NSFileProviderWorkingSetContainerItemIdentifier",
+    domain,
+  });
+}
+
 /** APNs' answer → the status a server acts on. */
 export function mapAnswer(res: ApnsResponse): SendResult {
   if (res.status === 200) return { status: "ok" };
@@ -208,16 +217,52 @@ export function mapAnswer(res: ApnsResponse): SendResult {
   return { status: "error" };
 }
 
-/** A message's values, or null when one is out of range. */
-function check(message: Message): { ttl: number; collapseId?: string } | null {
-  const { payload, collapseId } = message;
+/** The APNs request for a message to a token of this kind, or null when a value is out of range
+ *  or the message isn't one for that kind. */
+function buildPush(
+  kind: Device["kind"],
+  message: Message,
+  topic: string,
+  nowSeconds: number,
+): Push | null {
+  const ttl = message.ttl ?? MAX_TTL;
+  if (!Number.isInteger(ttl) || ttl < 0 || ttl > MAX_TTL) return null;
+  const expiration = String(ttl === 0 ? 0 : nowSeconds + ttl);
+  return kind === "fileprovider" ? fileProviderPush(message, topic, expiration) : alertPush(message, topic, expiration);
+}
+
+type Push = { headers: Record<string, string>; body: string };
+
+function fileProviderPush({ payload, domain, collapseId }: Message, topic: string, expiration: string): Push | null {
+  // No collapse id: Apple describes it only for notifications a user sees.
+  if (domain === undefined || payload !== undefined || collapseId != null || !DOMAIN_RE.test(domain)) return null;
+  return {
+    headers: {
+      "apns-push-type": "fileprovider",
+      "apns-priority": "5",
+      "apns-topic": `${topic}.pushkit.fileprovider`,
+      "apns-expiration": expiration,
+    },
+    body: fileProviderBody(domain),
+  };
+}
+
+function alertPush({ payload, domain, collapseId }: Message, topic: string, expiration: string): Push | null {
+  if (payload === undefined || domain !== undefined) return null;
   if (payload.length === 0 || payload.length > MAX_PAYLOAD_CHARS || !BASE64_RE.test(payload)) return null;
   if (collapseId != null) {
     if (!COLLAPSE_ID_RE.test(collapseId) || Buffer.byteLength(collapseId) > MAX_COLLAPSE_ID_BYTES) return null;
   }
-  const ttl = message.ttl ?? MAX_TTL;
-  if (!Number.isInteger(ttl) || ttl < 0 || ttl > MAX_TTL) return null;
-  return { ttl, collapseId: collapseId ?? undefined };
+  return {
+    headers: {
+      "apns-push-type": "alert",
+      "apns-priority": "10",
+      "apns-topic": topic,
+      "apns-expiration": expiration,
+      ...(collapseId != null ? { "apns-collapse-id": collapseId } : {}),
+    },
+    body: apnsBody(payload),
+  };
 }
 
 async function readJson(c: Context): Promise<unknown> {

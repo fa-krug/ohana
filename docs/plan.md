@@ -194,6 +194,7 @@ empty Ohana database. It has a **dry run** that only reports what it would do.
 | 11 | Week ahead ✅ | A weekly digest per member that checks the next two weeks for clashes and plans that don't work out (overlaps, no time to get from one place to the next, packed days, a lot of driving, events while the family is away, children needing two drivers at once); a *Week ahead* page in the app (see Phase 11) |
 | 12 | Knowledge base | The parents' documents in a shared iCloud Drive folder become searchable knowledge: the app reads the files, the server keeps only their text, a card per document and a reference to the file; the assistant answers from it with sources that open the original at the right page; scans are filed straight into that folder (see Phase 12) |
 | 13 | Health | Check-ups (U1–U11, J1, J2) and vaccinations (STIKO, children and adults) worked out from the birthdays: a page of its own, one tap to record, every earlier one marked done at once, the booklet read with the camera, reminders pushed to the grown-ups themselves and to the editors for the children, assistant tools (see Phase 13) |
+| 14 | Files on the server, inbox (built, not released) | The family's documents move from the iCloud Drive folder to the server, shown in Finder and Files by a File Provider extension; an inbox folder per device imports everything that lands in it; a backup to S3-compatible storage (see Phase 14) |
 
 ### Phase 8: headless, open source, self-hosted
 
@@ -475,6 +476,185 @@ already has, and recording is one tap.
 | Reminders | The worker (`notify.ts`, from `NOTIFY_HOUR`): when a window opens (within 14 days) and when a check-up's closes in 28 days without a record (windows over 42 days), once each (`health_notified`), pushed to app devices only (health data never goes to the channels): a member with an account from 18 gets their own and nobody else does (`recipientsFor`), children's and those of people without an account go to the **editors** (a child's account too), link `/f/{id}/health/{memberId}`. |
 | Assistant | `get_health`, `record_health`, `remove_health_record` (undo: DELETE / POST back with the id), a "Check-ups and vaccinations" section in the system prompt, the page `health`. "Find an appointment" in the app asks the assistant to start an appointment search (else opens a new search). |
 
+### Phase 14: the family's files on the server, and an inbox
+
+**Built, not released; still to be tried on real devices (below).** Phase 12 reads an iCloud Drive
+folder linked on each device. That makes it depend on bookmarks, iCloud's placeholders and an Apple
+share between the parents. Here the server keeps the files themselves; Finder and the Files app show
+them through a File Provider extension, and an **inbox folder** imports whatever lands in it. What
+turned out different from the plan is under *Built* at the end of this section.
+
+| Topic | Decision |
+| ----- | -------- |
+| Where the files are | **On the server**, under `MEDIA_ROOT/files/<familyId>/`. This reverses phase 12's "never the file": losing the server now loses originals, so the server backs them up to S3-compatible storage (below). |
+| Who sees them | The family's members by their role: editors change, viewers read. No iCloud share, no folder to link. Documents left out stay hidden from viewers in Finder and Files too. |
+| Reading the text | Still on a device (PDFKit, Vision OCR). The server lists files without text; an editor's app fetches and reads them. Until then a file shows up but its contents aren't found. |
+| Finder and Files | One `NSFileProviderReplicatedExtension` for iOS and macOS, a domain per family with a random id. It reads the connection from the shared Keychain, as the other extensions do. |
+| Finding | Ohana's search as today. Names through the extension's working set (Spotlight). On the Mac the system's search also asks the server (`NSFileProviderSearching`, macOS 26); on iOS, which doesn't have that, the app gives Spotlight the summaries and keywords. |
+| Inbox | **A folder chosen per device and family** (Settings → Knowledge → Inbox), e.g. a scanner app's folder in iCloud Drive. Everything in it is imported without asking; see below. |
+| Module | `knowledge`, as before. Additions to the API only, no `API_VERSION` raise: the manifest routes stay until no app uses them. |
+
+**The inbox**
+
+- **What:** every file in the folder and its subfolders (a subfolder's path is kept), whatever its
+  type. Left alone: hidden files, empty files, symbolic links, unfinished downloads
+  (`.crdownload`, `.download`, `.part`), what systems and apps leave beside files; packages, files over
+  100 MB and names the server doesn't take stay too and are listed with the reason. A file is taken once it is on the device
+  and its size and time have stopped changing, so a half-written scan isn't imported.
+- **When:** on the Mac as files arrive while Ohana runs, and every 15 minutes. On iOS when the app
+  opens or becomes active, and in a background refresh when the system grants one: iOS lets no app
+  watch a folder all the time.
+- **Afterwards:** only when the server confirms the file with the same SHA-256 does the original go to
+  the **Trash** (`FileManager.trashItem`). Where a place has no Trash the file stays and the settings
+  say so; Ohana never deletes it for good. Emptied subfolders go to the Trash too.
+- **The first import is the inbox too:** *Move to the Server* in Settings → Knowledge runs the linked
+  iCloud folder through it once, so its originals end up in the Trash as well. A document already
+  known by its hash keeps its id, text, card and sources. It asks first, says that a shared
+  iCloud folder empties for everyone, and warns when the server has no backup set up.
+- **Twice:** a file whose hash the family already has isn't stored again, only put in the Trash. So two devices
+  may share an inbox, and an import interrupted in between is safe to repeat. A different file
+  with a taken name gets a number.
+- **Filing:** the name stays. Tags are set from the family's existing ones (`LetterSuggestions`, on
+  the device). Imported files are marked *New* on the Knowledge page until an editor opens or files
+  them, with a suggested name to accept. Pages go to the AI only with *Read with the assistant* on.
+- **Failures:** the file stays in the inbox and Settings → Knowledge says which and why; an outage
+  retries with the uploads' backoff.
+- **Limits:** editors only, not in the demo. The inbox can't be, hold or lie in the knowledge folder,
+  Ohana's own place in Finder or another family's inbox, nor be the home folder or all of iCloud
+  Drive. Signing out forgets the folder and leaves its files.
+
+**The data** (`lib/knowledge/files/`)
+
+- `kb_nodes`: `id`, family, `parent_id` (null only for the family's root row), `kind` folder | file,
+  `name` (NFC), `name_key` (case folded; unique among a parent's untrashed children, since Macs
+  ignore case), `hash`, `size`, `mtime`, `tags`, `trashed_at`, `trashed_with` (the node whose trashing
+  took it there), `imported_at` / `reviewed_at` (*New*:
+  imported, not reviewed), `change`. `kb_files_state` per family: `epoch`, `change` (a counter every
+  write raises), `pruned_change`. Purged nodes leave a tombstone (`kb_node_tombstones`) for 90 days.
+  `kb_versions`: earlier contents. Both keep who wrote the contents and when (`written_by_id`,
+  `written_at`; null for older ones, and the account once it's deleted).
+- Contents are stored by hash: `MEDIA_ROOT/files/<familyId>/<first 2>/<hash>`, written to a temporary
+  file, hashed on the way, then renamed. One goes when no node or version needs it.
+- `kb_documents.node_id`: the index entry of a file; its `path` / `name` follow the node (a renamed
+  folder's documents too), so search, cards and sources work as before. Documents with a node are
+  left alone by the manifest (an older app's): never missing, never moved.
+- Trash and earlier versions: 30 days.
+
+**The API** (under `/api/v1/families/{id}/knowledge/files`; GET members, the rest editors; what an
+editor left out doesn't exist for viewers)
+
+An **item**: `{id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedAt,
+trashedWith, isNew, documentId, excluded, canEdit, version}` (`version`: a string that changes with the metadata; `hash`
+is the content's version; `root` works as an id).
+
+| Route | |
+| ----- | - |
+| `GET /items/{id}` | `{item}` |
+| `GET /items/{id}/children?cursor=&limit=` | `{items, nextCursor}` |
+| `GET /anchor` | `{anchor}` (opaque: epoch + change) |
+| `GET /changes?since=&limit=` | `{items, deleted: [id], anchor, more}`; 410 for an anchor it can't continue from |
+| `GET /items/{id}/content[?version=<hash>]` | the bytes; `Range`, `ETag: "<hash>"`, always as an attachment, `nosniff` |
+| `POST /folders` `{parentId, name}` | 201 `{item}`; 409 when the name is taken |
+| `PUT /upload?parentId=&name=&hash=&mtime=&tags=&folder=&ifNew=&rename=&source=` | the raw bytes, ≤ 100 MB. `folder`: a path below the parent, made as needed. `tags`: a JSON list. `ifNew=1`: an untrashed file with that hash answers instead. `rename=1`: a taken name gets a number, else 409. `source=inbox` marks it *New*; `source=folder`: from the linked folder as it moves (the folder's document at that very path becomes the file's, even with other contents by now). 201 / 200 `{item, duplicate}`; 422 when the bytes don't have the hash |
+| `POST /folder-moved` `{folderId}` | `{removed, left}`: the linked folder is on the server; its documents whose file was gone before go |
+| `GET /lookup?hash=` | `{item}` or 404 (also when the contents aren't whole on the disk): whether the bytes need sending at all |
+| `PUT /items/{id}/content?base=&hash=&mtime=` | new contents; 409 `{error, item}` when `base` isn't the current hash |
+| `PATCH /items/{id}` `{name?, parentId?, tags?, mtime?, reviewed?}` | `{item}`; 409 name taken or a folder into itself |
+| `POST /items/{id}/trash`, `/restore` | `{item}`; `trash {parentId, name, withParent}` undoes a restore |
+| `DELETE /items/{id}` | for good; only from the trash |
+| `GET /trash`, `POST /items/{id}/versions/{hash}/restore` | |
+| `GET /items/{id}/versions` | `{current, versions}`, the latest first, each `{hash, size, mtime, writtenAt, author: {id, name} or null, replacedAt}` (`replacedAt` null for `current`) |
+| `GET /unread?reader=&cursor=&limit=` | `{items, nextCursor}`: files whose text no device has read yet, or an older reader did |
+| `PUT /items/{id}/text` `{hash, reader, pages, reread?, scansChecked?}` | 202 `{id, status}` as the document upload; 409 for another hash |
+
+A full disk answers 507. `GET /knowledge/status` gains `files: {count, bytes, trashed, unread, new}` and `backup: {configured,
+lastAt, databaseAt, pending, error, problem}`; `GET /knowledge/documents` gains `new=1` and `nodeId` in its DTOs; `GET
+/api/v1/server` gains `files: true`, by which the app tells an older server.
+
+**Backup to S3-compatible storage** (`lib/maintenance/s3/`, the worker)
+
+- `BACKUP_S3_ENDPOINT`, `_BUCKET`, `_REGION`, `_PREFIX`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`,
+  `_PATH_STYLE`; off without an endpoint and bucket. `BACKUP_S3_ENCRYPTION_KEY` (optional,
+  recommended) encrypts everything before it leaves the server.
+- The nightly database copy goes up after it is written, the newest `BACKUP_KEEP` stay; another one,
+  made at most once an hour, when files changed since (the newest 5 stay). All of
+  `MEDIA_ROOT` worth keeping (the documents, recipe and member photos; not page scans) goes up as it
+  appears, each object once. What is gone here is deleted there only after 30 days, and not while a
+  kept database copy may refer to it. A document or photo missing here is fetched back.
+- `docker-entrypoint.sh restore-s3 [--date YYYY-MM-DD]` brings both back into an empty volume and
+  checks every document's hash; files newer than the database copy go into a folder *Recovered*. A
+  failed backup shows in Settings → Knowledge.
+
+**Instant updates:** the relay's tokens get a kind. A `fileprovider` one is sent with
+`apns-push-type: fileprovider`, topic `<bundle id>.pushkit.fileprovider` and the payload
+`{"container-identifier": "NSFileProviderWorkingSetContainerItemIdentifier", "domain": "<id>"}`,
+nothing else. The domain id is random per device and family, so the relay learns nothing from it.
+`PUT /api/v1/me/push/files {relayToken, domains: {<familyId>: <domainId>}}` (and `DELETE`) registers it;
+changes are gathered for some seconds, and the device that made one is told as well. Without push the
+app signals the extension on becoming active and every 15 minutes.
+
+**The assistant:** the knowledge tools filter by *New*; tools to list folders, rename, move, tag and
+trash, with undo steps and only with writes allowed. Notes are written on the server with undo,
+without a linked folder. Agent tokens may read files, not change them.
+
+**One release:** all of it ships together: server storage and backup, the inbox with the first import,
+*Open Original*, scans and notes from the server, Finder and Files (reading and changing), the
+relay's push type, system search. The privacy policy ("the files themselves are never sent") changes
+in the same release. The relay is updated first (an older one doesn't know the token's kind), then the server, then the app. An older app keeps working against the new server through the manifest
+routes; the new app against an older server keeps the linked folder.
+
+**Left out:** links for people outside the family: public pages on the server need a security design
+of their own. A file is shared from Finder, Files or Ohana with the system's share sheet.
+
+**Built: what is different, and what the plan didn't say**
+
+- **The move is more than one run of the inbox** (`FolderMove`): `source=folder`, `POST
+  /folder-moved` and `moving` in the folder's marker file. An emptying folder would otherwise tell
+  other devices' manifests that everything is missing; they look first (`FolderMoved`) and stop
+  reading it. It doesn't require a backup, only warns without one.
+- **The only copy is guarded harder than planned**, as the originals go to the Trash on the server's
+  word: uploads are written through to the disk before they are confirmed, the database runs with
+  `synchronous = FULL`, a lookup counts only contents that are whole on the disk, contents nobody
+  needs wait 30 days. A database copy goes up within about an hour of a change, not only at night.
+  Contents missing on the disk are fetched back from the bucket. After an older database was put in
+  place (noticed by `files-state.json` beside it) every device reads its files anew, and files it
+  doesn't know become *Recovered* ones.
+- **History** (added later): the app lists a file's versions with who and when, opens, shares and restores
+  them; the assistant lists and restores them, and its notes use them for undo. A restore counts as
+  written by who restored, at that moment, so the newest contents are always the newest entry.
+- **Sharing to other apps** (added later): one document, several at once (`KnowledgeShareBatch`, at most 50
+  files / 500 MB) and dragging one out of the list, all as copies with the files' own names.
+- **The inbox reads a file's text before the original goes** and sends it along, except in iOS's
+  background refresh: there the next open editor's app reads it from the server.
+- **Edits on both sides** keep the server's contents; the device's become "Name (Conflict Device Date)".
+  Deleting outside the Trash (a Terminal's `rm`) puts a file in the family's trash.
+- **Looking at pages** (`view_knowledge_pages`) needs no linked folder any more; a turn an agent token
+  asked for can't change files either.
+- **Emptying the Trash in Finder or Files deletes nothing on the server:** one person's Trash mustn't end
+  the 30 days for everyone. For good only in *Recently Deleted*, or after the 30 days.
+- **Settings → Knowledge says when an import is safe** (`ImportBackup`): once the backup's files
+  (`lastAt`) and database copy (`databaseAt`) are both from after the last original went to the Trash.
+  Both times say when a run or copy began, so what arrives meanwhile isn't called safe.
+
+**Tried in the iOS simulator** (Files, a throwaway server): the place appears without an App Group, off
+until it is turned on in Files; opening, adding, renaming, moving, tagging, deleting and restoring; a
+conflict; the server away and back; a revoked token; signing out with an unsent change. It showed two
+bugs the tests had missed (the format tags come in, what a file in the trash must allow for *Restore*).
+
+**Still to try on real devices before the release**
+
+- **Finder: never run so far** (it needs a signed Mac app): the place, the Trash, search, what the Mac
+  keeps at sign-out. Also packages and files over 100 MB, and a viewer's device.
+- Large uploads on iOS, also from the Files app, and through the reverse proxy (its size limit and
+  timeouts: docs/self-hosting.md).
+- The pushes for changed files through the real relay, with the signed app.
+- The inbox in iCloud Drive: the Trash on iOS, files iCloud hasn't loaded, the background refresh.
+- The move of the real folder, first with a copy of it; the other parent's devices meanwhile.
+- A server on the local network with macOS 27.
+- Finder tags (Apple says they mustn't be shared between users; Ohana's are the family's, so they are
+  shared), and the Mac's search asking the server.
+- A backup to a real bucket and a restore from it onto another machine.
+
 ### Phase 12: the knowledge base
 
 The family's paperwork (contracts, insurance policies, letters, medical reports, manuals) lives
@@ -482,7 +662,8 @@ in an iCloud Drive folder: synced to every device, backed up by iCloud, filed by
 Ohana's scanner. Ohana reads that folder and turns it into knowledge the parents can browse and
 the assistant can answer from. The files never leave iCloud; the server holds a derived index it
 can rebuild from the folder at any time. Every answer names its source, and a tap opens the
-original at the page the quote is on: without that there is no trust.
+original at the page the quote is on: without that there is no trust. (Where the files are and who
+keeps them changed in phase 14; the text, cards, search and sources are still these.)
 
 | Topic | Decision |
 | ----- | -------- |

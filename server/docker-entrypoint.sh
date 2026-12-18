@@ -3,6 +3,9 @@
 #   server (default; "web" still works): apply schema migrations and the seed data, then serve
 #                                        the API and the sign-in pages.
 #   worker:                              the background worker (waits until the server has migrated).
+#   setup-link <email>:                  prints a new setup link for an account.
+#   restore-s3 [--date YYYY-MM-DD]:      brings the backup in S3-compatible storage (BACKUP_S3_*)
+#                                        back into an empty data volume.
 # Any failure exits non-zero so the container refuses to start (no half-migrated DB served).
 set -e
 cd /app
@@ -27,6 +30,10 @@ case "${1:-server}" in
   setup-link)
     shift
     exec "$TSX" scripts/setup-link.ts "$@"
+    ;;
+  restore-s3)
+    shift
+    exec "$TSX" scripts/restore-s3.ts "$@"
     ;;
   *)
     exec "$@"

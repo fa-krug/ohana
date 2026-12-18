@@ -34,7 +34,9 @@ describe("server info", () => {
       modules: ["calendar", "finance", "appointments", "chores", "assistant", "knowledge", "health"],
       push: { relay: "https://ohana-push.fa-krug.de" },
       holidays: true,
+      files: true,
     });
+    expect(serverInfo({ DISABLED_MODULES: "knowledge" }).files).toBe(false);
   });
 
   it("knows which module a family API path belongs to", () => {

@@ -281,7 +281,7 @@ const MODULE_PATHS: Record<string, (year: string, today: string) => string> = {
   meals: () => "meals: `/meals/plan`, `/meals/recipes`, `/meals/shopping`",
   chores: (_, today) => `chores: \`/chores\`, \`/chores/agenda?from=${today}&to=${today}&today=${today}\``,
   appointments: () => "doctor appointments: `/appointments`",
-  knowledge: () => "knowledge base (the family's paperwork): `/knowledge/documents?q=`",
+  knowledge: () => "knowledge base (the family's paperwork): `/knowledge/documents?q=`, its files (read only): `/knowledge/files/items/root/children`",
 };
 
 /** The Markdown prompt the app copies for an outside AI agent: the token, the family, the API

@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { families, familyMembers, users } from "@/lib/db/schema";
+import { deletedFamilies, families, familyMembers, users } from "@/lib/db/schema";
 import { AuthError } from "@/lib/auth/errors";
 import { insertPresetTypes } from "@/lib/calendar/presets";
 import { seedDefaultTags } from "@/lib/meals/recipes/tags";
 import { insertDefaultCategories } from "@/lib/finance/presets";
 import { pickMemberColor } from "./colors";
 import { deleteFamilyPhotos } from "./photos";
-import { deleteFamilyScanFiles } from "@/lib/knowledge/scan-files";
+import { FILES_DIR, deleteFamilyFiles } from "@/lib/knowledge/files/blobs";
+import { SCAN_DIR, deleteFamilyScanFiles } from "@/lib/knowledge/scan-files";
+import { resolveMediaPath } from "@/lib/meals/images/storage";
 import { type Actor, type Role, isRole, requireRole } from "./roles";
 
 export type Family = typeof families.$inferSelect;
@@ -107,9 +110,41 @@ export function deleteFamily(db: Db, actor: Actor, familyId: string): void {
       throw new AuthError(400, "Remove the other members first, or ask an administrator.");
     }
   }
-  db.delete(families).where(eq(families.id, familyId)).run(); // cascades members, people, invites
+  db.transaction(
+    (tx) => {
+      tx.delete(families).where(eq(families.id, familyId)).run(); // cascades members, people, invites
+      tx.insert(deletedFamilies).values({ familyId, deletedAt: new Date() }).onConflictDoNothing().run();
+    },
+    { behavior: "immediate" },
+  );
+  deleteFamilyFolders(db, familyId);
+}
+
+/** Deletes a deleted family's files under MEDIA_ROOT, and its mark once they are gone. */
+function deleteFamilyFolders(db: Db, familyId: string): void {
   deleteFamilyPhotos(familyId);
   deleteFamilyScanFiles(familyId);
+  deleteFamilyFiles(familyId);
+  const left = ["members", SCAN_DIR, FILES_DIR].some((dir) => existsSync(resolveMediaPath(`${dir}/${familyId}`) ?? ""));
+  if (!left) db.delete(deletedFamilies).where(eq(deletedFamilies.familyId, familyId)).run();
+}
+
+const RETRY_MS = 60 * 60 * 1000;
+const tried = new WeakMap<Db, number>();
+
+/** Maintenance: finishes deletions the server died in, or whose files couldn't be deleted (tried
+ *  again every hour). */
+export function finishFamilyDeletions(db: Db, now: Date): void {
+  const due = db.select({ familyId: deletedFamilies.familyId }).from(deletedFamilies).all();
+  const last = tried.get(db);
+  if (!due.length || (last !== undefined && Math.abs(now.getTime() - last) < RETRY_MS)) return;
+  tried.set(db, now.getTime());
+  for (const { familyId } of due) {
+    // One that is there again (an old database put back) keeps its files.
+    const back = db.select({ id: families.id }).from(families).where(eq(families.id, familyId)).get();
+    if (back) db.delete(deletedFamilies).where(eq(deletedFamilies.familyId, familyId)).run();
+    else deleteFamilyFolders(db, familyId);
+  }
 }
 
 /** The family "/" opens for the user: the last one opened, else the first by name. */

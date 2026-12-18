@@ -1,6 +1,6 @@
 // The worker process: everything that runs in the background, apart from the HTTP server,
 // so that a slow job never blocks a request. Same image as the server, started with
-// `docker-entrypoint.sh worker`. Today: cleanup, the nightly backup and the appointment
+// `docker-entrypoint.sh worker`. Today: cleanup, the nightly backup (and the one to S3-compatible storage) and the appointment
 // searches (every APPT_TICK_SECONDS), the daily notifications (coverage), chores that are due, check-ups and vaccinations, the week ahead
 // (geocoding event locations daily, the weekly digest), the assistant's chat turns, the
 // recipe imports the share extension handed over, the holiday imports, the bank syncs of
@@ -11,6 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { db, sqlite } from "../lib/db/client";
 import { backupDatabase, hasBackupFor } from "../lib/maintenance/backup";
 import { cleanup } from "../lib/maintenance/cleanup";
+import { S3BackupRunner } from "../lib/maintenance/s3/backup";
 import { SearchRunner } from "../lib/appointments/runner";
 import { ChatRunner } from "../lib/assistant/runner";
 import { ImportRunner } from "../lib/meals/ai/import-queue";
@@ -25,6 +26,7 @@ import { dailyNotifications } from "../lib/notifications/daily";
 import { weeklyDigests } from "../lib/digest/digest";
 import { choreNotifications } from "../lib/chores/notify";
 import { healthNotifications } from "../lib/health/notify";
+import { FilesPushRunner } from "../lib/push/files";
 import { enabledModules, moduleEnabled } from "../lib/server-info";
 
 const TICK_MS = Number(process.env.WORKER_TICK_SECONDS ?? 60) * 1000;
@@ -106,6 +108,11 @@ async function main(): Promise<void> {
   const cards = new KnowledgeCardRunner(aiEnv);
   // Page scans the app sent, read by the family's AI (likewise).
   const scans = new KnowledgeScanRunner(aiEnv);
+  // Changed files, told to the app's File Provider extensions (phase 14).
+  const filesPush = new FilesPushRunner(db);
+  // The backup to S3-compatible storage (BACKUP_S3_*; does nothing without them): looked for with
+  // every slow tick, after the nightly copy, and run without awaiting.
+  const s3Backup = new S3BackupRunner(db, { backupDir: BACKUP_DIR, keep: BACKUP_KEEP });
   let lastTick = 0;
   let lastSearches = 0;
   while (!stopping) {
@@ -117,6 +124,7 @@ async function main(): Promise<void> {
     if (runKnowledge) knowledge.tick(now);
     if (runKnowledge && runChats) cards.tick(now);
     if (runKnowledge && runChats) scans.tick(now);
+    if (runKnowledge) filesPush.tick(now);
     if (runSearches && now.getTime() - lastSearches >= APPT_TICK_MS) {
       lastSearches = now.getTime();
       searches.tick(now);
@@ -128,12 +136,14 @@ async function main(): Promise<void> {
       } catch (e) {
         console.error("[worker] tick failed:", e);
       }
+      s3Backup.tick(new Date());
     }
     await sleep(ASSISTANT_TICK_MS, undefined, { signal: wake.signal }).catch(() => undefined);
   }
   await Promise.all([
     searches.stop(5000), chats.stop(5000), imports.stop(5000), holidays.runner.stop(5000), bankSyncs.stop(5000),
-    knowledge.stop(5000), cards.stop(5000), scans.stop(5000),
+    knowledge.stop(5000), cards.stop(5000), scans.stop(5000), filesPush.stop(5000),
+    s3Backup.stop(5000),
   ]);
   sqlite.close();
 }

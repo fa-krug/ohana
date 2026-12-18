@@ -13,7 +13,7 @@ import { familyMembers, pushDevices } from "@/lib/db/schema";
 import { pushRelayUrl } from "./config";
 import { type PushDeviceRow, mutedOf, openDevice } from "./devices";
 import { type PushPayload, collapseIdFor, pathOfUrl, sealPayload } from "./payload";
-import { type RelayClient, type RelayMessage, type RelayResult, fetchRelay } from "./relay";
+import { type RelayClient, type RelayMessage, answersOf, fetchRelay } from "./relay";
 
 export interface PushMessage {
   title: string;
@@ -115,16 +115,9 @@ export async function pushToDevices(
   }
   if (sendable.length === 0) return result;
 
-  let answers: RelayResult[];
-  try {
-    answers = await (opts.relay ?? fetchRelay).send(
-      relayUrl,
-      sendable.map((s) => s.msg),
-    );
-  } catch (e) {
-    console.warn("[push] relay failed:", e instanceof Error ? e.message : e);
-    answers = sendable.map(() => ({ status: "error" }));
-  }
+  const answers = await answersOf(sendable.length, () =>
+    (opts.relay ?? fetchRelay).send(relayUrl, sendable.map((s) => s.msg)),
+  );
 
   sendable.forEach(({ device }, i) => {
     const status = answers[i]?.status ?? "error";

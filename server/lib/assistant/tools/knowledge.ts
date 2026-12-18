@@ -11,7 +11,7 @@ import { kbChunks } from "@/lib/db/schema";
 import { isValidDate } from "@/lib/calendar/dates";
 import { familyNames } from "@/lib/families/people";
 import { matchPerson } from "@/lib/knowledge/card";
-import { getDocumentRow, type KnowledgeFact, type KnowledgeValue, parseJsonArray } from "@/lib/knowledge/documents";
+import { getDocumentRow, UNREAD, type KnowledgeFact, type KnowledgeValue, parseJsonArray } from "@/lib/knowledge/documents";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { knowledgeForUser } from "@/lib/knowledge/sources";
 import { findKnowledgeValues } from "@/lib/knowledge/values";
@@ -86,6 +86,7 @@ export const knowledgeTools: Record<string, Tool> = {
           query: { type: "string", description: "The words to look for" },
           tags: { type: "array", items: { type: "string" }, description: "Only documents with all these tags" },
           folder: { type: "string", description: "Only documents in this subfolder, e.g. \"Versicherungen/Auto\"" },
+          new: { type: "boolean", description: "true: only files the inbox imported that nobody has looked at yet" },
           limit: { type: "integer", minimum: 1, maximum: KNOWLEDGE_MAX_HITS, description: `Passages at most (default ${KNOWLEDGE_DEFAULT_HITS})` },
         },
         required: ["query"],
@@ -100,7 +101,7 @@ export const knowledgeTools: Record<string, Tool> = {
         throw new HttpError(400, `limit must be 1–${KNOWLEDGE_MAX_HITS}`);
       }
       const folder = typeof args.folder === "string" ? args.folder.trim().replace(/^\/+|\/+$/g, "") : "";
-      const found = searchKnowledge(ctx.db, ctx.familyId, query, { limit, tags: strings(args.tags, "tags"), folder: folder || null });
+      const found = searchKnowledge(ctx.db, ctx.familyId, query, { limit, tags: strings(args.tags, "tags"), folder: folder || null, isNew: args.new === true });
       // A document's summary comes once, with its first passage.
       const summarized = new Set<string>();
       const hits = found.map((h) => {
@@ -188,7 +189,7 @@ export const knowledgeTools: Record<string, Tool> = {
       const total = chunks.reduce((n, c) => n + c.text.length + 40, 0);
       if (!chunks.length) {
         return {
-          result: { document, pages, page: null, chunks: [], note: "The document has no text in the knowledge base." },
+          result: { document, pages, page: null, chunks: [], note: row.reader === UNREAD ? "No device has read this file's text yet: an editor's app does that." : "The document has no text in the knowledge base." },
           summary: row.name,
           refs: idsOf(cardRefs.map((f) => f.ref)),
         };

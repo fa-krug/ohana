@@ -24,6 +24,8 @@ struct OhanaApp: App {
         Task.detached(priority: .utility) { KnowledgeOriginal.sweepCopies() }
         // Apple Calendar syncs (Settings → Calendar), per device and family.
         AppleCalendarSync.shared.start(app)
+        // The families' files in Finder and Files.
+        FilesDomains.shared.start()
         #if os(macOS)
         // The assistant in the menu bar: a click away while the window is hidden or another app
         // is in front.
@@ -44,12 +46,16 @@ struct OhanaApp: App {
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL { app.open(url) }
                 }
-                // A recipe picked in Spotlight (`RecipeSpotlight`).
+                // A recipe or document picked in Spotlight (`RecipeSpotlight`, `KnowledgeSpotlight`).
                 .onContinueUserActivity(CSSearchableItemActionType) { activity in
                     guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
                     Task { await app.openSpotlightItem(id) }
                 }
                 .modifier(RecipeSpotlightUpdates(app: app))
+                .modifier(FilesNotices())
+                #if os(iOS)
+                .modifier(KnowledgeSpotlightUpdates(app: app))
+                #endif
         }
         #if os(macOS)
         .defaultSize(width: 1280, height: 820)
@@ -60,6 +66,7 @@ struct OhanaApp: App {
         // Soon after midnight: the icon's number for the new day (`AppBadge`).
         .backgroundTask(.appRefresh(AppBadge.taskID)) {
             await AppBadge.runJob()
+            await app.importInboxesInBackground()
         }
         #endif
         // Cook timers that finished while the app was away leave the Live Activity; what changed
@@ -71,6 +78,7 @@ struct OhanaApp: App {
                 app.sendQueuedChanges()
                 app.indexKnowledge()
                 app.refreshBadge()
+                FilesDomains.shared.becameActive()
             }
             if phase == .background, !app.isDemo { WidgetSync.reload() }
         }

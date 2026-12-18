@@ -51,6 +51,16 @@
         }
       }
     },
+    "%@ and %@ are missing on the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ und %@ fehlen auf dem Server."
+          }
+        }
+      }
+    },
     "%@ and %@ overlap": {
       "localizations": {
         "de": {
@@ -525,6 +535,86 @@
         }
       }
     },
+    "%lld documents": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dokument"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dokumente"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld document"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld documents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld documents are missing on the server.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dokument fehlt auf dem Server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dokumente fehlen auf dem Server."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld document is missing on the server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld documents are missing on the server."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld due": {
       "localizations": {
         "de": {
@@ -627,6 +717,86 @@
         }
       }
     },
+    "%lld files are in it now. They and all that arrive later go to the family’s files, the originals to the Trash.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Darin liegt gerade %lld Datei. Sie und alle, die später dazukommen, kommen zu den Dateien der Familie, die Originale in den Papierkorb."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Darin liegen gerade %lld Dateien. Sie und alle, die später dazukommen, kommen zu den Dateien der Familie, die Originale in den Papierkorb."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file is in it now. It and all that arrive later go to the family’s files, the originals to the Trash."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files are in it now. They and all that arrive later go to the family’s files, the originals to the Trash."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files couldn’t be backed up.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei konnte nicht gesichert werden."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien konnten nicht gesichert werden."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file couldn’t be backed up."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files couldn’t be backed up."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files couldn’t be loaded from iCloud.": {
       "localizations": {
         "de": {
@@ -700,6 +870,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld files wait to be loaded from iCloud."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files, %@": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei, %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien, %@"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file, %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files, %@"
                 }
               }
             }
@@ -897,6 +1107,16 @@
         }
       }
     },
+    "%lld of %lld files couldn’t be loaded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld Dateien konnten nicht geladen werden"
+          }
+        }
+      }
+    },
     "%lld pages": {
       "localizations": {
         "de": {
@@ -934,6 +1154,86 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld Passkeys"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Foto"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Fotos"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos are missing on the server.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Foto fehlt auf dem Server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Fotos fehlen auf dem Server."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo is missing on the server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos are missing on the server."
                 }
               }
             }
@@ -1215,6 +1515,16 @@
         }
       }
     },
+    "(Conflict %@ %@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(Konflikt %@ %@)"
+          }
+        }
+      }
+    },
     "(Leftover)": {
       "localizations": {
         "de": {
@@ -1251,6 +1561,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "(Positionen %@)"
+          }
+        }
+      }
+    },
+    "(version of %@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(Version vom %@)"
           }
         }
       }
@@ -1355,6 +1675,16 @@
         }
       }
     },
+    "A device of the family’s editors reads its text next.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Text liest als Nächstes ein Gerät von jemandem, der die Familie bearbeiten darf."
+          }
+        }
+      }
+    },
     "A family always keeps an editor.": {
       "localizations": {
         "de": {
@@ -1425,6 +1755,26 @@
         }
       }
     },
+    "A name can’t begin with a dot.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Name darf nicht mit einem Punkt beginnen."
+          }
+        }
+      }
+    },
+    "A name can’t contain / or \\.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Name darf kein / und kein \\ enthalten."
+          }
+        }
+      }
+    },
     "A name you’ll recognize, like the program that uses it. A token can do everything you can.": {
       "localizations": {
         "de": {
@@ -1445,12 +1795,32 @@
         }
       }
     },
+    "A package of several files. Compress it or save it as a single file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Paket aus mehreren Dateien. Komprimiere es oder sichere es als einzelne Datei."
+          }
+        }
+      }
+    },
     "A search watches Doctolib and jameda for a speciality near a place and tells you when an appointment frees up.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Eine Suche beobachtet Doctolib und jameda nach einer Fachrichtung in deiner Nähe und meldet sich, sobald ein Termin frei wird."
+          }
+        }
+      }
+    },
+    "A searchable PDF in the family’s files on your server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein durchsuchbares PDF bei den Dateien der Familie auf deinem Server."
           }
         }
       }
@@ -1471,6 +1841,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein durchsuchbares PDF im Wissensordner. Sein Text kommt in die Wissensbasis der Familie auf eurem Server."
+          }
+        }
+      }
+    },
+    "A shared iCloud folder empties for everyone who has it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein geteilter iCloud-Ordner leert sich für alle, die ihn haben."
           }
         }
       }
@@ -1821,6 +2201,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tag hinzufügen"
+          }
+        }
+      }
+    },
+    "Add Tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzufügen"
           }
         }
       }
@@ -2767,6 +3157,16 @@
         }
       }
     },
+    "Another family’s inbox is here already. Choose another folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier ist schon der Eingang einer anderen Familie. Wähle einen anderen Ordner."
+          }
+        }
+      }
+    },
     "Another interval": {
       "localizations": {
         "de": {
@@ -3255,6 +3655,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zu Portionen und Zubereitung"
+          }
+        }
+      }
+    },
+    "Backed up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichert"
           }
         }
       }
@@ -4309,6 +4719,16 @@
         }
       }
     },
+    "Choose Inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingang wählen"
+          }
+        }
+      }
+    },
     "Choose Photo": {
       "localizations": {
         "de": {
@@ -4335,6 +4755,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle zuerst einen Ordner für das PDF."
+          }
+        }
+      }
+    },
+    "Choose an inbox: what lands in it is imported. Or scan a letter.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Eingang: Was darin landet, wird importiert. Oder scanne einen Brief."
           }
         }
       }
@@ -5011,6 +5441,16 @@
         }
       }
     },
+    "Continue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsetzen"
+          }
+        }
+      }
+    },
     "Cook": {
       "localizations": {
         "de": {
@@ -5517,6 +5957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Währung"
+          }
+        }
+      }
+    },
+    "Current Version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelle Version"
           }
         }
       }
@@ -6141,12 +6591,42 @@
         }
       }
     },
+    "Delete “%@” for good?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ endgültig löschen?"
+          }
+        }
+      }
+    },
     "Delete “%@”?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ löschen?"
+          }
+        }
+      }
+    },
+    "Deleted %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gelöscht"
+          }
+        }
+      }
+    },
+    "Deleted for good after 30 days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach 30 Tagen endgültig gelöscht."
           }
         }
       }
@@ -6771,6 +7251,16 @@
         }
       }
     },
+    "Each original goes to the Trash once the server has confirmed the file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Original kommt in den Papierkorb, sobald der Server die Datei bestätigt hat."
+          }
+        }
+      }
+    },
     "Earlier": {
       "localizations": {
         "de": {
@@ -6781,12 +7271,42 @@
         }
       }
     },
+    "Earlier Versions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Versionen"
+          }
+        }
+      }
+    },
     "Earlier messages condensed for the model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ältere Nachrichten für das Modell zusammengefasst"
+          }
+        }
+      }
+    },
+    "Earlier version · %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Version · %@"
+          }
+        }
+      }
+    },
+    "Earlier versions are kept for 30 days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Versionen werden 30 Tage aufbewahrt."
           }
         }
       }
@@ -7561,6 +8081,26 @@
         }
       }
     },
+    "Everything in this folder is imported into the family’s files, then put in the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles in diesem Ordner kommt zu den Dateien der Familie, danach in den Papierkorb."
+          }
+        }
+      }
+    },
+    "Everything is on the server now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt ist alles auf dem Server."
+          }
+        }
+      }
+    },
     "Exclude tags": {
       "localizations": {
         "de": {
@@ -7831,12 +8371,52 @@
         }
       }
     },
+    "Files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien"
+          }
+        }
+      }
+    },
+    "Files that stayed: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liegen geblieben: %lld"
+          }
+        }
+      }
+    },
     "Files this device can’t read: %lld": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Dateien, die dieses Gerät nicht lesen kann: %lld"
+          }
+        }
+      }
+    },
+    "Files: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien: %@"
+          }
+        }
+      }
+    },
+    "Filing the family’s files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dateien der Familie ablegen"
           }
         }
       }
@@ -8921,6 +9501,16 @@
         }
       }
     },
+    "Import Now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt importieren"
+          }
+        }
+      }
+    },
     "Import Recipe": {
       "localizations": {
         "de": {
@@ -8937,6 +9527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kontoauszug importieren"
+          }
+        }
+      }
+    },
+    "Import everything in “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles in „%@“ importieren?"
           }
         }
       }
@@ -9043,6 +9643,16 @@
         }
       }
     },
+    "Imported, but it couldn’t be moved to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importiert, ließ sich aber nicht in den Papierkorb legen."
+          }
+        }
+      }
+    },
     "Importing %lld recipes into “Want to try”": {
       "localizations": {
         "de": {
@@ -9093,6 +9703,46 @@
         }
       }
     },
+    "Importing: %lld files left": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Import: noch %lld Datei"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Import: noch %lld Dateien"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Importing: %lld file left"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Importing: %lld files left"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Importing…": {
       "localizations": {
         "de": {
@@ -9109,6 +9759,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein"
+          }
+        }
+      }
+    },
+    "In Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder"
           }
         }
       }
@@ -9143,6 +9803,16 @@
         }
       }
     },
+    "In the Files app": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Dateien-App"
+          }
+        }
+      }
+    },
     "In the morning, when a weekday in the next two weeks needs cover (e.g. a day-care closure) and nobody covers it yet.": {
       "localizations": {
         "de": {
@@ -9159,6 +9829,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In „%@“, sonst „%@“"
+          }
+        }
+      }
+    },
+    "Inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingang"
           }
         }
       }
@@ -9383,12 +10063,42 @@
         }
       }
     },
+    "It can be restored for 30 days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie lässt sich 30 Tage lang wiederherstellen."
+          }
+        }
+      }
+    },
+    "It can’t be read.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie kann nicht gelesen werden."
+          }
+        }
+      }
+    },
     "It couldn’t be added.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Das konnte nicht hinzugefügt werden."
+          }
+        }
+      }
+    },
+    "It goes on once there’s a connection without limits.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es geht weiter, sobald es eine Verbindung ohne Einschränkung gibt."
           }
         }
       }
@@ -9415,6 +10125,26 @@
         }
       }
     },
+    "It keeps changing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ändert sich ständig."
+          }
+        }
+      }
+    },
+    "It only points to another file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verweist nur auf eine andere Datei."
+          }
+        }
+      }
+    },
     "It signs them out everywhere and lets them set a new password, e.g. when they forgot it.": {
       "localizations": {
         "de": {
@@ -9431,6 +10161,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie gleicht sich von selbst ab, wenn du Ohana öffnest und wenn sich der Essensplan ändert."
+          }
+        }
+      }
+    },
+    "It took too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es hat zu lange gedauert."
           }
         }
       }
@@ -9461,6 +10201,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Text konnte nicht gelesen werden (ein geschütztes PDF, oder die Texterkennung ist fehlgeschlagen)."
+          }
+        }
+      }
+    },
+    "Its text leaves the index and viewers no longer see it; the file stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text verschwindet aus dem Index, und wer nur lesen darf, sieht die Datei nicht mehr. Sie selbst bleibt."
           }
         }
       }
@@ -9585,6 +10335,16 @@
         }
       }
     },
+    "Keep the Trash until Ohana shows here that the import is backed up.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leere den Papierkorb erst, wenn Ohana hier zeigt, dass der Import gesichert ist."
+          }
+        }
+      }
+    },
     "Key": {
       "localizations": {
         "de": {
@@ -9685,12 +10445,32 @@
         }
       }
     },
+    "Larger than 100 MB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größer als 100 MB."
+          }
+        }
+      }
+    },
     "Last %lld chats": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die letzten %lld Chats"
+          }
+        }
+      }
+    },
+    "Last import": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Import"
           }
         }
       }
@@ -9975,6 +10755,16 @@
         }
       }
     },
+    "Linked Folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verknüpfter Ordner"
+          }
+        }
+      }
+    },
     "List": {
       "localizations": {
         "de": {
@@ -10011,6 +10801,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modelle laden"
+          }
+        }
+      }
+    },
+    "Loading %lld of %lld…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld wird geladen …"
           }
         }
       }
@@ -10141,6 +10941,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suche nach Terminen und Aufgaben …"
+          }
+        }
+      }
+    },
+    "Looking through the family’s files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dateien der Familie durchsehen"
           }
         }
       }
@@ -10321,6 +11131,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als erledigt eintragen"
+          }
+        }
+      }
+    },
+    "Mark as Reviewed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als gesehen markieren"
           }
         }
       }
@@ -10675,6 +11495,16 @@
         }
       }
     },
+    "Move": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewegen"
+          }
+        }
+      }
+    },
     "Move (with Shift: extend the selection)": {
       "localizations": {
         "de": {
@@ -10691,6 +11521,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach unten bewegen"
+          }
+        }
+      }
+    },
+    "Move Here": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hierher bewegen"
           }
         }
       }
@@ -10745,6 +11585,16 @@
         }
       }
     },
+    "Move this folder’s files to the server?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dateien dieses Ordners auf den Server bewegen?"
+          }
+        }
+      }
+    },
     "Move to": {
       "localizations": {
         "de": {
@@ -10775,12 +11625,32 @@
         }
       }
     },
+    "Move to Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Papierkorb legen"
+          }
+        }
+      }
+    },
     "Move to Want to try": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zu Ausprobieren verschieben"
+          }
+        }
+      }
+    },
+    "Move to the Server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf den Server bewegen"
           }
         }
       }
@@ -10805,12 +11675,32 @@
         }
       }
     },
+    "Move “%@” to the trash?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ in den Papierkorb legen?"
+          }
+        }
+      }
+    },
     "Moved “%@” to %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ auf %@ verschoben"
+          }
+        }
+      }
+    },
+    "Moving to the server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird auf den Server bewegt"
           }
         }
       }
@@ -10891,6 +11781,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name Z–A"
+          }
+        }
+      }
+    },
+    "Names and folders: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Namen und Ordner: %@"
           }
         }
       }
@@ -10981,6 +11881,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Termin"
+          }
+        }
+      }
+    },
+    "New Folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Ordner"
           }
         }
       }
@@ -11155,6 +12065,16 @@
         }
       }
     },
+    "New from the inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu aus dem Eingang"
+          }
+        }
+      }
+    },
     "New password": {
       "localizations": {
         "de": {
@@ -11241,6 +12161,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Benutzer"
+          }
+        }
+      }
+    },
+    "New: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu: %lld"
           }
         }
       }
@@ -11611,6 +12541,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Familie"
+          }
+        }
+      }
+    },
+    "No files yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Dateien"
           }
         }
       }
@@ -12005,6 +12945,16 @@
         }
       }
     },
+    "None yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keins"
+          }
+        }
+      }
+    },
     "None yet: the import remembers the format of a bank’s files.": {
       "localizations": {
         "de": {
@@ -12175,6 +13125,26 @@
         }
       }
     },
+    "Not fully backed up yet: keep the Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht ganz gesichert: Papierkorb nicht leeren"
+          }
+        }
+      }
+    },
+    "Not read yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht gelesen"
+          }
+        }
+      }
+    },
     "Not recorded": {
       "localizations": {
         "de": {
@@ -12311,6 +13281,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vom Kassenbon ließ sich nichts lesen"
+          }
+        }
+      }
+    },
+    "Nothing deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts gelöscht"
           }
         }
       }
@@ -12637,6 +13617,16 @@
         }
       }
     },
+    "Ohana can’t read this kind of file. It’s found by its name and tags.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Art von Datei kann Ohana nicht lesen. Du findest sie über Namen und Tags."
+          }
+        }
+      }
+    },
     "Ohana checks on its own and tells you when an appointment frees up. Within (days): how far ahead an appointment may be.": {
       "localizations": {
         "de": {
@@ -12727,6 +13717,16 @@
         }
       }
     },
+    "Ohana no longer shows the files of “%@”. Changes that hadn’t reached the server yet are in %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohana zeigt die Dateien von „%@“ nicht mehr. Änderungen, die den Server noch nicht erreicht hatten, liegen in %@."
+          }
+        }
+      }
+    },
     "Ohana on %@ is signed out right away. It can be connected again.": {
       "localizations": {
         "de": {
@@ -12797,6 +13797,26 @@
         }
       }
     },
+    "On My iPad": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf meinem iPad"
+          }
+        }
+      }
+    },
+    "On My iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf meinem iPhone"
+          }
+        }
+      }
+    },
     "On the accounts: %@": {
       "localizations": {
         "de": {
@@ -12817,6 +13837,16 @@
         }
       }
     },
+    "On the server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Server"
+          }
+        }
+      }
+    },
     "On the web": {
       "localizations": {
         "de": {
@@ -12833,6 +13863,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einmal am Tag"
+          }
+        }
+      }
+    },
+    "Once the file is changed, its earlier versions appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird die Datei geändert, stehen hier ihre früheren Versionen."
           }
         }
       }
@@ -13353,6 +14393,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Öffnet die Einstellungen der Einkaufsliste"
+          }
+        }
+      }
+    },
+    "Opens this version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet diese Version"
           }
         }
       }
@@ -14893,6 +15943,16 @@
         }
       }
     },
+    "Recently Deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt gelöscht"
+          }
+        }
+      }
+    },
     "Recently updated": {
       "localizations": {
         "de": {
@@ -15563,6 +16623,16 @@
         }
       }
     },
+    "Restore this version?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Version wiederherstellen?"
+          }
+        }
+      }
+    },
     "Result pages": {
       "localizations": {
         "de": {
@@ -16153,6 +17223,16 @@
         }
       }
     },
+    "Scans to send": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scans zum Senden"
+          }
+        }
+      }
+    },
     "Schedule": {
       "localizations": {
         "de": {
@@ -16463,6 +17543,16 @@
         }
       }
     },
+    "Select at most %lld files with %@ together.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle höchstens %lld Dateien mit zusammen %@ aus."
+          }
+        }
+      }
+    },
     "Select days that follow each other first": {
       "localizations": {
         "de": {
@@ -16549,6 +17639,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Senden"
+          }
+        }
+      }
+    },
+    "Send Again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut senden"
           }
         }
       }
@@ -16713,6 +17813,16 @@
         }
       }
     },
+    "Server backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup des Servers"
+          }
+        }
+      }
+    },
     "Server version": {
       "localizations": {
         "de": {
@@ -16863,6 +17973,16 @@
         }
       }
     },
+    "Share (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen (%lld)"
+          }
+        }
+      }
+    },
     "Share Recipe": {
       "localizations": {
         "de": {
@@ -16889,6 +18009,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einladungslink teilen"
+          }
+        }
+      }
+    },
+    "Share the Others": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übrige teilen"
           }
         }
       }
@@ -17123,6 +18253,16 @@
         }
       }
     },
+    "Show in Files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Dateien zeigen"
+          }
+        }
+      }
+    },
     "Show in Finder": {
       "localizations": {
         "de": {
@@ -17309,6 +18449,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeigt, was dahintersteckt"
+          }
+        }
+      }
+    },
+    "Sign Out and Delete": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden und löschen"
           }
         }
       }
@@ -17593,6 +18743,16 @@
         }
       }
     },
+    "Some changes weren’t uploaded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Änderungen wurden nicht hochgeladen"
+          }
+        }
+      }
+    },
     "Someone with an Ohana account: the email they sign in with.": {
       "localizations": {
         "de": {
@@ -17609,6 +18769,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was Leichtes"
+          }
+        }
+      }
+    },
+    "Something went wrong on the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Server ist etwas schiefgegangen."
           }
         }
       }
@@ -18027,6 +19197,16 @@
         }
       }
     },
+    "Still in the folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch im Ordner"
+          }
+        }
+      }
+    },
     "Stop": {
       "localizations": {
         "de": {
@@ -18073,6 +19253,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Ziehen des Anfassers abbrechen oder die Auswahl aufheben"
+          }
+        }
+      }
+    },
+    "Stop importing from this folder?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus diesem Ordner nicht mehr importieren?"
           }
         }
       }
@@ -18727,12 +19917,82 @@
         }
       }
     },
+    "That’s too much: everything in the inbox is imported. Choose a folder of its own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist zu viel: Alles im Eingang wird importiert. Wähle einen eigenen Ordner dafür."
+          }
+        }
+      }
+    },
+    "The AI couldn’t be reached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die KI war nicht erreichbar."
+          }
+        }
+      }
+    },
     "The AI couldn’t sort: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die KI konnte nicht einsortieren: %@"
+          }
+        }
+      }
+    },
+    "The AI provider answered: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der KI-Anbieter antwortete: %@"
+          }
+        }
+      }
+    },
+    "The AI took too long to answer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die KI hat zu lange für die Antwort gebraucht."
+          }
+        }
+      }
+    },
+    "The AI’s answer couldn’t be used.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort der KI war nicht brauchbar."
+          }
+        }
+      }
+    },
+    "The AI’s answer was empty.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort der KI war leer."
+          }
+        }
+      }
+    },
+    "The AI’s answer was too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort der KI war zu lang."
           }
         }
       }
@@ -18753,6 +20013,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Apple-Kalender „%@“ ist nicht mehr da. Wähle einen anderen."
+          }
+        }
+      }
+    },
+    "The Family’s Tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags der Familie"
           }
         }
       }
@@ -18817,6 +20087,46 @@
         }
       }
     },
+    "The backup isn’t set up correctly. The server’s log says why.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Backup ist nicht richtig eingerichtet. Den Grund nennt das Protokoll des Servers."
+          }
+        }
+      }
+    },
+    "The backup storage can’t be reached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Backup-Speicher ist nicht erreichbar."
+          }
+        }
+      }
+    },
+    "The backup storage doesn’t answer as it should.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Backup-Speicher antwortet nicht, wie er sollte."
+          }
+        }
+      }
+    },
+    "The backup storage refused it (%lld).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Backup-Speicher hat es abgelehnt (%lld)."
+          }
+        }
+      }
+    },
     "The calendar is gone.": {
       "localizations": {
         "de": {
@@ -18867,6 +20177,16 @@
         }
       }
     },
+    "The current version becomes an earlier one and can be brought back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die aktuelle Version wird zu einer früheren und lässt sich zurückholen."
+          }
+        }
+      }
+    },
     "The days go into the types “Holiday” and “School holidays”.": {
       "localizations": {
         "de": {
@@ -18893,6 +20213,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Gerät konnte sich nicht für Benachrichtigungen anmelden. Versuch es später noch einmal."
+          }
+        }
+      }
+    },
+    "The document is gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Dokument ist nicht mehr da."
+          }
+        }
+      }
+    },
+    "The documents’ folder is empty. Is its disk connected?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner der Dokumente ist leer. Ist das Laufwerk verbunden?"
+          }
+        }
+      }
+    },
+    "The document’s text would be too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text des Dokuments würde zu lang."
           }
         }
       }
@@ -18947,12 +20297,32 @@
         }
       }
     },
+    "The family’s files are on the server now. What is left in this folder can still be moved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dateien der Familie sind jetzt auf dem Server. Was noch in diesem Ordner liegt, lässt sich weiterhin bewegen."
+          }
+        }
+      }
+    },
     "The file couldn’t be loaded.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die Datei konnte nicht geladen werden."
+          }
+        }
+      }
+    },
+    "The file didn’t arrive complete. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei kam nicht vollständig an. Versuche es noch einmal."
           }
         }
       }
@@ -18997,12 +20367,42 @@
         }
       }
     },
+    "The file isn’t on this device, and the server can’t be reached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei ist nicht auf diesem Gerät, und der Server ist nicht erreichbar."
+          }
+        }
+      }
+    },
     "The file isn’t on this device, and without a connection iCloud can’t load it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die Datei ist nicht auf diesem Gerät, und ohne Verbindung kann iCloud sie nicht laden."
+          }
+        }
+      }
+    },
+    "The files in it stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dateien darin bleiben."
+          }
+        }
+      }
+    },
+    "The files of “%@” don’t belong to this account any more. Changes made to them on this device haven’t reached the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dateien von „%@“ gehören nicht mehr zu diesem Konto. Änderungen daran auf diesem Gerät haben den Server nicht erreicht."
           }
         }
       }
@@ -19037,6 +20437,16 @@
         }
       }
     },
+    "The folder itself": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner selbst"
+          }
+        }
+      }
+    },
     "The folder looks empty.": {
       "localizations": {
         "de": {
@@ -19063,6 +20473,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Bild ist nicht mehr gespeichert."
+          }
+        }
+      }
+    },
+    "The inbox can’t be Ohana’s own place, in it or around it. Choose another folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Eingang kann nicht Ohanas eigener Ort sein, darin liegen oder ihn enthalten. Wähle einen anderen Ordner."
+          }
+        }
+      }
+    },
+    "The inbox can’t be found any more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Eingang ist nicht mehr zu finden."
+          }
+        }
+      }
+    },
+    "The inbox can’t be found any more. Choose it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Eingang ist nicht mehr zu finden. Wähle ihn erneut."
+          }
+        }
+      }
+    },
+    "The inbox can’t be the knowledge folder, in it or around it. Choose another folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Eingang kann nicht der Wissensordner sein, darin liegen oder ihn enthalten. Wähle einen anderen Ordner."
           }
         }
       }
@@ -19173,6 +20623,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Link muss mit http:// oder https:// beginnen."
+          }
+        }
+      }
+    },
+    "The list of files has to be loaded again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste der Dateien muss neu geladen werden."
           }
         }
       }
@@ -19327,6 +20787,16 @@
         }
       }
     },
+    "The page’s picture is gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Bild der Seite ist nicht mehr da."
+          }
+        }
+      }
+    },
     "The passwords don’t match.": {
       "localizations": {
         "de": {
@@ -19477,6 +20947,46 @@
         }
       }
     },
+    "The server can’t be reached right now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server ist gerade nicht erreichbar."
+          }
+        }
+      }
+    },
+    "The server didn’t take it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat sie nicht angenommen."
+          }
+        }
+      }
+    },
+    "The server doesn’t take this name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server nimmt diesen Namen nicht an."
+          }
+        }
+      }
+    },
+    "The server doesn’t take this name. With its folders it may be too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server nimmt diesen Namen nicht an. Mit den Ordnern davor ist er vielleicht zu lang."
+          }
+        }
+      }
+    },
     "The server sent something unexpected.": {
       "localizations": {
         "de": {
@@ -19493,6 +21003,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server hat etwas Unerwartetes geschickt: %@"
+          }
+        }
+      }
+    },
+    "The server was interrupted while at it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server wurde dabei unterbrochen."
+          }
+        }
+      }
+    },
+    "The server’s folder for files and photos is empty. Is its disk connected?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner für Dateien und Fotos auf dem Server ist leer. Ist das Laufwerk verbunden?"
+          }
+        }
+      }
+    },
+    "The server’s log says why.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Grund nennt das Protokoll des Servers."
           }
         }
       }
@@ -19567,6 +21107,16 @@
         }
       }
     },
+    "There is already something with this name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt hier schon etwas mit diesem Namen."
+          }
+        }
+      }
+    },
     "There is no calendar account on this device to make the calendar in.": {
       "localizations": {
         "de": {
@@ -19633,6 +21183,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Arten gehören zu %@ – jedes Jahr hat eigene. Der Schalter legt fest, ob die Tage einer Art in Apple Kalender übertragen werden."
+          }
+        }
+      }
+    },
+    "They are in the files of “%@” on this device. Signing out deletes them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sind in den Dateien von „%@“ auf diesem Gerät. Beim Abmelden werden sie gelöscht."
           }
         }
       }
@@ -19737,6 +21297,16 @@
         }
       }
     },
+    "This device loads and reads every file again, and every summary is written anew.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät lädt und liest jede Datei neu, und jede Zusammenfassung wird neu geschrieben."
+          }
+        }
+      }
+    },
     "This device only; with a list shared in iCloud, turn it on on one device.": {
       "localizations": {
         "de": {
@@ -19773,6 +21343,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Familie hat schon einen Wissensordner. Stattdessen diesen Ordner verwenden?"
+          }
+        }
+      }
+    },
+    "This file is too large: Ohana takes files of up to 100 MB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei ist zu groß: Ohana nimmt Dateien bis 100 MB."
+          }
+        }
+      }
+    },
+    "This file isn’t in Finder on this Mac yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei ist auf diesem Mac noch nicht im Finder."
+          }
+        }
+      }
+    },
+    "This file isn’t in the Files app on this device yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei ist auf diesem Gerät noch nicht in der Dateien-App."
+          }
+        }
+      }
+    },
+    "This file isn’t on the server any more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei ist nicht mehr auf dem Server."
           }
         }
       }
@@ -19857,6 +21467,16 @@
         }
       }
     },
+    "This isn’t on the server any more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht mehr auf dem Server."
+          }
+        }
+      }
+    },
     "This isn’t the family’s knowledge folder. Choose the folder an editor chose for the family.": {
       "localizations": {
         "de": {
@@ -19883,6 +21503,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Monat · %@"
+          }
+        }
+      }
+    },
+    "This name is too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Name ist zu lang."
           }
         }
       }
@@ -19937,6 +21567,16 @@
         }
       }
     },
+    "This server has no backup: if it fails, the files are gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server hat kein Backup: Fällt er aus, sind die Dateien weg."
+          }
+        }
+      }
+    },
     "This server runs an older version of Ohana. Ask its administrator to update it.": {
       "localizations": {
         "de": {
@@ -19973,6 +21613,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Version von Ohana kann diese Änderung nicht vornehmen."
+          }
+        }
+      }
+    },
+    "This was changed or deleted in the meantime.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das wurde inzwischen geändert oder gelöscht."
           }
         }
       }
@@ -20217,6 +21867,16 @@
         }
       }
     },
+    "Too much to share at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viel auf einmal"
+          }
+        }
+      }
+    },
     "Tools": {
       "localizations": {
         "de": {
@@ -20367,6 +22027,16 @@
         }
       }
     },
+    "Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Papierkorb"
+          }
+        }
+      }
+    },
     "Travel isn’t estimated: the server doesn’t look up the events’ places, so only differing place names count.": {
       "localizations": {
         "de": {
@@ -20467,12 +22137,32 @@
         }
       }
     },
+    "Turn it on in the Files app, under Browse.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalte es in der Dateien-App unter „Durchsuchen“ ein."
+          }
+        }
+      }
+    },
     "Turn it on, then tap days to add or remove them; long-press + drag adds a range": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Einschalten, dann Tage antippen, um sie hinzuzufügen oder zu entfernen; lange drücken + ziehen fügt einen Zeitraum hinzu"
+          }
+        }
+      }
+    },
+    "Turned off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeschaltet"
           }
         }
       }
@@ -20733,6 +22423,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Foto hochladen"
+          }
+        }
+      }
+    },
+    "Use Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernehmen"
           }
         }
       }
@@ -21517,6 +23217,16 @@
         }
       }
     },
+    "With “Read with the assistant” on, the family’s AI provider gets each document’s text and every page of PDFs and pictures as an image. Off, the documents are read on your devices only.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ist „Mit dem Assistenten lesen“ an, bekommt der KI-Anbieter der Familie den Text jedes Dokuments und jede Seite von PDFs und Bildern als Bild. Aus, werden die Dokumente nur auf euren Geräten gelesen."
+          }
+        }
+      }
+    },
     "With: %@": {
       "localizations": {
         "de": {
@@ -21623,6 +23333,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schreiben"
+          }
+        }
+      }
+    },
+    "Writing notes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizen schreiben"
           }
         }
       }
@@ -21767,6 +23487,16 @@
         }
       }
     },
+    "You can only view this family’s files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst die Dateien dieser Familie nur ansehen."
+          }
+        }
+      }
+    },
     "You can undo this.": {
       "localizations": {
         "de": {
@@ -21843,6 +23573,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Ohana-Adresse"
+          }
+        }
+      }
+    },
+    "Your Ohana server has no space left.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf deinem Ohana-Server ist kein Platz mehr."
           }
         }
       }
@@ -22691,6 +24431,16 @@
         }
       }
     },
+    "and %lld more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "und %lld weitere"
+          }
+        }
+      }
+    },
     "as editor: can change everything and add people": {
       "localizations": {
         "de": {
@@ -23257,6 +25007,16 @@
         }
       }
     },
+    "not yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "noch nicht"
+          }
+        }
+      }
+    },
     "notes: %@": {
       "localizations": {
         "de": {
@@ -23817,6 +25577,16 @@
         }
       }
     },
+    "“%@” is a package of several files, which Ohana can’t store. Compress it or save it as a single file. It stays on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist ein Paket aus mehreren Dateien, das Ohana nicht speichern kann. Komprimiere es oder sichere es als einzelne Datei. Es bleibt auf diesem Gerät."
+          }
+        }
+      }
+    },
     "“%@” is long: only the first 50,000 characters are sent.": {
       "localizations": {
         "de": {
@@ -23833,6 +25603,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ ist zu groß (max. %lld MB)."
+          }
+        }
+      }
+    },
+    "“%@” is too large: Ohana takes files of up to 100 MB. It stays on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist zu groß: Ohana nimmt Dateien bis 100 MB. Sie bleibt auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "“%@” only points to another file. Put the file itself here instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ verweist nur auf eine andere Datei. Lege stattdessen die Datei selbst hier ab."
           }
         }
       }

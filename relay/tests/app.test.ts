@@ -26,8 +26,19 @@ describe("POST /v1/register", () => {
       apnsToken: "abcdef".repeat(11),
       environment: "sandbox",
       platform: "macos",
+      kind: "alert",
       issuedAt: NOW / 1000,
     });
+  });
+
+  it("takes the kind of token", async () => {
+    const { post, secrets } = setup();
+    for (const kind of ["alert", "fileprovider"]) {
+      const res = await post("/v1/register", { apnsToken: TOKEN_A, environment: "production", platform: "ios", kind });
+      expect(res.status).toBe(200);
+      const { relayToken } = (await res.json()) as { relayToken: string };
+      expect(openToken(secrets, relayToken)?.kind).toBe(kind);
+    }
   });
 
   it("refuses bad input with 400", async () => {
@@ -42,6 +53,7 @@ describe("POST /v1/register", () => {
       { apnsToken: TOKEN_A, environment: "development", platform: "ios" },
       { apnsToken: TOKEN_A, environment: "production", platform: "watchos" },
       { apnsToken: TOKEN_A, environment: "production" },
+      { apnsToken: TOKEN_A, environment: "production", platform: "ios", kind: "voip" },
     ];
     for (const body of bad) {
       const res = await post("/v1/register", body);
@@ -166,6 +178,7 @@ describe("POST /v1/send", () => {
       apnsToken: TOKEN_B,
       environment: "production",
       platform: "ios",
+      kind: "alert",
       issuedAt: 1,
     });
     const tampered = relayToken.slice(0, -2) + (relayToken.endsWith("A") ? "BB" : "AA");
@@ -210,6 +223,8 @@ describe("POST /v1/send", () => {
       { messages: [] },
       { messages: "x" },
       { messages: [{ payload: PAYLOAD }] },
+      { messages: [{ relayToken }] },
+      { messages: [{ relayToken, domain: 5 }] },
       { messages: [{ relayToken, payload: 5 }] },
       { messages: [{ ...message, ttl: "60" }] },
       { messages: Array(101).fill(message) },
@@ -309,5 +324,64 @@ describe("POST /v1/send", () => {
     // Without a socket (app.request) every caller is "unknown": X-Forwarded-For is ignored.
     expect((await req("1.1.1.1")).status).toBe(200);
     expect((await req("2.2.2.2")).status).toBe(429);
+  });
+});
+
+describe("POST /v1/send to a fileprovider token", () => {
+  it("sends only the domain whose files changed", async () => {
+    const { registerFiles, send, apns } = setup({ topic: "com.example.Fork" });
+    const relayToken = await registerFiles(TOKEN_A, "sandbox", "macos");
+    const { res, json } = await send([{ relayToken, domain: "d0m-A_1" }, { relayToken, domain: "x".repeat(64), ttl: 0 }]);
+    expect(res.status).toBe(200);
+    expect(json).toEqual({ results: [{ status: "ok" }, { status: "ok" }] });
+    const [req, now] = apns.sent;
+    expect(req.environment).toBe("sandbox");
+    expect(req.deviceToken).toBe(TOKEN_A);
+    expect(req.headers).toEqual({
+      "apns-push-type": "fileprovider",
+      "apns-priority": "5",
+      "apns-topic": "com.example.Fork.pushkit.fileprovider",
+      "apns-expiration": String(NOW / 1000 + 86_400),
+    });
+    expect(req.body).toBe(
+      '{"container-identifier":"NSFileProviderWorkingSetContainerItemIdentifier","domain":"d0m-A_1"}',
+    );
+    expect(now.headers["apns-expiration"]).toBe("0");
+  });
+
+  it("marks a message of the other kind, or with a bad domain, invalid", async () => {
+    const { register, registerFiles, send, apns } = setup();
+    const alert = await register();
+    const files = await registerFiles();
+    const { json } = await send([
+      { relayToken: files, payload: PAYLOAD },
+      { relayToken: files, payload: PAYLOAD, domain: "d" },
+      { relayToken: alert, domain: "d" },
+      { relayToken: alert, payload: PAYLOAD, domain: "d" },
+      { relayToken: files, domain: "" },
+      { relayToken: files, domain: "x".repeat(65) },
+      { relayToken: files, domain: "a b" },
+      { relayToken: files, domain: "d\n" },
+      { relayToken: files, domain: "d", collapseId: "c" },
+      { relayToken: files, domain: "d", ttl: 86_401 },
+      { relayToken: files, domain: "d" },
+      { relayToken: alert, payload: PAYLOAD },
+    ]);
+    expect(json.results.map((r: { status: string }) => r.status)).toEqual([...Array(10).fill("invalid"), "ok", "ok"]);
+    expect(apns.sent.map((r) => r.headers["apns-push-type"])).toEqual(["fileprovider", "alert"]);
+  });
+
+  it("counts them apart from the device's notifications", async () => {
+    const { register, registerFiles, send } = setup();
+    const alert = await register(TOKEN_A);
+    const files = await registerFiles(TOKEN_A);
+    const { json } = await send(Array(31).fill({ relayToken: files, domain: "d" }));
+    expect(json.results.filter((r: { status: string }) => r.status === "ok")).toHaveLength(30);
+    expect(json.results[30]).toEqual({ status: "limited", retryAfter: 60 });
+    const next = await send([
+      { relayToken: alert, payload: PAYLOAD },
+      { relayToken: files, domain: "d" },
+    ]);
+    expect(next.json.results).toEqual([{ status: "ok" }, { status: "limited", retryAfter: 60 }]);
   });
 });

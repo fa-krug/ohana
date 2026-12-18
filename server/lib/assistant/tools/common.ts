@@ -96,6 +96,15 @@ export interface ToolContext {
   /** The family's knowledge folder, when the app has it linked on this device (and the user may
    *  use the knowledge base): notes can be written into it; else edit_knowledge_notes is off. */
   knowledgeFolder?: string;
+  /** The turn was asked for with an agent token (ChatContext.agent): what such a token may not do
+   *  itself, its turns can't either. */
+  agent?: boolean;
+  /** The family's files are on the server (lib/knowledge/files/): the assistant lists and files
+   *  them and writes notes there itself, instead of edit_knowledge_notes. */
+  filesOnServer?: boolean;
+  /** The app loads documents' files from the server: it can show the assistant their pages
+   *  without a linked folder. */
+  knowledgeFiles?: boolean;
   /** The model's context window in tokens (how many page images fit). */
   contextWindow?: number;
   signal?: AbortSignal;
@@ -117,9 +126,16 @@ export interface Tool {
   needsAppleCalendar?: boolean;
   /** Offered only when the user may use the knowledge base (ToolContext.knowledge). */
   needsKnowledge?: boolean;
-  /** Offered only when the app has the family's knowledge folder linked (ToolContext.knowledgeFolder):
-   *  the notes tool and view_knowledge_pages, whose files are on the device. */
+  /** Offered only when the family's files are in a knowledge folder the app has linked
+   *  (ToolContext.knowledgeFolder, not filesOnServer): the notes tool whose files the app writes. */
   needsKnowledgeNotes?: boolean;
+  /** Offered only when the app can get at the documents' files (ToolContext.knowledgeFolder or
+   *  knowledgeFiles): view_knowledge_pages. */
+  needsKnowledgePages?: boolean;
+  /** Offered only when the family's files are on the server (ToolContext.filesOnServer). */
+  needsFilesOnServer?: boolean;
+  /** Never for a turn an agent token asked for (ToolContext.agent). */
+  notForAgents?: boolean;
   /** It ends the step and waits for the app (never run beside other calls). */
   waits?: boolean;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;

@@ -1,13 +1,13 @@
 // view_knowledge_pages (module knowledge): the assistant looks at a document's pages themselves,
-// not only at the text read from them: a chart, handwriting, a stamp, a form's layout. The server
-// never holds the family's files; the app does (the knowledge folder linked on the device). So
-// the tool works like edit_knowledge_notes (notes.ts): it checks the document and the pages and
+// not only at the text read from them: a chart, handwriting, a stamp, a form's layout. Only the
+// app can turn a file into pictures of its pages, from the server's copy (the document's
+// `nodeId`) or from the knowledge folder linked on the device. So the tool works like edit_knowledge_notes (notes.ts): it checks the document and the pages and
 // ends the step with a `kind: "pages"` item; the app renders the pages as JPEGs, uploads each
 // (PUT /ai/chats/{id}/pages?call=&page=) and answers (POST /ai/chats/{id}/pages), and the turn
 // goes on with the pages as images (page-images.ts). With the family's *Read with the assistant*
 // (`kb_folders.ai_scans`) on, the app sends them right away (`auto`); else it asks first.
-// Offered only to members whose app has the family's folder linked (ToolContext.knowledgeFolder);
-// it changes nothing, so also with changes off.
+// Offered only to members whose app can get at the files: it says so (ToolContext.knowledgeFiles),
+// or has the family's folder linked (ToolContext.knowledgeFolder); it changes nothing, so also with changes off.
 
 import { HttpError } from "@/lib/api/http";
 import { getDocumentRow } from "@/lib/knowledge/documents";
@@ -31,6 +31,8 @@ const VIEWABLE = /\.(pdf|jpe?g|png|heic|heif|tiff?)$/i;
 export interface PagesRequest {
   summary: string;
   documentId: string;
+  /** Its file on the server (/knowledge/files/items/{nodeId}/content), when it has one. */
+  nodeId?: string;
   /** The file's name and path in the knowledge folder, as the index has them. */
   name: string;
   path: string;
@@ -97,19 +99,20 @@ export function pagesSummary(name: string, pages: number[], total: number, lang:
   return `Look at ${pages.length === 1 ? "page" : "pages"} ${pagesText(pages)} of “${name}”`;
 }
 
-/** The chat's folder, while the user may still use the knowledge base and it still is the family's. */
+/** The family's folder (its settings), while the user may still use the knowledge base and the app
+ *  can get at files: those on the server, or of the folder it has linked, if that is still it. */
 function folderOf(ctx: ToolContext) {
   requireKnowledge(ctx);
-  if (!ctx.knowledgeFolder) throw new HttpError(403, "The documents' files aren't on this device");
+  if (!ctx.knowledgeFolder && !ctx.knowledgeFiles) throw new HttpError(403, "The documents' files aren't on this device");
   const folder = getFolder(ctx.db, ctx.familyId);
-  if (folder?.id !== ctx.knowledgeFolder) throw new HttpError(409, "The knowledge folder changed");
+  if (!ctx.knowledgeFiles && folder?.id !== ctx.knowledgeFolder) throw new HttpError(409, "The knowledge folder changed");
   return folder;
 }
 
 export const knowledgePageTools: Record<string, Tool> = {
   view_knowledge_pages: {
     needsKnowledge: true,
-    needsKnowledgeNotes: true,
+    needsKnowledgePages: true,
     waits: true,
     spec: {
       name: "view_knowledge_pages",
@@ -132,8 +135,11 @@ export const knowledgePageTools: Record<string, Tool> = {
       const folder = folderOf(ctx);
       const id = typeof args.documentId === "string" ? args.documentId.trim() : "";
       const row = id ? getDocumentRow(ctx.db, ctx.familyId, id) : null;
-      if (!row || row.folderId !== folder.id || row.status === "excluded") {
+      if (!row || row.folderId !== folder?.id || row.status === "excluded") {
         throw new HttpError(404, `No document "${id}" in the knowledge base`);
+      }
+      if (!(ctx.knowledgeFiles && row.nodeId) && ctx.knowledgeFolder !== folder.id) {
+        throw new HttpError(409, "This document's file isn't on the server yet: it can't be looked at from this device");
       }
       if (row.status === "missing") throw new HttpError(404, "The document's file isn't in the knowledge folder any more");
       if (!VIEWABLE.test(row.name)) {
@@ -146,7 +152,7 @@ export const knowledgePageTools: Record<string, Tool> = {
       return Promise.resolve({
         result: { waiting: true },
         summary,
-        pages: { summary, documentId: row.id, name, path: row.path, hash: row.hash, pages, total, auto: folder.aiScans },
+        pages: { summary, documentId: row.id, ...(row.nodeId ? { nodeId: row.nodeId } : {}), name, path: row.path, hash: row.hash, pages, total, auto: folder.aiScans },
       });
     },
   },

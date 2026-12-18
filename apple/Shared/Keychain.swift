@@ -11,39 +11,68 @@ import Security
 nonisolated enum Keychain {
     private static let service = "de.fa-krug.Ohana"
 
-    static func save(_ value: String, for account: String) {
-        delete(account)
+    /// Whether the value is stored. One that is there is changed in place: an extension reading at that
+    /// moment finds the old or the new one, and a failure leaves the old one.
+    @discardableResult
+    static func save(_ value: String, for account: String) -> Bool {
+        let status = save(value, for: account, dataProtection: true)
+        guard status == errSecMissingEntitlement else { return status == errSecSuccess }
+        return save(value, for: account, dataProtection: false) == errSecSuccess
+    }
+
+    private static func save(_ value: String, for account: String, dataProtection: Bool) -> OSStatus {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecValueData as String: Data(value.utf8),
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
-            kSecUseDataProtectionKeychain as String: true,
+            kSecUseDataProtectionKeychain as String: dataProtection
         ]
-        if SecItemAdd(query as CFDictionary, nil) == errSecMissingEntitlement {
-            query[kSecUseDataProtectionKeychain as String] = false
-            SecItemAdd(query as CFDictionary, nil)
-        }
+        let new: [String: Any] = [
+            kSecValueData as String: Data(value.utf8),
+            // leuchtfeuer:ignore mobsfscan:ios_keychain_weak_accessibility_value read while the device is locked
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+        ]
+        let status = SecItemUpdate(query as CFDictionary, new as CFDictionary)
+        guard status == errSecItemNotFound else { return status }
+        query.merge(new) { $1 }
+        return SecItemAdd(query as CFDictionary, nil)
+    }
+
+    /// What reading an item came to: not there is something else than not readable (before the first
+    /// unlock, a Keychain in trouble).
+    enum Reading: Equatable, Sendable {
+        case value(String)
+        case missing
+        case unreadable
+    }
+
+    static func read(_ account: String) -> Reading {
+        let (protected, value) = read(account, dataProtection: true)
+        if let value { return .value(value) }
+        // Without the entitlement (an unsigned build) only the login keychain counts.
+        guard protected == errSecItemNotFound || protected == errSecMissingEntitlement else { return .unreadable }
+        let (login, other) = read(account, dataProtection: false)
+        if let other { return .value(other) }
+        return login == errSecItemNotFound ? .missing : .unreadable
     }
 
     static func load(_ account: String) -> String? {
-        load(account, dataProtection: true) ?? load(account, dataProtection: false)
+        read(account, dataProtection: true).1 ?? read(account, dataProtection: false).1
     }
 
-    private static func load(_ account: String, dataProtection: Bool) -> String? {
+    private static func read(_ account: String, dataProtection: Bool) -> (OSStatus, String?) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecUseDataProtectionKeychain as String: dataProtection,
+            kSecUseDataProtectionKeychain as String: dataProtection
         ]
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return (status, nil) }
+        return (status, String(data: data, encoding: .utf8))
     }
 
     static func delete(_ account: String) {
@@ -52,7 +81,7 @@ nonisolated enum Keychain {
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service,
                 kSecAttrAccount as String: account,
-                kSecUseDataProtectionKeychain as String: dataProtection,
+                kSecUseDataProtectionKeychain as String: dataProtection
             ]
             SecItemDelete(query as CFDictionary)
         }

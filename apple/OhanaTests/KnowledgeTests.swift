@@ -423,6 +423,33 @@ struct KnowledgeSettingsTests {
         #expect(KnowledgeFolderPlace.describe(URL(filePath: "/Papers")) == nil)
     }
 
+    /// A column beside the iPad's sidebar, which covers 280 pt of the list.
+    @Test func readableMargins() {
+        #expect(ReadableMargins(width: 400, maxWidth: 760) == nil && ReadableMargins(width: 800, maxWidth: 760) == nil)
+        let wide = ReadableMargins(width: 1000, maxWidth: 760)
+        #expect(wide?.side == 120 && wide?.leading == 120 && wide?.trailing == 120)
+        let beside = ReadableMargins(width: 930, maxWidth: 680, leadingInset: 280)
+        #expect(beside?.side == 125 && beside?.leading == 405 && beside?.trailing == 125)
+    }
+
+    @Test func foldersOnAnIPhone() {
+        let containers = "/private/var/mobile/Containers"
+        let local = "\(containers)/Shared/AppGroup/B696B3E2-FF38-4871-97D5-EFC43C82A2D0/File Provider Storage"
+        let app = "\(containers)/Data/Application/82D6ED8A-4022-4936-87ED-C9B8D9B16F66/Documents"
+        func place(_ path: String) -> [String]? {
+            KnowledgeFolderPlace.describe(URL(filePath: path))?.components(separatedBy: " › ")
+        }
+        // "On My iPhone", in the app's language.
+        for top in [local, app] {
+            #expect(place("\(top)/Scanner")?.count == 1 && place("\(top)/Scanner")?.first?.contains("iP") == true)
+            #expect(place("\(top)/Scanner/2026/Post")?.dropFirst() == ["Scanner", "2026"])
+            #expect(place(top) == nil)
+        }
+        // A sandboxed Mac app's container isn't one.
+        #expect(KnowledgeFolderPlace.deviceStorage(
+            ["/", "Users", "anna", "Library", "Containers", "com.example.scan", "Data", "Documents", "Scans"]) == nil)
+    }
+
     @Test func pageRoute() {
         #expect(AppRoute.parse(webPath: "/f/fam1/settings", tab: "knowledge")?.route == .settings(.knowledge))
         #expect(FamilySettingsPageView.page(for: .settings(.knowledge)) == .knowledge)
@@ -744,7 +771,8 @@ struct KnowledgeIndexerTests {
     }
 
     private func until(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<300 {
+        // Long enough for a busy simulator, where text recognition runs in other suites meanwhile.
+        for _ in 0..<1500 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }

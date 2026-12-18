@@ -22,7 +22,7 @@ Only `APP_URL` and `AUTH_SECRET` are required. Developers running from source us
 | `PORT` | `8000` (image), `3000` (source) | The port the server listens on. |
 | `HOST` | `0.0.0.0` | The address the server listens on. |
 | `DATABASE_FILE` | `/app/data/ohana.db` (image), `./data/ohana.db` (source) | The SQLite database. |
-| `MEDIA_ROOT` | `/app/data/media` (image), `./data/media` (source) | Recipe and member photos. |
+| `MEDIA_ROOT` | `/app/data/media` (image), `./data/media` (source) | The families' documents, recipe and member photos. |
 | `TZ` | `Europe/Berlin` (compose) | Time zone of the daily jobs (backups, notifications) and of when chores are due. |
 
 ## Passkeys
@@ -38,15 +38,28 @@ Only `APP_URL` and `AUTH_SECRET` are required. Developers running from source us
 | Variable | Default | |
 | --- | --- | --- |
 | `BACKUP_DIR` | `/app/data/backups` (image) | Where the nightly database copies go. |
-| `BACKUP_KEEP` | `14` | How many to keep. |
+| `BACKUP_KEEP` | `14` | How many to keep (in the S3-compatible storage too). `0`: none are made. |
 | `BACKUP_HOUR` | `3` | From which hour (server time) the night's backup is made. |
 | `WORKER_TICK_SECONDS` | `60` | How often the worker's housekeeping (cleanup, backup, daily notifications) runs. |
+
+The backup to S3-compatible storage, off while none of these is set
+([setup and restore](/self-hosting#backup-to-s3-compatible-storage)):
+
+| Variable | Default | |
+| --- | --- | --- |
+| `BACKUP_S3_ENDPOINT` | none | The service's address, e.g. `https://s3.eu-central-1.amazonaws.com`. |
+| `BACKUP_S3_BUCKET` | none | The bucket. |
+| `BACKUP_S3_REGION` | `us-east-1` | The bucket's region (Cloudflare R2: `auto`). |
+| `BACKUP_S3_PREFIX` | none | A folder in the bucket, e.g. `ohana`. Every server needs its own. |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | none | A key that may list, read, write and delete in the bucket. |
+| `BACKUP_S3_PATH_STYLE` | `true` | `false`: `https://bucket.host/…` instead of `https://host/bucket/…`. |
+| `BACKUP_S3_ENCRYPTION_KEY` | none | Encrypts everything before it leaves the server: 32 random bytes, `openssl rand -base64 32`. **Keep a copy elsewhere**: without it the backup can't be restored. |
 
 ## Notifications
 
 | Variable | Default | |
 | --- | --- | --- |
-| `PUSH_RELAY_URL` | `https://ohana-push.fa-krug.de` | The push relay for notifications to the app; empty turns them off. See [Notifications to the app](/self-hosting#notifications-in-the-app). |
+| `PUSH_RELAY_URL` | `https://ohana-push.fa-krug.de` | The push relay for notifications to the app and for telling Finder and the Files app of changed files; empty turns both off (changed files then show within about 15 minutes while the app runs). See [Notifications to the app](/self-hosting#notifications-in-the-app). |
 | `NOTIFY_HOUR` | `7` | From this hour: days nobody covers in the next two weeks. |
 | `DIGEST_WEEKDAY` | `0` | The day of the week ahead (the weekly digest): 0 = Sunday … 6 = Saturday. |
 | `DIGEST_HOUR` | `18` | From this hour (server time) on that day the week ahead is sent. |
@@ -78,7 +91,7 @@ Only `APP_URL` and `AUTH_SECRET` are required. Developers running from source us
 
 | Variable | Default | |
 | --- | --- | --- |
-| `KNOWLEDGE_MAX_CONCURRENT` | `2` | Uploaded documents the worker chunks for the search at once. |
+| `KNOWLEDGE_MAX_CONCURRENT` | `2` | Documents whose text the worker chunks for the search at once. |
 | `KNOWLEDGE_CARD_CONCURRENT` | `1` | Document cards (summary, facts) the worker has the family's AI write at once. Only for families that set up the assistant. |
 | `KNOWLEDGE_SCAN_CONCURRENT` | `1` | Scanned pages the worker has the family's AI write out at once (*Read with the assistant*, *Read Again with the Assistant*). Only for families that set up the assistant. |
 

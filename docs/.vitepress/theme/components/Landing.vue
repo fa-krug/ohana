@@ -68,7 +68,7 @@ const faqs = [
   },
   {
     q: "Where is my family's data stored?",
-    a: "Only on your server, in a single SQLite file with nightly backups. Nobody else, including us, has access to it. The app talks directly to your server.",
+    a: "Only on your server: a single SQLite file, with the family's documents and photos beside it, and nightly backups. You can send an encrypted backup to storage you choose. Nobody else, including us, has access to it. The app talks directly to your server.",
   },
   {
     q: "Does it work outside Germany?",
@@ -429,10 +429,10 @@ const faqs = [
           <a class="btn btn-light" href="/self-hosting">Read the self-hosting guide</a>
         </div>
         <div class="privacy-points">
-          <div><span class="p-icon"><svg viewBox="0 0 24 24" class="icon"><path v-for="d in icons.server" :key="d" :d="d" /></svg></span><b>Runs on a Raspberry Pi</b><p>One Docker image, one SQLite file. Any small server will do.</p></div>
+          <div><span class="p-icon"><svg viewBox="0 0 24 24" class="icon"><path v-for="d in icons.server" :key="d" :d="d" /></svg></span><b>Runs on a Raspberry Pi</b><p>One Docker image, one data folder. Any small server will do.</p></div>
           <div><span class="p-icon"><svg viewBox="0 0 24 24" class="icon"><path v-for="d in icons.lock" :key="d" :d="d" /></svg></span><b>Passkeys &amp; encryption</b><p>Passwordless sign-in, secrets encrypted at rest, tokens stored only as hashes.</p></div>
           <div><span class="p-icon"><svg viewBox="0 0 24 24" class="icon"><path v-for="d in icons.cpu" :key="d" :d="d" /></svg></span><b>Bring your own AI</b><p>Use any provider, or run a model at home so nothing leaves your network.</p></div>
-          <div><span class="p-icon"><svg viewBox="0 0 24 24" class="icon"><path v-for="d in icons.archive" :key="d" :d="d" /></svg></span><b>Nightly backups</b><p>Automatic database backups, ready to copy wherever you like.</p></div>
+          <div><span class="p-icon"><svg viewBox="0 0 24 24" class="icon"><path v-for="d in icons.archive" :key="d" :d="d" /></svg></span><b>Nightly backups</b><p>Automatic database backups. Documents and photos too, encrypted, to storage you choose.</p></div>
         </div>
       </div>
     </section>

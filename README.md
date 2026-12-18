@@ -2,10 +2,10 @@
 
 One app for the whole family: a shared **calendar**, the family's **finances**, **meals**
 (recipes, meal plan, shopping in Apple Reminders), **chores**, **doctor appointments** and an
-**AI assistant** that works across all of them.
+**AI assistant** that works across all of them, with the family's **documents** in one place.
 
-Ohana is open source and **self-hosted**: you run the server (one Docker image, one SQLite
-file) at home or on any small machine, and the family uses the **native app for iPhone, iPad
+Ohana is open source and **self-hosted**: you run the server (one Docker image, one data
+folder) at home or on any small machine, and the family uses the **native app for iPhone, iPad
 and Mac** ([`apple/`](apple)). There is no web app: the server only serves the API and the
 few pages that need your server's own address (signing in with passkeys, the first-run setup,
 invite links).
@@ -36,11 +36,14 @@ invite links).
   evening), with a notification on your devices when one you chose is due.
 - **Appointments:** searches that watch Doctolib and jameda for free appointments and notify
   you (Germany; can be turned off per server); booked ones go into the calendar.
+- **Documents:** the family's paperwork on your server, shown in the app, in Finder and in the Files
+  app; an inbox folder whose files are imported by themselves; full-text search (scans are read on
+  your devices), trash and earlier versions; the assistant answers from them and names its sources.
 - **Letters:** scan a letter, school note or invitation in the app and save it as a searchable
   PDF with a name and tags; the assistant finds its events, tasks and deadlines for you to add.
 - **Assistant:** chats with any OpenAI-compatible model (a cloud provider or your own, e.g.
-  Ollama) that can read and change the calendar, finances, meals, chores and appointments, with
-  undo, and your reminders and Apple Calendar once you say OK; web search with your own key.
+  Ollama) that can read and change the calendar, finances, meals, chores, appointments and
+  documents, with undo, and your reminders and Apple Calendar once you say OK; web search with your own key.
 - **Notifications** in the app (through the push relay, encrypted end to end) and to Pushover,
   Pushbullet, Telegram, email or **ntfy** (self-hostable push): new appointments, days without
   cover, the week ahead, a finished assistant answer, chores that are due (app only).
@@ -72,7 +75,7 @@ invite links).
  iPhone / iPad / Mac app ──HTTPS──▶  ohana (server/)            ohana-worker (same image)
    (apple/, SwiftUI)                  API /api/v1               assistant turns, appointment
                                       sign-in pages             searches, notifications, backups
-                                            └──── /app/data: SQLite (WAL), photos, backups ────┘
+                                            └──── /app/data: SQLite (WAL), files, backups ─────┘
 ```
 
 - **[`server/`](server):** TypeScript on Node.js: [Hono](https://hono.dev) for HTTP, Drizzle

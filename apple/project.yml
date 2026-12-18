@@ -51,10 +51,14 @@ targets:
       # Code the app shares with its extensions: the share extension (Keychain, SharedConnection)
       # and the widget extension (those, and the cook timers' Live Activity).
       - path: Shared
+      # What the File Provider extension does, apart from being one: compiled into the app for the
+      # tests and for what both use (item ids, errors).
+      - path: OhanaFiles/Logic
     dependencies:
       - target: OhanaShare
       - target: OhanaWidgets
       - target: OhanaNotificationService
+      - target: OhanaFiles
     info:
       path: Ohana/Info-iOS.plist
       properties:
@@ -223,10 +227,12 @@ targets:
         excludes:
           # The cook timers' Live Activity: the iOS app and its widgets only.
           - "CookTimerAttributes.swift"
+      - path: OhanaFiles/Logic
     dependencies:
       - target: OhanaShare-macOS
       - target: OhanaWidgets-macOS
       - target: OhanaNotificationService-macOS
+      - target: OhanaFiles-macOS
     info:
       path: Ohana/Info-macOS.plist
       properties:
@@ -421,6 +427,68 @@ targets:
         CODE_SIGN_ENTITLEMENTS: OhanaNotificationService/NotificationService-macOS.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        APPLICATION_EXTENSION_API_ONLY: YES
+
+  # The family's files in Finder and the Files app: a File Provider extension over the server's
+  # files (Shared/FilesAPI.swift). Which family a place shows and the connection come from the
+  # Keychain, so it needs no App Group (NSExtensionFileProviderDocumentGroup is for storage a
+  # replicated extension doesn't have). One bundle id for both platforms, like the apps.
+  OhanaFiles:
+    type: app-extension
+    platform: iOS
+    sources: &filesSources
+      - OhanaFiles/FilesExtension.swift
+      - OhanaFiles/PrivacyInfo.xcprivacy
+      - OhanaFiles/Logic
+      - Shared/FilesAPI.swift
+      - Shared/FilesError.swift
+      - Shared/FilesHash.swift
+      - Shared/FilesModels.swift
+      - Shared/FilesDomainMap.swift
+      - Shared/FinderTags.swift
+      - Shared/Keychain.swift
+      - Shared/SharedConnection.swift
+      - path: Ohana/Resources/Localizable.xcstrings
+    info:
+      path: OhanaFiles/Info-iOS.plist
+      properties: &filesInfo
+        CFBundleDisplayName: Ohana
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FilesExtension
+          NSExtensionFileProviderSupportsEnumeration: true
+          # An app that wants to settle a conflict itself gets to (`modify`'s failOnConflict).
+          NSExtensionFileProviderSupportsFailingUploadOnConflict: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.fa-krug.Ohana.Files
+        GENERATE_INFOPLIST_FILE: false
+        CODE_SIGN_ENTITLEMENTS: OhanaFiles/Entitlements/OhanaFiles-iOS.entitlements
+        # Called by the system off the main thread.
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+
+  OhanaFiles-macOS:
+    type: app-extension
+    platform: macOS
+    sources: *filesSources
+    info:
+      path: OhanaFiles/Info-macOS.plist
+      properties: *filesInfo
+    settings:
+      base:
+        PRODUCT_NAME: OhanaFiles
+        PRODUCT_BUNDLE_IDENTIFIER: de.fa-krug.Ohana.Files
+        GENERATE_INFOPLIST_FILE: false
+        CODE_SIGN_ENTITLEMENTS: OhanaFiles/Entitlements/OhanaFiles-macOS.entitlements
+        # Called by the system off the main thread.
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        ENABLE_HARDENED_RUNTIME: YES
         APPLICATION_EXTENSION_API_ONLY: YES
 
   OhanaTests:

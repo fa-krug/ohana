@@ -12,6 +12,7 @@ import type { NetOptions } from "@/lib/assistant/net";
 import { type ContentPart, type Provider, UpstreamError, streamChat } from "@/lib/assistant/provider";
 import type { Locale } from "@/lib/i18n/config";
 import { TemporaryCardError } from "./card";
+import { REASON } from "./reasons";
 
 /** The longest transcription of a page (characters); a longer answer fails the scan. */
 export const MAX_TRANSCRIPTION = 20_000;
@@ -75,8 +76,8 @@ export function parseTranscription(content: string): string {
   const fenced = /^```[\w-]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/.exec(text);
   if (fenced) text = fenced[1].trim();
   text = text.normalize("NFC");
-  if (!text) throw new HttpError(502, "The AI model's answer was empty");
-  if (text.length > MAX_TRANSCRIPTION) throw new HttpError(502, `The AI model's answer was too long (max. ${MAX_TRANSCRIPTION} characters)`);
+  if (!text) throw new HttpError(502, REASON.aiEmpty);
+  if (text.length > MAX_TRANSCRIPTION) throw new HttpError(502, REASON.aiTooLong);
   return text;
 }
 
@@ -103,13 +104,13 @@ export async function transcribePage(p: Provider, input: TranscribeInput, net: N
     }
   } catch (err) {
     if (signal?.aborted) throw err;
-    if (sig.aborted) throw new TemporaryCardError("The AI model took too long to answer");
+    if (sig.aborted) throw new TemporaryCardError(REASON.aiTimeout);
     if (err instanceof UpstreamError && (err.upstreamStatus === 408 || err.upstreamStatus === 429 || err.upstreamStatus >= 500)) {
       throw new TemporaryCardError(err.message);
     }
     if (err instanceof HttpError) throw err;
     // The network (refused, reset, DNS): may pass.
-    throw new TemporaryCardError("The AI endpoint couldn't be reached");
+    throw new TemporaryCardError(REASON.aiUnreachable);
   }
   return parseTranscription(content);
 }

@@ -1,10 +1,11 @@
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import { type AnySQLiteColumn, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { families, familyPeople, users } from "../schema";
 
-// ---- the knowledge base (phase 12) ----
-// A derived index of the family's paperwork folder (an iCloud Drive folder the app reads): the
-// server never holds a file, only its path, metadata, text by page, chunks and a card. Reading
-// the folder again rebuilds all of it. `kb_chunks_fts` (FTS5, external content over
+// ---- the knowledge base (phase 12; the files themselves: phase 14, kb_nodes below) ----
+// An index of the family's paperwork: each document's path, metadata, text by page, chunks and a
+// card. The files are on the server (`kb_nodes`, a document's `nodeId`) or, with an older app, only in an
+// iCloud Drive folder the app reads (no `nodeId`): reading that folder again rebuilds its index. `kb_chunks_fts` (FTS5, external content over
 // `kb_chunks`, kept in step by triggers) is hand-written SQL in the migration 0025_knowledge.
 
 /** The family's knowledge folder (one per family for now): the id the app writes into the
@@ -28,8 +29,10 @@ export const kbFolders = sqliteTable(
   (t) => ({ kbFoldersFamilyUniq: uniqueIndex("kb_folders_family_uniq").on(t.familyId) }),
 );
 
-/** A file of the folder, by its path relative to the folder (NFC, "/" separated). `status`:
- *  pending (text waiting for the worker) | ready (chunked, `indexedAt` set) | failed (`error`) |
+/** A file of the folder, by its path relative to the folder (NFC, "/" separated). With `nodeId` it
+ *  is the index entry of a file on the server: `path`, `name`, `tags`, `size`, `mtime` and `hash`
+ *  follow the node, a manifest leaves it alone, and it goes with the node (cascade). `status`:
+ *  pending (text waiting for the worker, or with `reader` 0 for a device to read it) | ready (chunked, `indexedAt` set) | failed (`error`) |
  *  missing (the path is no longer in the folder, since `missingSince`; deleted after 30 days) |
  *  excluded (kept out of the index; `missingSince` set while its file is gone). `text` is the
  *  uploaded text, a JSON array of pages, kept so the worker can chunk it again. The card
@@ -46,6 +49,10 @@ export const kbDocuments = sqliteTable(
     folderId: text("folder_id")
       .notNull()
       .references(() => kbFolders.id, { onDelete: "cascade" }),
+    /** The file on the server this is the index entry of (one each); null: a file of a linked folder. */
+    nodeId: text("node_id").references((): AnySQLiteColumn => kbNodes.id, { onDelete: "cascade" }),
+    /** Its file is in the trash: not listed, found, read or given to the AI until it is restored. */
+    trashed: integer("trashed", { mode: "boolean" }).notNull().default(false),
     path: text("path").notNull(),
     /** The path's last part. */
     name: text("name").notNull(),
@@ -61,7 +68,8 @@ export const kbDocuments = sqliteTable(
     /** JSON array of page texts. */
     text: text("text").notNull().default("[]"),
     /** The version of the app's reader the text came from (newer readers read scans better: the
-     *  manifest asks again for documents an older one read). */
+     *  manifest asks again for documents an older one read). 0: no device has read the file yet
+     *  (one uploaded to the server), so there is no text to index. */
     reader: integer("reader").notNull().default(1),
     /** JSON array of the page numbers whose text the family's AI transcribed from a page scan
      *  (lib/knowledge/scan-runner.ts); emptied whenever the text is replaced. */
@@ -111,7 +119,10 @@ export const kbDocuments = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   },
   (t) => ({
-    kbDocumentsPathUniq: uniqueIndex("kb_documents_path_uniq").on(t.folderId, t.path),
+    /** A linked folder's documents only: the files on the server have their own rule (kb_nodes),
+     *  and one in the trash may share its path with the one that took its place. */
+    kbDocumentsPathUniq: uniqueIndex("kb_documents_path_uniq").on(t.folderId, t.path).where(sql`${t.nodeId} is null`),
+    kbDocumentsNodeUniq: uniqueIndex("kb_documents_node_uniq").on(t.nodeId),
     kbDocumentsStatusIdx: index("kb_documents_status_idx").on(t.familyId, t.status),
     /** The worker's queue: pending documents whose lease is free or ran out. */
     kbDocumentsQueueIdx: index("kb_documents_queue_idx").on(t.status, t.runUntil),
@@ -175,5 +186,110 @@ export const kbPageScans = sqliteTable(
     /** The scan runner's queue. */
     kbPageScansQueueIdx: index("kb_page_scans_queue_idx").on(t.status, t.runUntil),
     kbPageScansFamilyIdx: index("kb_page_scans_family_idx").on(t.familyId, t.status),
+  }),
+);
+
+// ---- the family's files on the server (phase 14, lib/knowledge/files/) ----
+
+/** How far a family's files have changed. `change`: a counter every write raises, each changed
+ *  node taking a number of its own; `epoch`: random, so an anchor of another database (or of one
+ *  brought back from a backup) is told apart; `prunedChange`: the highest change among the
+ *  tombstones already deleted (an anchor before it can't be continued). */
+export const kbFilesState = sqliteTable("kb_files_state", {
+  familyId: text("family_id")
+    .primaryKey()
+    .references(() => families.id, { onDelete: "cascade" }),
+  epoch: text("epoch").notNull(),
+  change: integer("change").notNull().default(0),
+  prunedChange: integer("pruned_change").notNull().default(0),
+});
+
+/** A folder or file of the family. The contents are a blob by `hash` (MEDIA_ROOT/files/…,
+ *  lib/knowledge/files/blobs.ts). `trashedAt`: when it was put in the trash itself;
+ *  `trashedWith`: the node whose trashing took it there (its own id, or that of a folder above
+ *  it), null outside the trash. `importedAt` without `reviewedAt`: *New* (the inbox brought it,
+ *  no editor has looked yet). `writtenById` / `writtenAt`: who gave it the contents it has, and when
+ *  (by an upload, new contents or a restore); null for a folder, and where it isn't known. */
+export const kbNodes = sqliteTable(
+  "kb_nodes",
+  {
+    id: text("id").primaryKey(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    /** Null only for the family's root folder. */
+    parentId: text("parent_id").references((): AnySQLiteColumn => kbNodes.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // folder | file
+    /** NFC; "" for the root. */
+    name: text("name").notNull(),
+    /** The name with its case folded (Macs ignore case). */
+    nameKey: text("name_key").notNull(),
+    /** SHA-256 of the contents, lowercase hex; null for a folder. */
+    hash: text("hash"),
+    size: integer("size").notNull().default(0),
+    /** ms since 1970. */
+    mtime: integer("mtime").notNull().default(0),
+    writtenById: text("written_by_id").references(() => users.id, { onDelete: "set null" }),
+    writtenAt: integer("written_at", { mode: "timestamp_ms" }),
+    /** JSON array of Finder tags. */
+    tags: text("tags").notNull().default("[]"),
+    trashedAt: integer("trashed_at", { mode: "timestamp_ms" }),
+    trashedWith: text("trashed_with"),
+    importedAt: integer("imported_at", { mode: "timestamp_ms" }),
+    reviewedAt: integer("reviewed_at", { mode: "timestamp_ms" }),
+    change: integer("change").notNull(),
+    createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => ({
+    kbNodesNameUniq: uniqueIndex("kb_nodes_name_uniq").on(t.parentId, t.nameKey).where(sql`${t.trashedWith} is null`),
+    kbNodesRootUniq: uniqueIndex("kb_nodes_root_uniq").on(t.familyId).where(sql`${t.parentId} is null`),
+    kbNodesParentIdx: index("kb_nodes_parent_idx").on(t.parentId, t.nameKey),
+    kbNodesChangeIdx: index("kb_nodes_change_idx").on(t.familyId, t.change),
+    kbNodesHashIdx: index("kb_nodes_hash_idx").on(t.familyId, t.hash),
+    kbNodesTrashedIdx: index("kb_nodes_trashed_idx").on(t.trashedAt),
+  }),
+);
+
+/** A node deleted for good, so devices hear of it (`/changes`); kept for 90 days. */
+export const kbNodeTombstones = sqliteTable(
+  "kb_node_tombstones",
+  {
+    nodeId: text("node_id").primaryKey(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    change: integer("change").notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => ({
+    kbNodeTombstonesChangeIdx: index("kb_node_tombstones_change_idx").on(t.familyId, t.change),
+    kbNodeTombstonesDeletedIdx: index("kb_node_tombstones_deleted_idx").on(t.deletedAt),
+  }),
+);
+
+/** Contents a file had before (one row per hash), kept for 30 days after they were replaced, with who
+ *  wrote them and when (as kbNodes had it). */
+export const kbVersions = sqliteTable(
+  "kb_versions",
+  {
+    nodeId: text("node_id")
+      .notNull()
+      .references(() => kbNodes.id, { onDelete: "cascade" }),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    hash: text("hash").notNull(),
+    size: integer("size").notNull(),
+    mtime: integer("mtime").notNull(),
+    writtenById: text("written_by_id").references(() => users.id, { onDelete: "set null" }),
+    writtenAt: integer("written_at", { mode: "timestamp_ms" }),
+    replacedAt: integer("replaced_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.nodeId, t.hash] }),
+    kbVersionsHashIdx: index("kb_versions_hash_idx").on(t.familyId, t.hash),
+    kbVersionsReplacedIdx: index("kb_versions_replaced_idx").on(t.replacedAt),
   }),
 );

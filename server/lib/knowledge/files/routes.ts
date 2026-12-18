@@ -1,0 +1,288 @@
+// The family's files on the server (/api/v1/families/{id}/knowledge/files…). Members read (GET),
+// editors change; what an editor left out doesn't exist for viewers (404, not listed, `deleted`
+// in the changes). An {item} is items.ts' FileItem; "root" works as an id.
+//
+// GET    /items/{id}                          {item}
+// GET    /items/{id}/children?cursor=&limit=  {items, nextCursor} (by name)
+// GET    /anchor                              {anchor}
+// GET    /changes?since=&limit=               {items, deleted: [id], anchor, more}; 410: read everything anew
+// GET    /items/{id}/content[?version=<hash>] the bytes (Range, ETag: "<hash>", an attachment)
+// POST   /folders                             {parentId, name} → 201 {item}
+// PUT    /upload?parentId=&name=&hash=&mtime=&tags=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
+//                                             (source: inbox = *New*; folder = the linked folder moving here)
+// POST   /folder-moved                        {folderId} → {removed, left} (the linked folder is on the server now)
+// GET    /lookup?hash=                        {item} | 404
+// PUT    /items/{id}/content?base=&hash=&mtime=   (bytes) → {item}
+// PATCH  /items/{id}                          {name?, parentId?, tags?, mtime?, reviewed?} → {item}
+// POST   /items/{id}/trash | restore          {item} (trash {parentId, name, withParent}: back to its place in the trash)
+// DELETE /items/{id}                          {ok} (only from the trash)
+// GET    /trash?cursor=&limit=                {items, nextCursor} (the latest first)
+// GET    /items/{id}/versions                 {current, versions: [{hash, size, mtime, writtenAt, author, replacedAt}]}
+//                                             (author: {id, name} or null; the current one's replacedAt is null)
+// POST   /items/{id}/versions/{hash}/restore  {item}
+// GET    /unread?reader=&cursor=&limit=       {items, nextCursor} (files a device should read)
+// PUT    /items/{id}/text                     {hash, reader, pages, reread?, scansChecked?} → 202 {id, status}
+//
+// A 409 about another file (a taken name, other contents than `base`) is {error, item}: the file
+// in the way, or the file as it is now. Only editors get there, who see everything. 507: the disk is full.
+
+import type { Ctx, Loaded } from "@/lib/api/family-api";
+import { HttpError, json } from "@/lib/api/http";
+import { cleanPages } from "../documents";
+import { requireFolder } from "../folders";
+import { cleanCount, cleanFolderFilter, cleanHash, cleanReader, cleanTags, readLimitedBody } from "../input";
+import { receiveBody } from "./blobs";
+import { serveContents } from "./content";
+import { folderMoved, storeFileText } from "./entries";
+import { DEFAULT_PAGE, MAX_PAGE, type Viewer, anchorOf, changesSince, childrenOf, itemOf, lookup, trashOf, unreadOf, versionsOf, visibleNode } from "./items";
+import { cleanNodeName } from "./names";
+import { FileConflict, type TrashPlace, addFile, createFolder, patchNode, purgeNode, replaceContents, restoreNode, restoreVersion, trashNode } from "./store";
+import { ROOT, type NodeRow, requireFolderNode, requireNode, requireVersion } from "./tree";
+
+/** A text upload's body (2 MB of text as JSON). */
+const MAX_TEXT_BODY = 8_000_000;
+
+const notFound = () => new HttpError(404, "Not found");
+const notAllowed = () => new HttpError(405, "Method not allowed");
+
+/** Routes below /knowledge/files; `loaded` is checked for the method already (GET: members). */
+export async function handleFiles(ctx: Ctx, loaded: Loaded): Promise<Response> {
+  const viewer: Viewer = { canEdit: loaded.access === "edit" };
+  try {
+    return await route(ctx, loaded.family.id, viewer);
+  } catch (err) {
+    if (err instanceof FileConflict) return json({ error: err.message, item: itemOf(ctx.db, err.node, viewer) }, 409);
+    throw err;
+  }
+}
+
+/** 405 for another method. */
+function only(ctx: Ctx, ...methods: string[]): void {
+  if (!methods.includes(ctx.method)) throw notAllowed();
+}
+
+const answer = (ctx: Ctx, node: NodeRow, viewer: Viewer, status = 200) => json({ item: itemOf(ctx.db, node, viewer) }, status);
+
+async function route(ctx: Ctx, familyId: string, viewer: Viewer): Promise<Response> {
+  const [, , part, id, action, hash, last, ...more] = ctx.rest;
+  if (more.length) throw notFound();
+  if (part !== "items") {
+    if (id !== undefined) throw notFound();
+    return filesRoute(ctx, familyId, part, viewer);
+  }
+  if (id === undefined) throw notFound();
+  if (action === "versions") return versionsRoute(ctx, familyId, id, hash, last, viewer);
+  if (hash !== undefined) throw notFound();
+  return action === undefined ? itemRoute(ctx, familyId, id, viewer) : itemActionRoute(ctx, familyId, id, action, viewer);
+}
+
+/** /knowledge/files/{part}: all of the family's files. */
+async function filesRoute(ctx: Ctx, familyId: string, part: string | undefined, viewer: Viewer): Promise<Response> {
+  const { db } = ctx;
+  const p = ctx.url.searchParams;
+  switch (part) {
+    case "anchor":
+      only(ctx, "GET");
+      return json({ anchor: anchorOf(db, familyId, viewer) });
+    case "changes": {
+      only(ctx, "GET");
+      const since = p.get("since");
+      if (!since) throw new HttpError(400, "since is required");
+      return json(changesSince(db, familyId, since, viewer, limitOf(p)));
+    }
+    case "lookup":
+      only(ctx, "GET");
+      return json({ item: lookup(db, familyId, cleanHash(p.get("hash")), viewer) });
+    case "trash":
+      only(ctx, "GET");
+      return json(trashOf(db, familyId, viewer, pageOf(p)));
+    case "unread":
+      only(ctx, "GET");
+      return json(unreadOf(db, familyId, viewer, { ...pageOf(p), reader: cleanReader(number(p, "reader")) }));
+    case "folders": {
+      only(ctx, "POST");
+      const body = await readLimitedBody(ctx.req, 10_000);
+      const node = createFolder(db, familyId, cleanId(body.parentId, "parentId"), cleanNodeName(body.name), ctx.requireUser().id, ctx.now);
+      return answer(ctx, node, viewer, 201);
+    }
+    case "folder-moved": {
+      only(ctx, "POST");
+      const body = await readLimitedBody(ctx.req, 10_000);
+      return json(folderMoved(db, requireFolder(db, familyId, body.folderId)));
+    }
+    case "upload":
+      only(ctx, "PUT");
+      return uploadRoute(ctx, familyId, viewer);
+    default:
+      throw notFound();
+  }
+}
+
+/** …/items/{id}/versions[/{hash}/restore] */
+async function versionsRoute(ctx: Ctx, familyId: string, id: string, hash: string | undefined, last: string | undefined, viewer: Viewer): Promise<Response> {
+  if (hash === undefined) {
+    only(ctx, "GET");
+    return json(versionsOf(ctx.db, familyId, id, viewer));
+  }
+  if (last !== "restore") throw notFound();
+  only(ctx, "POST");
+  return answer(ctx, restoreVersion(ctx.db, familyId, id, cleanHash(hash), ctx.requireUser().id, ctx.now), viewer);
+}
+
+/** …/items/{id} */
+async function itemRoute(ctx: Ctx, familyId: string, id: string, viewer: Viewer): Promise<Response> {
+  const { db, method, now } = ctx;
+  only(ctx, "GET", "PATCH", "DELETE");
+  if (method === "GET") return answer(ctx, visibleNode(db, familyId, id, viewer), viewer);
+  if (method === "PATCH") return answer(ctx, patchNode(db, familyId, id, cleanPatch(await readLimitedBody(ctx.req, 100_000)), now), viewer);
+  purgeNode(db, familyId, id, now);
+  return json({ ok: true });
+}
+
+/** …/items/{id}/{action} */
+async function itemActionRoute(ctx: Ctx, familyId: string, id: string, action: string, viewer: Viewer): Promise<Response> {
+  const { db, now } = ctx;
+  switch (action) {
+    case "children":
+      only(ctx, "GET");
+      return json(childrenOf(db, familyId, id, viewer, pageOf(ctx.url.searchParams)));
+    case "content":
+      only(ctx, "GET", "PUT");
+      return ctx.method === "GET" ? downloadRoute(ctx, familyId, id, viewer) : contentRoute(ctx, familyId, id, viewer);
+    case "trash":
+      only(ctx, "POST");
+      return answer(ctx, trashNode(db, familyId, id, now, cleanPlace(await readLimitedBody(ctx.req, 10_000))), viewer);
+    case "restore":
+      only(ctx, "POST");
+      return answer(ctx, restoreNode(db, familyId, id, now), viewer);
+    case "text":
+      only(ctx, "PUT");
+      return textRoute(ctx, familyId, id);
+    default:
+      throw notFound();
+  }
+}
+
+// ---- input ----
+
+/** A whole number of the query, undefined when it isn't given. */
+function number(p: URLSearchParams, field: string): number | undefined {
+  const raw = p.get(field);
+  if (raw === null || raw === "") return undefined;
+  return cleanCount(/^\d{1,16}$/.test(raw) ? Number(raw) : NaN, field);
+}
+
+function limitOf(p: URLSearchParams): number {
+  const limit = number(p, "limit");
+  if (limit === 0) throw new HttpError(400, "limit must be a whole number ≥ 1");
+  return Math.min(limit ?? DEFAULT_PAGE, MAX_PAGE);
+}
+
+const pageOf = (p: URLSearchParams) => ({ cursor: p.get("cursor") || null, limit: limitOf(p) });
+
+function flag(p: URLSearchParams, field: string): boolean {
+  const raw = p.get(field);
+  return raw === "1" || raw === "true";
+}
+
+function cleanId(v: unknown, field: string): string {
+  if (typeof v !== "string" || !v || v.length > 100) throw new HttpError(400, `${field} must be a folder's id`);
+  return v;
+}
+
+function tagsParam(raw: string | null): string[] | undefined {
+  if (!raw) return undefined;
+  let list: unknown;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    throw new HttpError(400, "tags must be a JSON list of strings");
+  }
+  return cleanTags(list);
+}
+
+function cleanBoolean(v: unknown, field: string): boolean | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== "boolean") throw new HttpError(400, `${field} must be true or false`);
+  return v;
+}
+
+function cleanPatch(body: Record<string, unknown>) {
+  const { name, parentId, tags, mtime, reviewed } = body;
+  return {
+    ...(name !== undefined ? { name: cleanNodeName(name) } : {}),
+    ...(parentId !== undefined ? { parentId: cleanId(parentId, "parentId") } : {}),
+    ...(tags !== undefined ? { tags: cleanTags(tags) } : {}),
+    ...(mtime !== undefined ? { mtime: cleanCount(mtime, "mtime") } : {}),
+    ...(reviewed !== undefined ? { reviewed: cleanBoolean(reviewed, "reviewed") } : {}),
+  };
+}
+
+/** The body of …/trash: empty, or where a restored item was in the trash (the undo of a restore). */
+function cleanPlace(body: Record<string, unknown>): TrashPlace | undefined {
+  if (body.parentId === undefined) return undefined;
+  return {
+    parentId: cleanId(body.parentId, "parentId"),
+    name: cleanNodeName(body.name),
+    withParent: cleanBoolean(body.withParent, "withParent") ?? false,
+  };
+}
+
+// ---- the bytes ----
+
+/** Everything that can be checked is, before the bytes come; a taken name only with them there
+ *  (an answer before the upload's end may not reach the app). */
+async function uploadRoute(ctx: Ctx, familyId: string, viewer: Viewer): Promise<Response> {
+  const p = ctx.url.searchParams;
+  const source = p.get("source") as "inbox" | "folder" | null;
+  if (source !== null && source !== "inbox" && source !== "folder") throw new HttpError(400, "source can only be inbox or folder");
+  const input = {
+    parentId: p.get("parentId") ? cleanId(p.get("parentId"), "parentId") : ROOT,
+    name: cleanNodeName(p.get("name")),
+    folder: cleanFolderFilter(p.get("folder")),
+    mtime: number(p, "mtime"),
+    tags: tagsParam(p.get("tags")),
+    ifNew: flag(p, "ifNew"),
+    rename: flag(p, "rename"),
+    source,
+  };
+  input.folder?.split("/").forEach((part) => cleanNodeName(part, "folder"));
+  const hash = p.get("hash") ? cleanHash(p.get("hash")) : null;
+  const userId = ctx.requireUser().id;
+  requireFolderNode(ctx.db, familyId, input.parentId);
+  const temp = await receiveBody(familyId, ctx.req, hash);
+  const { node, duplicate } = await addFile(ctx.db, familyId, temp, input, userId, ctx.now);
+  return json({ item: itemOf(ctx.db, node, viewer), duplicate }, duplicate ? 200 : 201);
+}
+
+async function contentRoute(ctx: Ctx, familyId: string, id: string, viewer: Viewer): Promise<Response> {
+  const p = ctx.url.searchParams;
+  const base = cleanHash(p.get("base"), "base");
+  const hash = p.get("hash") ? cleanHash(p.get("hash")) : null;
+  const mtime = number(p, "mtime");
+  const userId = ctx.requireUser().id;
+  requireNode(ctx.db, familyId, id);
+  const temp = await receiveBody(familyId, ctx.req, hash);
+  return answer(ctx, await replaceContents(ctx.db, familyId, id, temp, { base, mtime }, userId, ctx.now), viewer);
+}
+
+async function downloadRoute(ctx: Ctx, familyId: string, id: string, viewer: Viewer): Promise<Response> {
+  const node = visibleNode(ctx.db, familyId, id, viewer);
+  if (node.kind !== "file") throw new HttpError(400, "A folder has no contents");
+  const asked = ctx.url.searchParams.get("version");
+  const hash = asked ? cleanHash(asked, "version") : node.hash!;
+  const { size } = hash === node.hash ? node : requireVersion(ctx.db, node.id, hash);
+  return serveContents(ctx.req, familyId, { hash, name: node.name, size });
+}
+
+async function textRoute(ctx: Ctx, familyId: string, id: string): Promise<Response> {
+  const body = await readLimitedBody(ctx.req, MAX_TEXT_BODY);
+  const input = {
+    hash: cleanHash(body.hash),
+    reader: cleanReader(body.reader),
+    pages: cleanPages(body.pages),
+    reread: cleanBoolean(body.reread, "reread") ?? false,
+    scansChecked: cleanBoolean(body.scansChecked, "scansChecked") ?? false,
+  };
+  return json(storeFileText(ctx.db, familyId, id, input, ctx.now), 202);
+}

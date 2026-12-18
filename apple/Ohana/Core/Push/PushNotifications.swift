@@ -169,7 +169,7 @@ final class PushNotifications: NSObject {
 
     private func register(client: APIClient, relay: URL, muted: [String]?) async throws {
         let apnsToken = try await requestAPNsToken()
-        let relayToken = try await registerWithRelay(relay, apnsToken: apnsToken)
+        let relayToken = try await Self.registerWithRelay(relay, apnsToken: apnsToken)
         let key = PushKey.loadOrCreate()
         let input = PushRegistration(
             relay: relay.absoluteString,
@@ -218,7 +218,9 @@ final class PushNotifications: NSObject {
 
     // MARK: The relay
 
-    private func registerWithRelay(_ relay: URL, apnsToken: Data) async throws -> String {
+    /// The relay's sealed token for an APNs token. `kind`: "fileprovider" for the File Provider
+    /// extension's (`FilesPush`); nil: notifications.
+    static func registerWithRelay(_ relay: URL, apnsToken: Data, kind: String? = nil) async throws -> String {
         var req = URLRequest(url: relay.appending(path: "v1/register"))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -226,7 +228,8 @@ final class PushNotifications: NSObject {
         req.httpBody = try JSONEncoder().encode(RelayRegistration(
             apnsToken: apnsToken.map { String(format: "%02x", $0) }.joined(),
             environment: Self.environment,
-            platform: Self.platform
+            platform: Self.platform,
+            kind: kind
         ))
         let (data, response): (Data, URLResponse)
         do {
@@ -308,6 +311,8 @@ private struct RelayRegistration: Encodable {
     let apnsToken: String
     let environment: String
     let platform: String
+    /// Left out for notifications (a relay from before it knows only those).
+    let kind: String?
 }
 
 private struct RelayRegistrationAnswer: Decodable {

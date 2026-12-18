@@ -36,6 +36,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { extractJson } from "@/lib/meals/ai/verify";
 import { moduleEnabled } from "@/lib/server-info";
 import type { KnowledgeFact, KnowledgeValue } from "./documents";
+import { REASON } from "./reasons";
 
 /** The document's text the model gets at most (characters, from the start). */
 export const MAX_CARD_TEXT = 30_000;
@@ -435,10 +436,10 @@ export function parseCard(content: string, { chunks, people }: Pick<CardInput, "
   try {
     data = extractJson(content);
   } catch {
-    throw new HttpError(502, "The AI model's answer was not valid JSON");
+    throw new HttpError(502, REASON.aiNotJson);
   }
   const parsed = answerSchema.safeParse(data);
-  if (!parsed.success) throw new HttpError(502, "The AI model's answer had no summary");
+  if (!parsed.success) throw new HttpError(502, REASON.aiNoSummary);
   const { summary, date, person, facts: rawFacts, keywords, values: rawValues } = parsed.data;
   const facts: KnowledgeFact[] = [];
   let dropped = 0;
@@ -506,13 +507,13 @@ export async function makeCard(p: Provider, input: CardInput, net: NetOptions, s
     }
   } catch (err) {
     if (signal?.aborted) throw err;
-    if (sig.aborted) throw new TemporaryCardError("The AI model took too long to answer");
+    if (sig.aborted) throw new TemporaryCardError(REASON.aiTimeout);
     if (err instanceof UpstreamError && (err.upstreamStatus === 408 || err.upstreamStatus === 429 || err.upstreamStatus >= 500)) {
       throw new TemporaryCardError(err.message);
     }
     if (err instanceof HttpError) throw err;
     // The network (refused, reset, DNS): may pass.
-    throw new TemporaryCardError("The AI endpoint couldn't be reached");
+    throw new TemporaryCardError(REASON.aiUnreachable);
   }
   return parseCard(content, input);
 }

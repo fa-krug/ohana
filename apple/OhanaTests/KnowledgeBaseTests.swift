@@ -39,16 +39,20 @@ struct KnowledgeModuleTests {
         return context
     }
 
-    @Test func onlyEditorsOutsideTheDemoSeeIt() {
+    @Test func everyMemberOutsideTheDemoSeesIt() {
         #expect(context(role: .editor, modules: ["calendar", "knowledge"]).isEnabled(.knowledge))
-        #expect(!context(role: .viewer, modules: ["calendar", "knowledge"]).isEnabled(.knowledge))
         #expect(!context(role: .editor, modules: ["calendar"]).isEnabled(.knowledge))
         #expect(!context(role: .editor, demo: true, modules: ["calendar", "knowledge"]).isEnabled(.knowledge))
-        // A route into it is ignored where it's off.
+        // Viewers read it; what changes it is the editors'.
         let viewer = context(role: .viewer, modules: ["calendar", "knowledge"])
+        #expect(viewer.isEnabled(.knowledge) && !viewer.knowledgeEditable)
         viewer.open(.knowledgeDocument(id: "d1"))
-        viewer.open(.settings(.knowledge))
-        #expect(viewer.pendingRoute == nil)
+        #expect(viewer.takeRoute(for: .knowledge) == .knowledgeDocument(id: "d1", page: nil))
+        // A route into it is ignored where it's off.
+        let without = context(role: .editor, modules: ["calendar"])
+        without.open(.knowledgeDocument(id: "d1"))
+        without.open(.settings(.knowledge))
+        #expect(without.pendingRoute == nil)
         let editor = context(role: .editor, modules: ["calendar", "knowledge"])
         editor.open(.knowledgeDocument(id: "d1", page: 2))
         #expect(editor.takeRoute(for: .knowledge) == .knowledgeDocument(id: "d1", page: 2))

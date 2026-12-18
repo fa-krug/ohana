@@ -59,6 +59,9 @@ enum AssistantToolLabels {
         case "knowledge_values": return String(localized: "Reading values from the documents")
         case "edit_knowledge_notes": return String(localized: "Suggesting notes for the knowledge folder")
         case "view_knowledge_pages": return String(localized: "Looking at a document’s pages")
+        case "list_knowledge_files": return String(localized: "Looking through the family’s files")
+        case "change_knowledge_files": return String(localized: "Filing the family’s files")
+        case "write_knowledge_notes": return String(localized: "Writing notes")
         case "edit_memories": return String(localized: "Suggesting what to remember")
         default: return tool.name
         }
@@ -87,7 +90,8 @@ enum AssistantToolLabels {
              "book_appointment_slot":
             "stethoscope"
         case "search_knowledge", "read_knowledge", "knowledge_values": "books.vertical"
-        case "edit_knowledge_notes": "note.text"
+        case "list_knowledge_files", "change_knowledge_files": "folder"
+        case "edit_knowledge_notes", "write_knowledge_notes": "note.text"
         case "view_knowledge_pages": "doc.viewfinder"
         case "edit_memories": "brain"
         default: "sparkles"
@@ -333,7 +337,7 @@ enum AssistantToolLabels {
         case "knowledge_values":
             if !str(a["query"]).isEmpty { parts.append(quoted(str(a["query"]))) }
             if !str(a["person"]).isEmpty { parts.append(str(a["person"])) }
-        case "edit_knowledge_notes":
+        case "edit_knowledge_notes", "write_knowledge_notes":
             let names = ops.map { KnowledgePath.parts(str($0["path"])).last ?? "" }.filter { !$0.isEmpty }
             if !ops.isEmpty {
                 let n = ops.count

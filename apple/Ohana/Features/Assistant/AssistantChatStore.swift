@@ -158,6 +158,9 @@ final class AssistantChatStore {
     /// demo, no knowledge base, a viewer); every request carries its id while it's linked here
     /// (without it, the notes tool is off). The chat view sets it; tests replace it.
     @ObservationIgnored var knowledgeNotes: () -> AssistantKnowledgeNotes? = { nil }
+    /// The family's files on the server (nil: an older server, the demo): every request says that this
+    /// device can load them. The chat view sets it; tests replace it.
+    @ObservationIgnored var serverFiles: () -> FilesAPI? = { nil }
     /// Reads a chat's answers ahead, off the main thread, before it's shown
     /// (`AssistantMarkdownCache.prewarm`); tests replace it.
     @ObservationIgnored var prewarm: ([AssistantItem]) async -> Void = { await AssistantMarkdownCache.prewarm($0) }
@@ -527,7 +530,7 @@ final class AssistantChatStore {
         c.items.append(item)
         current = c
         let path = c.id.isEmpty ? "/ai/chats" : "/ai/chats/\(Self.enc(c.id))/messages"
-        let request = try jsonRequest(.post, path, body: input)
+        let request = try jsonRequest(.post, path, body: withFiles(input))
         start(c.id.isEmpty ? nil : c.id, request: request)
     }
 
@@ -542,16 +545,18 @@ final class AssistantChatStore {
         }
         current?.queued.append(shown)
         do {
-            let r = try await api.send(.post, "/ai/chats/\(Self.enc(id))/queue", body: input, as: AssistantQueueResult.self)
-            summary(r.chat)
+            let answer = try await api.send(.post, "/ai/chats/\(Self.enc(id))/queue", body: withFiles(input),
+                                            as: AssistantQueueResult.self)
+            let chat = answer.chat
+            summary(chat)
             guard current?.id == id else { return }
             // Worked out before the assignment: reading `current` inside `current?.queued = …`
             // overlaps its modification (a fatal exclusivity conflict).
-            let queued = Self.queued(r.chat, before: current?.queued.filter { $0.id != shown.id } ?? [])
+            let queued = Self.queued(chat, before: current?.queued.filter { $0.id != shown.id } ?? [])
             current?.queued = queued
-            current?.status = r.chat.status
+            current?.status = chat.status
             // The turn was over by then: the message started the next one.
-            if r.chat.isRunning, following == nil { follow(id) }
+            if chat.isRunning, following == nil { follow(id) }
         } catch {
             if current?.id == id { current?.queued.removeAll { $0.id == shown.id } }
             ErrorBanner.shared.show(error)
@@ -844,12 +849,33 @@ final class AssistantChatStore {
         return (index, request)
     }
 
-    /// This device has the family's knowledge folder linked: it can send a document's pages.
-    var canSendPages: Bool { knowledgeNotes()?.folderID != nil }
+    /// This device can send the document's pages: its file is on the server, or in the knowledge folder
+    /// linked here.
+    func canSend(_ request: AssistantPagesRequest) -> Bool {
+        if request.nodeId != nil, serverFiles() != nil { return true }
+        return knowledgeNotes()?.folderID != nil
+    }
+
+    private func rendered(_ request: AssistantPagesRequest) async throws -> [KnowledgeText.PageScan] {
+        if let node = request.nodeId, let files = serverFiles() {
+            return try await AssistantPagesRender.render(request, node: node, files: files)
+        }
+        guard let notes = knowledgeNotes(), case let .linked(root, folderID) = notes.state(),
+              sentKnowledgeFolder == nil || sentKnowledgeFolder == folderID else {
+            throw AssistantPagesError.notLinked
+        }
+        return try await AssistantPagesRender.render(path: request.path, pages: request.pages, in: root)
+    }
+
+    /// Nothing was rendered for want of a connection: the request keeps waiting.
+    private static func isOffline(_ error: any Error) -> Bool {
+        if (error as? KnowledgeOriginalError) == .notLoaded { return true }
+        return APIError.isUnreachable(error)
+    }
 
     func isSendingPages(_ id: String) -> Bool { pagesSending.contains(id) }
 
-    /// Renders the pages of the open pages request `id` from the knowledge folder here, uploads
+    /// Renders the pages of the open pages request `id` from its file, uploads
     /// each, then answers with the pages sent (or why none could be). While the server can't be
     /// reached nothing is answered: the request keeps waiting, to be sent again.
     func sendPages(_ id: String) async {
@@ -859,32 +885,25 @@ final class AssistantChatStore {
         defer { pagesSending.remove(id) }
         var sent: [Int] = []
         var failure: (any Error)?
-        if let notes = knowledgeNotes(), case let .linked(root, folderID) = notes.state(),
-           sentKnowledgeFolder == nil || sentKnowledgeFolder == folderID {
-            do {
-                let pages = try await AssistantPagesRender.render(path: open.request.path, pages: open.request.pages,
-                                                                  in: root)
-                for page in pages {
-                    do {
-                        let request = api.client.request(
-                            .put, api.path("/ai/chats/\(Self.enc(chatID))/pages"),
-                            query: ["call": id, "page": String(page.page)], body: page.jpeg, contentType: "image/jpeg"
-                        )
-                        _ = try await api.client.data(for: request)
-                        sent.append(page.page)
-                    } catch {
-                        failure = error
-                        // Gone, or no longer asked for: the others won't go either.
-                        if APIError.isUnreachable(error) || (error as? APIError)?.status == 409 { break }
-                    }
+        do {
+            for page in try await rendered(open.request) {
+                do {
+                    let request = api.client.request(
+                        .put, api.path("/ai/chats/\(Self.enc(chatID))/pages"),
+                        query: ["call": id, "page": String(page.page)], body: page.jpeg, contentType: "image/jpeg"
+                    )
+                    _ = try await api.client.data(for: request)
+                    sent.append(page.page)
+                } catch {
+                    failure = error
+                    // Gone, or no longer asked for: the others won't go either.
+                    if APIError.isUnreachable(error) || (error as? APIError)?.status == 409 { break }
                 }
-            } catch {
-                failure = error
             }
-        } else {
-            failure = AssistantPagesError.notLinked
+        } catch {
+            failure = error
         }
-        if sent.isEmpty, let failure, APIError.isUnreachable(failure) || failure is CancellationError {
+        if sent.isEmpty, let failure, Self.isOffline(failure) || failure is CancellationError {
             if !(failure is CancellationError) { ErrorBanner.shared.show(failure) }
             return
         }
@@ -1118,11 +1137,16 @@ final class AssistantChatStore {
     /// Sends an answer (POST /ai/chats/{id}/{route}) and follows the turn it goes on with.
     private func post(_ chatID: String, _ route: String, body: some Encodable) {
         do {
-            start(chatID, request: try jsonRequest(.post, "/ai/chats/\(Self.enc(chatID))/\(route)", body: body))
+            let path = "/ai/chats/\(Self.enc(chatID))/\(route)"
+            start(chatID, request: try jsonRequest(.post, path, body: withFiles(body)))
         } catch {
             sending = false
             ErrorBanner.shared.show(error)
         }
+    }
+
+    private func withFiles<Body: Encodable>(_ body: Body) -> AssistantFilesInput<Body> {
+        AssistantFilesInput(body: body, hasFiles: serverFiles() != nil)
     }
 
     private func jsonRequest(_ method: HTTPMethod, _ sub: String, body: some Encodable) throws -> URLRequest {

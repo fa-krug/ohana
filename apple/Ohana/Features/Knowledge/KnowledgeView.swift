@@ -6,8 +6,11 @@ import SwiftUI
 /// bar under the navigation bar, as wide as the list) and tag (a list beside it on a wide page,
 /// `tagColumnFrom`, else a menu in the bar), the left-out ones on request. (Searching them is
 /// the search page's: its `knowledge` hits.) A row opens the document
-/// (`KnowledgeDocumentView`). Every member, not the demo (`FamilyContext.knowledgeAvailable`);
-/// viewers read only (no left-out ones, no *Read Now*); inside the shell's navigation stack.
+/// (`KnowledgeDocumentView`); its menu shares the file, a drag takes the file into another app, and
+/// *Select* shares several at once. Every member, not the demo (`FamilyContext.knowledgeAvailable`);
+/// viewers read only (no left-out ones, no *Read Now*); inside the shell's navigation stack. With the
+/// family's files on the server: what the inbox brought (*New*, a badge and a filter) and *Recently
+/// Deleted*.
 struct KnowledgeView: View {
     @Environment(FamilyContext.self) private var family
 
@@ -73,6 +76,11 @@ private struct KnowledgeList: View {
     @State private var seenPaths: Set<String> = []
     @State private var folder: KnowledgeFolder.State = .none
     @State private var pushed: KnowledgeDocumentTarget?
+    @State private var showsTrash = false
+    @State private var opener = KnowledgeOriginalOpener()
+    @State private var batch = KnowledgeShareBatch()
+    /// *Select*: the documents picked to be shared, by id; nil while none are picked.
+    @State private var selection: Set<String>?
 
     private var documents: [KnowledgeDocumentSummary] { state.value?.documents ?? [] }
 
@@ -90,7 +98,7 @@ private struct KnowledgeList: View {
     /// made; one written again keeps showing its earlier card, so it's no reason to poll).
     private var waiting: Bool {
         documents.contains {
-            $0.status == .pending
+            ($0.status == .pending && !$0.unread)
                 || ($0.status == .ready && $0.cardStatus == .pending && $0.summary == nil && status?.makesCards == true)
         }
     }
@@ -114,6 +122,9 @@ private struct KnowledgeList: View {
         state.value != nil && (!documents.isEmpty || query.isFiltered)
     }
 
+    /// Files the inbox brought that no editor has looked at yet.
+    private var newFiles: Int { family.knowledgeEditable ? status?.files?.new ?? 0 : 0 }
+
     private var hasTags: Bool { !tags.isEmpty || query.tag != nil }
 
     /// On a wide page the tags are a list beside the documents, else a menu chip in the bar.
@@ -129,11 +140,14 @@ private struct KnowledgeList: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar { toolbar }
+        .knowledgeOriginal(opener)
+        .knowledgeShareBatch(batch)
         .focusedSceneValue(\.moduleMenu, ModuleMenu(title: "Knowledge") { moduleMenu })
         .onChange(of: query) {
-            // Another query: never the last one's documents under it.
+            // Another query: never the last one's documents under it, nor picked.
             shownQuery = query
             state = .idle
+            selection = selection.map { _ in [] }
         }
         .task(id: LoadKey(query: query, revision: family.revision(.knowledge))) {
             if shownQuery != query {
@@ -179,6 +193,7 @@ private struct KnowledgeList: View {
         }
         // `.id`: another route replaces the pushed page with a fresh one.
         .navigationDestination(item: $pushed) { KnowledgeDocumentView(target: $0).id($0).shellPageItems() }
+        .navigationDestination(isPresented: $showsTrash) { KnowledgeTrashView().shellPageItems() }
     }
 
     // MARK: Loading
@@ -318,22 +333,64 @@ private struct KnowledgeList: View {
     @ViewBuilder
     private func documentLink(_ document: KnowledgeDocumentSummary) -> some View {
         let target = KnowledgeDocumentTarget(id: document.id)
-        #if os(macOS)
-        Button { pushed = target } label: {
-            KnowledgeDocumentRow(document: document, members: members)
+        if selection != nil {
+            KnowledgeSelectableRow(id: document.id, selection: $selection) { row(document) }
+        } else {
+            #if os(macOS)
+            Button { pushed = target } label: { row(document) }
+                .buttonStyle(.plain)
+                .onDrag { dragged(document) }
+                .contextMenu { rowMenu(document) }
+            #else
+            NavigationLink(value: target) { row(document) }
+                .onDrag { dragged(document) }
+                .contextMenu { rowMenu(document) }
+                .swipeActions(edge: .leading) { reviewedButton(document) }
+            #endif
         }
-        .buttonStyle(.plain)
-        #else
-        NavigationLink(value: target) {
-            KnowledgeDocumentRow(document: document, members: members)
+    }
+
+    @ViewBuilder
+    private func rowMenu(_ document: KnowledgeDocumentSummary) -> some View {
+        reviewedButton(document)
+        Button("Share", systemImage: "square.and.arrow.up") {
+            opener.share(family.original(of: document), name: document.name)
         }
-        #endif
+    }
+
+    private func shareItem(_ document: KnowledgeDocumentSummary) -> KnowledgeShareItem {
+        KnowledgeShareItem(name: document.name, size: document.size, source: family.original(of: document))
+    }
+
+    private func dragged(_ document: KnowledgeDocumentSummary) -> NSItemProvider {
+        KnowledgeFileDrag.provider(for: shareItem(document), online: Connectivity.shared.isOnline)
+    }
+
+    private func row(_ document: KnowledgeDocumentSummary) -> some View {
+        KnowledgeDocumentRow(document: document, members: members, marksNew: family.knowledgeEditable,
+                             unreadable: family.knowledgeFiles?.reader.unreadable[document.path])
+    }
+
+    /// *Mark as Reviewed* on what the inbox brought.
+    @ViewBuilder
+    private func reviewedButton(_ document: KnowledgeDocumentSummary) -> some View {
+        if document.isNew, let node = document.nodeId, let server = family.knowledgeFiles {
+            Button("Mark as Reviewed", systemImage: "checkmark.circle") {
+                perform {
+                    try await server.files.update(node, FilesPatch(reviewed: true))
+                    family.didChange(.knowledge)
+                }
+            }
+            .tint(ModuleTint.knowledge)
+        }
     }
 
     @ViewBuilder
     private var emptyState: some View {
         if query.isFiltered {
             ContentUnavailableView("No documents", systemImage: "doc.text.magnifyingglass")
+        } else if family.files != nil, folder.url == nil {
+            KnowledgeNoFiles()
         } else if status?.folder == nil, !family.knowledgeEditable {
             ContentUnavailableView {
                 Label("Nothing read yet", systemImage: "books.vertical")
@@ -375,6 +432,8 @@ private struct KnowledgeList: View {
     private var filterBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                if query.excluded { leftOutChip }
+                if newFiles > 0 || query.new { newChip }
                 folderMenu
                 if !members.isEmpty { personMenu }
                 if hasTags, !showsTagColumn { tagMenu }
@@ -387,6 +446,33 @@ private struct KnowledgeList: View {
         // As wide as the list below, not the window.
         .frame(maxWidth: Self.columnWidth)
         .frame(maxWidth: .infinity)
+    }
+
+    /// What the inbox brought, on and off.
+    private var newChip: some View {
+        toggleChip(newFiles > 0 ? Text("New: \(newFiles)") : Text("New"), systemImage: "tray.and.arrow.down",
+                   isOn: $query.new)
+    }
+
+    /// Only the left-out ones show (the More menu's *Show Left Out*): said here, and taken back.
+    private var leftOutChip: some View {
+        toggleChip(Text("Left Out"), systemImage: "eye.slash", isOn: $query.excluded)
+    }
+
+    private func toggleChip(_ title: Text, systemImage: String, isOn: Binding<Bool>) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                title
+            }
+            .font(.subheadline)
+            .foregroundStyle(isOn.wrappedValue ? ModuleTint.knowledge : .primary)
+            .chip(tint: isOn.wrappedValue ? ModuleTint.knowledge : nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 
     private var folderMenu: some View {
@@ -526,8 +612,69 @@ private struct KnowledgeList: View {
 
     // MARK: Toolbar and menus
 
+    /// While selecting: *Share* with how many, and *Done*.
+    @ToolbarContentBuilder
+    private func selectionToolbar(_ selection: Set<String>) -> some ToolbarContent {
+        // Of the ones still there.
+        let picked = documents.filter { selection.contains($0.id) }
+        ToolbarItem(placement: .primaryAction) {
+            // The symbol, with how many as its badge: a narrow iPad window has no room for more.
+            Button { batch.share(picked.map(shareItem)) } label: {
+                Label {
+                    picked.isEmpty ? Text("Share") : Text("Share (\(picked.count))")
+                } icon: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+            }
+            .badge(picked.count)
+            .help("Share")
+            .disabled(picked.isEmpty || batch.progress != nil)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done") {
+                batch.cancel()
+                self.selection = nil
+            }
+        }
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if let selection {
+            selectionToolbar(selection)
+        } else if family.files != nil {
+            ToolbarItem(placement: .primaryAction) {
+                Menu { moreItems } label: { Label("More", systemImage: "ellipsis") }
+            }
+        } else {
+            folderToolbar
+        }
+    }
+
+    /// With the family's files on the server: the page's More menu, and the menu bar's.
+    @ViewBuilder
+    private var moreItems: some View {
+        if !documents.isEmpty {
+            Section {
+                Button("Select", systemImage: "checkmark.circle") { selection = [] }
+            }
+        }
+        Section {
+            if family.knowledgeEditable {
+                Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
+                Button("Recently Deleted", systemImage: "trash") { showsTrash = true }
+            }
+            if FilesDomains.shared.shows(familyID: family.api.familyID) {
+                FilesShowButton().environment(family)
+            }
+        }
+        Section {
+            Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var folderToolbar: some ToolbarContent {
         // Two plain buttons rather than a More menu: there's nothing else to put in one.
         ToolbarItemGroup(placement: .primaryAction) {
             // Left out documents are the editors' (the server refuses them to viewers).
@@ -544,12 +691,36 @@ private struct KnowledgeList: View {
 
     @ViewBuilder
     private var moduleMenu: some View {
-        if family.knowledgeEditable {
-            Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
+        if family.files != nil {
+            moreItems
+        } else {
+            if family.knowledgeEditable {
+                Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
+            }
+            Section {
+                // Reading the folder again: Settings → Knowledge (and the empty list) have Read Now.
+                Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+            }
         }
-        Section {
-            // Reading the folder again: Settings → Knowledge (and the empty list) have Read Now.
-            Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+    }
+}
+
+/// No file on the server yet: an editor chooses an inbox, or puts files into the family's folder.
+private struct KnowledgeNoFiles: View {
+    @Environment(FamilyContext.self) private var family
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No files yet", systemImage: "books.vertical")
+        } description: {
+            if family.knowledgeEditable {
+                Text("Choose an inbox: what lands in it is imported. Or scan a letter.")
+            }
+        } actions: {
+            if family.knowledgeEditable {
+                Button("Choose Inbox") { family.open(.settings(.knowledge)) }
+                    .buttonStyle(.glassProminent)
+            }
         }
     }
 }
@@ -559,6 +730,13 @@ private struct KnowledgeList: View {
 struct KnowledgeDocumentRow: View {
     let document: KnowledgeDocumentSummary
     let members: [KnowledgeMember]
+    /// Says which ones an inbox just brought (an editor's to look at).
+    var marksNew = false
+    /// Why this device can't read it, if it tried.
+    var unreadable: KnowledgeIndexer.Unreadable?
+
+    private var status: KnowledgeDocumentStatus { KnowledgeWording.status(document, unreadable: unreadable) }
+    private var isNew: Bool { marksNew && document.isNew }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -604,9 +782,10 @@ struct KnowledgeDocumentRow: View {
                     .accessibilityElement(children: .combine)
                     .padding(.top, 1)
                 }
-                if document.status != .ready || !document.tags.isEmpty {
+                if status != .ready || !document.tags.isEmpty || isNew {
                     RecipeFlowLayout(spacing: 4) {
-                        KnowledgeStatusBadge(status: document.status)
+                        if isNew { KnowledgeNewBadge() }
+                        KnowledgeStatusBadge(status: status)
                         ForEach(document.tags, id: \.self) { tag in
                             Text(verbatim: tag)
                                 .font(.caption2)
@@ -624,7 +803,7 @@ struct KnowledgeDocumentRow: View {
     }
 
     private var name: some View {
-        Text(verbatim: document.name)
+        Text(fileName: document.name)
             .font(.body.weight(.semibold))
     }
 
@@ -652,6 +831,19 @@ struct KnowledgePersonIcon: View {
     var body: some View {
         let member = members.first { $0.id == person.id }
         MemberIcon(name: member?.name ?? person.name, color: member?.color, photo: member?.photo, size: size)
+    }
+}
+
+/// *New*: an inbox brought it.
+struct KnowledgeNewBadge: View {
+    var body: some View {
+        Text("New")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(ModuleTint.knowledge)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(ModuleTint.knowledge.opacity(0.18), in: .capsule)
+            .fixedSize()
     }
 }
 
@@ -693,6 +885,15 @@ struct KnowledgeStatusBadge: View {
     }
 }
 
+extension Text {
+    /// A file's name, broken after "_" or anywhere, never with a hyphen it doesn't have.
+    init(fileName: String) {
+        var name = AttributedString(fileName.replacingOccurrences(of: "_", with: "_\u{200B}"))
+        name.languageIdentifier = "zxx"
+        self.init(name)
+    }
+}
+
 /// How the knowledge base words a document's details.
 enum KnowledgeWording {
     /// The document's own date (the card's), else its file's.
@@ -702,6 +903,29 @@ enum KnowledgeWording {
 
     static func dateText(_ document: KnowledgeDocumentSummary) -> String {
         date(document).formatted(date: .abbreviated, time: .omitted)
+    }
+
+    /// How it is marked in the list: a file whose kind has no text to read doesn't wait for a reader,
+    /// and one this device couldn't read has failed.
+    static func status(_ document: KnowledgeDocumentSummary,
+                       unreadable: KnowledgeIndexer.Unreadable?) -> KnowledgeDocumentStatus {
+        guard document.status == .pending, document.unread else { return document.status }
+        if !canRead(document) { return .ready }
+        return unreadable == nil ? .pending : .failed
+    }
+
+    /// Why a document failed: that its text couldn't be indexed, and the reason where there is one.
+    static func failure(_ document: KnowledgeDocumentSummary) -> String {
+        let what = String(localized: "Its text couldn’t be indexed.")
+        // An older server's own sentence says all of it.
+        guard let problem = document.problem else { return document.error ?? what }
+        guard problem.code != "failed", let why = problem.text() else { return what }
+        return "\(what) \(why)"
+    }
+
+    /// Whether Ohana reads text from files of its kind.
+    static func canRead(_ document: KnowledgeDocumentSummary) -> Bool {
+        KnowledgeText.canRead(URL(filePath: "/" + document.name))
     }
 
     /// The folders it's in, "Insurance › Car"; nil at the folder's top.

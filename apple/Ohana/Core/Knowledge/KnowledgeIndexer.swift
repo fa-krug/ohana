@@ -65,6 +65,9 @@ final class KnowledgeIndexer {
     var deviceName: String
     /// When iCloud may load files for a run (the tests set their own).
     @ObservationIgnored var downloads: () -> KnowledgeDownloads = { KnowledgeDownloads.current() }
+    /// The family's files on the server, where it keeps them: before each manifest it is asked whether
+    /// the folder moved there (`FolderMoved`).
+    @ObservationIgnored var files: FilesAPI?
     /// Tests: what happens between a run's walk and its hashing (a scan saved meanwhile).
     @ObservationIgnored var walked: () async -> Void = {}
 
@@ -205,6 +208,10 @@ final class KnowledgeIndexer {
     private func runOnce() async {
         let generation = gate.current
         guard isCurrent(generation) else { return }
+        guard !folder.isMoved else {
+            phase = .idle
+            return
+        }
         let root: URL, folderID: String
         switch folder.state() {
         case .none, .replaced:
@@ -235,6 +242,7 @@ final class KnowledgeIndexer {
             phase = .failed(KnowledgeIndexError.unlistable(name).localizedDescription)
             return
         }
+        if await stopsAsMoved(root, listing, generation: generation) { return }
         // A folder that looks empty (iCloud signed out, the share left, really empty) sends
         // nothing: an empty manifest would tell the server nothing anyway.
         guard !listing.files.isEmpty else {
@@ -326,6 +334,31 @@ final class KnowledgeIndexer {
         await finishReadAll()
         guard isCurrent(generation) else { return }
         if case .failed = phase {} else { phase = .idle }
+    }
+
+    /// Whether this run ends because the folder's files are on the server now (or it can't be found out):
+    /// no manifest of an emptied folder is ever sent. Once nothing is left in it, it's given up here too.
+    private func stopsAsMoved(_ root: URL, _ listing: KnowledgeListing, generation: Int) async -> Bool {
+        guard let files else { return false }
+        await ensureCache()
+        do {
+            let moved = try await FolderMoved.check(root, known: cache.entries.mapValues(\.hash),
+                                                    present: Set(listing.files.map(\.path)), files: files)
+            guard isCurrent(generation) else { return true }
+            guard moved else { return false }
+        } catch {
+            if isCurrent(generation) { phase = .failed(error.localizedDescription) }
+            return true
+        }
+        folder.markMoved()
+        phase = .idle
+        if listing.files.isEmpty { await unlink() }
+        return true
+    }
+
+    /// The folder's files start moving to the server: nothing of it is read or sent any more.
+    func suspend() {
+        stop()
     }
 
     /// *Read All* once its files are all sent: every summary asked for anew, then done. A lost
@@ -682,7 +715,7 @@ final class KnowledgeIndexer {
 
     /// `flush` with the folder's security scope (not from a run, which holds it).
     private func flushInFolder() async {
-        guard let root = folder.state().url else { return }
+        guard !folder.isMoved, let root = folder.state().url else { return }
         let access = root.startAccessingSecurityScopedResource()
         defer { if access { root.stopAccessingSecurityScopedResource() } }
         await flush()

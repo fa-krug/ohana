@@ -19,7 +19,7 @@ import type { RelayClient, RelayMessage, RelayResult } from "@/lib/push/relay";
 import { serverInfo } from "@/lib/server-info";
 import { makeResult, makeRun, makeSearch } from "@/lib/test/appointments";
 import { createTestDb } from "@/lib/test/db";
-import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { NOW, makeHousehold, makeUser } from "@/lib/test/factories";
 
 const RELAY = DEFAULT_PUSH_RELAY_URL;
 const keyOf = (n: number) => Buffer.alloc(32, n);
@@ -200,10 +200,7 @@ describe("delivery", () => {
 
   beforeEach(() => {
     db = createTestDb();
-    editorId = makeUser(db).id;
-    viewerId = makeUser(db).id;
-    outsiderId = makeUser(db).id;
-    familyId = makeFamily(db, editorId, [{ userId: viewerId, role: "viewer" }]).id;
+    ({ editorId, viewerId, outsiderId, familyId } = makeHousehold(db));
   });
 
   it("reaches the members' unmuted devices, sealed for each", async () => {

@@ -7,6 +7,11 @@
 // PATCH  /me/push {mutedFamilyIds}  the families this device doesn't want pushes for
 // DELETE /me/push                 stops pushes to this device
 // POST   /me/push/test            one push to this device right away (502 when it fails)
+// PUT    /me/push/files {relayToken, domains: {<familyId>: <domainId>}} → {registered, domains}:
+//        this device's File Provider extension is told when those families' files change
+//        (lib/push/files.ts); replaces what it registered before, families the account isn't in
+//        are left out (404 when push is off)
+// DELETE /me/push/files           stops that
 // GET    /me/badge?today=&time=   {count, tomorrow: {day, count}, steps: [{at, count}]}: the app
 //        icon's number now (lib/chores/badge.ts), the one from the next midnight on and each
 //        change until the end of tomorrow, without the families this device muted; `today`
@@ -19,6 +24,7 @@ import { choreBadges, localMoment } from "@/lib/chores/badge";
 import { pickLocale } from "@/lib/i18n/locale";
 import { translator } from "@/lib/notifications/locale";
 import { pushToDevices } from "./deliver";
+import { deleteFileDeviceOfToken, fileDeviceDto, registerFileDevice } from "./file-devices";
 import { deleteDeviceOfToken, deviceDto, deviceOfToken, mutedOf, registerDevice, requireRelay, setMuted } from "./devices";
 import type { RelayClient } from "./relay";
 
@@ -61,6 +67,16 @@ export function pushRoutes(opts: { relay?: RelayClient } = {}): AppRoutes {
             );
           }
           return deviceDto(deviceOfToken(c.db, c.token.id));
+        },
+      },
+    ],
+    [
+      ["push", "files"],
+      {
+        PUT: async (c) => registerFileDevice(c.db, c.user, c.token.id, await c.body(), c.now),
+        DELETE: (c) => {
+          deleteFileDeviceOfToken(c.db, c.token.id);
+          return fileDeviceDto(c.db, c.token.id);
         },
       },
     ],

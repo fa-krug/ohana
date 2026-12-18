@@ -11,14 +11,19 @@ import SwiftUI
 /// connection), side by side.
 /// Only where `FamilyContext.knowledgeAvailable` (module on, not the demo). A viewer gets only the
 /// folder, to open the originals here: just the family's own folder links (its marker), nothing is
-/// read in or sent (`knowledgeEditable`).
+/// read in or sent (`knowledgeEditable`). All this with a server that doesn't keep files; with one that
+/// does: `KnowledgeServerSettings`.
 struct KnowledgeSettingsView: View {
     @Environment(FamilyContext.self) private var family
 
     var body: some View {
         Group {
             if family.knowledgeAvailable {
-                KnowledgeSettingsForm(indexer: family.knowledge)
+                if family.files != nil {
+                    KnowledgeServerSettings(server: family.knowledgeFiles, indexer: family.knowledge)
+                } else {
+                    KnowledgeSettingsForm(indexer: family.knowledge)
+                }
             } else {
                 ContentUnavailableView("Not available", systemImage: "books.vertical")
             }
@@ -137,21 +142,7 @@ private struct KnowledgeSettingsForm: View {
                 chooseButton("Choose Folder")
                 removeButton
             case let .linked(url, _):
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: FileManager.default.displayName(atPath: url.path))
-                            .lineLimit(1)
-                        if let place = KnowledgeFolderPlace.describe(url) {
-                            Text(verbatim: place)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.head)
-                        }
-                    }
-                } icon: {
-                    Image(systemName: "folder.fill").foregroundStyle(ModuleTint.knowledge)
-                }
+                KnowledgeFolderLabel(url: url)
                 chooseButton("Change")
                 removeButton
             }
@@ -245,15 +236,7 @@ private struct KnowledgeSettingsForm: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            switch status {
-            case .idle, .loading:
-                ProgressView().frame(maxWidth: .infinity)
-            case let .failed(message):
-                Label(message, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-            case let .loaded(info), let .saved(info, _, _):
-                counts(info)
-            }
+            KnowledgeStatusRows(status: status) { counts($0) }
             if !indexer.unreadable.isEmpty {
                 DisclosureGroup {
                     ForEach(indexer.unreadable.keys.sorted(), id: \.self) { path in
@@ -396,13 +379,7 @@ private struct KnowledgeSettingsForm: View {
 
     @ViewBuilder
     private func counts(_ info: KnowledgeStatusInfo) -> some View {
-        LabeledContent("Documents") { Text(info.counts.ready, format: .number) }
-        if info.counts.failed > 0 {
-            LabeledContent("Failed") { Text(info.counts.failed, format: .number) }
-        }
-        if info.counts.missing > 0 {
-            LabeledContent("Missing") { Text(info.counts.missing, format: .number) }
-        }
+        KnowledgeCountRows(counts: info.counts)
         if let read = info.folder?.lastManifestAt.flatMap(Date.server) {
             LabeledContent("Last read") {
                 Text(verbatim: lastRead(read, device: info.folder?.lastManifestDevice))
@@ -426,6 +403,38 @@ private struct KnowledgeSettingsForm: View {
         let cardsWaiting = writesCards ? info.cardCounts?.pending ?? 0 : 0
         let server = info.working ?? info.counts.pending + cardsWaiting
         indexer.work.update(remaining: indexer.waiting + server, atLeast: indexer.readingAll?.total ?? 0)
+    }
+}
+
+/// The server's status in a section: a spinner until it's there, why it isn't, or `content`'s rows.
+struct KnowledgeStatusRows<Content: View>: View {
+    let status: LoadState<KnowledgeStatusInfo>
+    @ViewBuilder let content: (KnowledgeStatusInfo) -> Content
+
+    var body: some View {
+        switch status {
+        case .idle, .loading:
+            ProgressView().frame(maxWidth: .infinity)
+        case let .failed(message):
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        case let .loaded(info), let .saved(info, _, _):
+            content(info)
+        }
+    }
+}
+
+/// How many documents there are; those not read yet, failed and missing only when there are some.
+struct KnowledgeCountRows: View {
+    let counts: KnowledgeStatusInfo.Counts
+    /// Files on the server no device has read yet.
+    var unread = 0
+
+    var body: some View {
+        LabeledContent("Documents") { Text(counts.ready, format: .number) }
+        if unread > 0 { LabeledContent("Not read yet") { Text(unread, format: .number) } }
+        if counts.failed > 0 { LabeledContent("Failed") { Text(counts.failed, format: .number) } }
+        if counts.missing > 0 { LabeledContent("Missing") { Text(counts.missing, format: .number) } }
     }
 }
 
@@ -459,11 +468,16 @@ private extension KnowledgeFolderError {
 }
 
 /// Where a folder is, for people.
-nonisolated enum KnowledgeFolderPlace {
-    /// "iCloud Drive › Family" for a folder in iCloud Drive (its own name left out), else the name
-    /// of the folder it's in; nil for iCloud Drive itself and the top of a disk.
+enum KnowledgeFolderPlace {
+    /// "iCloud Drive › Family" for a folder in iCloud Drive (its own name left out), "On My iPhone ›
+    /// Family" for one on an iPhone or iPad, else the name of the folder it's in; nil for iCloud Drive
+    /// itself and the top of a disk.
     static func describe(_ folder: URL) -> String? {
         let parts = folder.standardizedFileURL.pathComponents
+        if let top = deviceStorage(parts) {
+            guard top < parts.count - 1 else { return nil }
+            return ([onMyDevice] + parts[(top + 1)..<(parts.count - 1)]).joined(separator: " › ")
+        }
         if let drive = parts.lastIndex(of: "com~apple~CloudDocs"), drive > 0, parts[drive - 1] == "Mobile Documents" {
             guard drive < parts.count - 1 else { return nil }
             return (["iCloud Drive"] + parts[(drive + 1)..<(parts.count - 1)]).joined(separator: " › ")
@@ -471,5 +485,22 @@ nonisolated enum KnowledgeFolderPlace {
         let parent = folder.standardizedFileURL.deletingLastPathComponent()
         guard parent.path != "/", parent.path != folder.standardizedFileURL.path else { return nil }
         return FileManager.default.displayName(atPath: parent.path)
+    }
+
+    /// Where *On My iPhone* (or an app's folder in it) begins in a path on iOS; its folders' own names
+    /// say nothing to people.
+    static func deviceStorage(_ parts: [String]) -> Int? {
+        guard let containers = parts.firstIndex(of: "Containers") else { return nil }
+        return parts.indices.dropFirst(containers).first { index in
+            parts[index] == "File Provider Storage"
+                || parts[index] == "Documents" && UUID(uuidString: parts[index - 1]) != nil
+        }
+    }
+
+    private static var onMyDevice: String {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad { return String(localized: "On My iPad") }
+        #endif
+        return String(localized: "On My iPhone")
     }
 }

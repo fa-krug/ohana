@@ -23,7 +23,10 @@ export const sqlite = new Database(dbPath);
 sqlite.pragma("busy_timeout = 30000");
 sqlite.pragma("journal_mode = WAL");
 sqlite.pragma("foreign_keys = ON");
-sqlite.pragma("synchronous = NORMAL");
+// FULL: a commit is on the disk when it returns. The app puts a file's original in the trash once the
+// server says it has it, and the worker deletes contents a commit made unneeded: with NORMAL a power
+// cut takes the last commits back. One fsync per write (a few ms at most), no cost for reads.
+sqlite.pragma("synchronous = FULL");
 sqlite.pragma("cache_size = -64000"); // 64 MB page cache (negative = KiB)
 sqlite.pragma("mmap_size = 268435456"); // 256 MB memory-mapped I/O
 sqlite.pragma("temp_store = MEMORY");

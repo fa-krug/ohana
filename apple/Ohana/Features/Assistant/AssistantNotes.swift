@@ -2,7 +2,8 @@ import CryptoKit
 import Foundation
 
 // The assistant's notes in the family's knowledge folder (server: lib/assistant/tools/notes.ts),
-// like its Reminders tools (AssistantReminders.swift). The server never holds a file: every
+// like its Reminders tools (AssistantReminders.swift), for families whose files aren't on the server
+// (there the assistant writes notes itself): every
 // message names the folder linked on this device (`knowledgeFolder`), and the notes the assistant
 // writes or changes (`AssistantNotesEdit`, Markdown files) are written here, once the user says
 // so (`AssistantNotesApply`), queued for the index, then answered with each op's result.

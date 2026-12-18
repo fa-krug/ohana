@@ -46,6 +46,9 @@ export interface ServerInfo {
   push: { relay: string } | null;
   /** Public and school holidays can be imported (HOLIDAYS_URL isn't empty). */
   holidays: boolean;
+  /** The family's files can be kept on the server (/knowledge/files; with the module knowledge on):
+   *  an older server lacks this, and the app then keeps to a linked folder. */
+  files: boolean;
 }
 
 export function serverInfo(env: Record<string, string | undefined> = process.env): ServerInfo {
@@ -57,6 +60,7 @@ export function serverInfo(env: Record<string, string | undefined> = process.env
     modules: enabledModules(env),
     push: relay ? { relay } : null,
     holidays: holidaysUrl(env) !== null,
+    files: moduleEnabled("knowledge", env),
   };
 }
 
