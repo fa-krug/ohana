@@ -1,0 +1,2 @@
+# Field names, not a key: lib/maintenance/s3/config.ts names the backup storage's settings (the values are sealed in the database).
+953dc144366023b93e5a002a79e3630fb67009e8:server/lib/maintenance/s3/config.ts:generic-api-key:121
