@@ -51,6 +51,31 @@ const SETTING_LABELS: Labels = {
 
 const REQUIRED = ["endpoint", "bucket", "accessKeyId", "secretAccessKey"] as const;
 
+/** The storage's address: http(s), without keys or a query. */
+function checkedEndpoint(text: string, labels: Labels): URL {
+  let endpoint: URL;
+  try {
+    endpoint = new URL(text);
+  } catch {
+    throw new Error(`${labels.endpoint} must be an address like https://s3.example.com`);
+  }
+  if (endpoint.protocol !== "https:" && endpoint.protocol !== "http:") {
+    throw new Error(`${labels.endpoint} must start with https://`);
+  }
+  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error(`${labels.endpoint} must be only the service's address, without keys or a query`);
+  }
+  return endpoint;
+}
+
+/** The encryption key's bytes; null without one. */
+function checkedEncryptionKey(text: string, labels: Labels): Buffer | null {
+  if (!text) return null;
+  const key = encryptionKeyBytes(text);
+  if (!key) throw new Error(`${labels.encryptionKey} must be 32 random bytes: openssl rand -base64 32`);
+  return key;
+}
+
 /** The settings, or null when the backup isn't set up at all. Throws, without naming a secret's
  *  value, when only a part is set or something can't be right. `keyCounts`: an encryption key alone
  *  is half a setup (from the environment: whoever made one believes there is a backup); in the app's
@@ -61,29 +86,14 @@ export function makeBackupConfig(input: BackupS3Input, labels: Labels, keyCounts
   if (missing.length === REQUIRED.length && !(keyCounts && value("encryptionKey"))) return null;
   if (missing.length) throw new Error(`The backup isn't set up completely: ${missing.map((k) => labels[k]).join(", ")} missing`);
 
-  let endpoint: URL;
-  try {
-    endpoint = new URL(value("endpoint"));
-  } catch {
-    throw new Error(`${labels.endpoint} must be an address like https://s3.example.com`);
-  }
-  if (endpoint.protocol !== "https:" && endpoint.protocol !== "http:") {
-    throw new Error(`${labels.endpoint} must start with https://`);
-  }
-  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
-    throw new Error(`${labels.endpoint} must be only the service's address, without keys or a query`);
-  }
+  const endpoint = checkedEndpoint(value("endpoint"), labels);
   const bucket = value("bucket");
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(bucket)) throw new Error(`${labels.bucket} isn't a bucket's name`);
   const prefix = value("prefix").replace(/^\/+|\/+$/g, "");
   if (prefix.split("/").some((part) => part === "." || part === ".." || (!part && prefix))) {
     throw new Error(`${labels.prefix} must be a plain folder like ohana`);
   }
-  let encryptionKey: Buffer | null = null;
-  if (value("encryptionKey")) {
-    encryptionKey = encryptionKeyBytes(value("encryptionKey"));
-    if (!encryptionKey) throw new Error(`${labels.encryptionKey} must be 32 random bytes: openssl rand -base64 32`);
-  }
+  const encryptionKey = checkedEncryptionKey(value("encryptionKey"), labels);
   return {
     endpoint: `${endpoint.origin}${endpoint.pathname.replace(/\/+$/, "")}`,
     bucket,

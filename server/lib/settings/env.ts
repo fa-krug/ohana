@@ -19,6 +19,26 @@ export interface TakeOverResult {
   ignored: string[];
 }
 
+/** One variable's value into its setting, unless it is the default: whether it was taken over, is
+ *  invalid (warned about) or stays as it is. */
+function takeOver(
+  db: Db, leaf: (typeof LEAVES)[number], raw: string, now: Date, warn: ((msg: string) => void) | null,
+): "imported" | "invalid" | "set" {
+  const fromEnv = leaf.fromEnv!(raw);
+  const checked = fromEnv === undefined ? null : checkLeaf(leaf, fromEnv);
+  if (!checked?.ok) {
+    warn?.(`${leaf.env} isn't valid (${checked && !checked.ok ? checked.message : "not a number"}) and isn't taken over: set it in the app`);
+    return "invalid";
+  }
+  if (JSON.stringify(checked.value) === JSON.stringify(getPath(DEFAULT_SETTINGS, leaf.key))) return "set";
+  const value = leaf.secret && typeof checked.value === "string" ? getSecretBox().seal(checked.value) : checked.value;
+  const inserted = db.insert(settingsTable)
+    .values({ key: leaf.key, value: JSON.stringify(value), updatedAt: now, updatedById: null })
+    .onConflictDoNothing()
+    .run();
+  return inserted.changes > 0 ? "imported" : "set";
+}
+
 export function takeOverEnvironment(
   db: Db,
   opts: { env?: Env; now?: Date; log?: (msg: string) => void; warn?: ((msg: string) => void) | null } = {},
@@ -37,25 +57,12 @@ export function takeOverEnvironment(
     if (raw === undefined) continue;
     // Empty meant "not set", except for the services, where it turned them off.
     if (raw.trim() === "" && !leaf.key.startsWith("services.")) continue;
-    if (!existing.has(leaf.key)) {
-      const fromEnv = leaf.fromEnv(raw);
-      const checked = fromEnv === undefined ? null : checkLeaf(leaf, fromEnv);
-      if (!checked?.ok) {
-        warn?.(`${leaf.env} isn't valid (${checked && !checked.ok ? checked.message : "not a number"}) and isn't taken over: set it in the app`);
-        continue;
-      }
-      if (JSON.stringify(checked.value) !== JSON.stringify(getPath(DEFAULT_SETTINGS, leaf.key))) {
-        const value = leaf.secret && typeof checked.value === "string" ? getSecretBox().seal(checked.value) : checked.value;
-        const inserted = db.insert(settingsTable)
-          .values({ key: leaf.key, value: JSON.stringify(value), updatedAt: now, updatedById: null })
-          .onConflictDoNothing()
-          .run();
-        if (inserted.changes > 0) {
-          result.imported.push(leaf.env);
-          log(`${where(leaf.env)}; the environment value was taken over and is no longer read`);
-          continue;
-        }
-      }
+    const taken = existing.has(leaf.key) ? "set" : takeOver(db, leaf, raw, now, warn);
+    if (taken === "invalid") continue;
+    if (taken === "imported") {
+      result.imported.push(leaf.env);
+      log(`${where(leaf.env)}; the environment value was taken over and is no longer read`);
+      continue;
     }
     result.ignored.push(leaf.env);
     warn?.(`${leaf.env} is set in the environment but no longer read: ${where(leaf.env).replace(/^\S+ /, "it ")}; remove it from the environment`);
