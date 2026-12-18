@@ -7,7 +7,7 @@
 // imports run in the worker (import-queue.ts); previewImport reads a page without the AI.
 //
 // Pages and photos are fetched with the net that never reaches private addresses (also not
-// with AI_ALLOW_PRIVATE_ENDPOINT, which is only for the model), with timeouts and size limits.
+// with the settings' `services.aiAllowPrivateEndpoint`, which is only for the model), with timeouts and size limits.
 // A photo that can't be had never fails the import.
 
 import { z } from "zod";

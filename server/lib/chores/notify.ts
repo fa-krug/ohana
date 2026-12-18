@@ -1,4 +1,4 @@
-// "A chore is due" (the worker, every WORKER_TICK_SECONDS): every chore with subscribers, each
+// "A chore is due" (the worker, every `advanced.workerTickSeconds`): every chore with subscribers, each
 // of its days due today or yesterday (server-local, like lib/notifications/daily.ts), once its
 // due moment (its time, else when its part of the day starts, the family's day parts) has passed but not more than
 // DUE_WINDOW_MS ago, while it isn't done and wasn't told before (`chore_notified`): a push to

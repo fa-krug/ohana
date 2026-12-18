@@ -15,6 +15,7 @@ import { SearchRunner } from "@/lib/appointments/runner";
 import { createChannel } from "@/lib/notifications/channels";
 import type { AppointmentSource, CollectOutcome, NormalizedResult } from "@/lib/appointments/sources/types";
 import { homeAddressSchema, setHomeAddress } from "@/lib/families/home";
+import { overrideSettings } from "@/lib/settings/current";
 
 const MIN = 60 * 1000;
 const input = (over: Record<string, unknown> = {}) =>
@@ -43,7 +44,7 @@ let viewer: { id: string };
 let family: { id: string };
 
 beforeEach(() => {
-  process.env.SCHEDULE_JITTER_PERCENT = "0";
+  overrideSettings({ advanced: { scheduleJitterPercent: 0 } });
   db = createTestDb();
   editor = makeUser(db);
   viewer = makeUser(db);

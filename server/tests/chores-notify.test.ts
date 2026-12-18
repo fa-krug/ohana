@@ -18,6 +18,8 @@ import { openPayload } from "@/lib/push/payload";
 import type { RelayClient, RelayMessage } from "@/lib/push/relay";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 let db: Db;
 let annaId: string;
@@ -79,7 +81,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 describe("dueMoment", () => {
@@ -219,7 +221,7 @@ describe("choreNotifications", () => {
 
   it("does nothing with the module off", async () => {
     chore({ time: "18:00" });
-    process.env.DISABLED_MODULES = "chores";
+    overrideSettings({ modules: { disabled: ["chores"] } });
     expect(await run(TODAY, "18:00")).toEqual([]);
     expect(relay.messages).toEqual([]);
     expect(db.select().from(schema.choreNotified).all()).toEqual([]);

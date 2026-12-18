@@ -276,3 +276,4 @@ export * from "./schema/knowledge";
 export * from "./schema/health";
 export * from "./schema/backup";
 export * from "./schema/push-files";
+export * from "./schema/settings";

@@ -1,7 +1,7 @@
 // The worker's daily notifications (phase 7), one check per family:
 //
 // - coverage_gap: weekdays in the next 14 days that need cover (e.g. a day-care closure) but
-//   have none. One message listing them, at most once a day (from NOTIFY_HOUR), and only when
+//   have none. One message listing them, at most once a day (from the settings' `notifications.notifyHour`), and only when
 //   a day is among them that wasn't notified before: the days already told about are kept
 //   (and dropped once covered, so a day that loses its cover again is told again).
 //
@@ -17,6 +17,7 @@ import type { Sender } from "./index";
 import { familyLocale, translator } from "./locale";
 import { notifyEvent, readState, writeState } from "./prefs";
 import type { RelayClient } from "@/lib/push/relay";
+import { serverSettings } from "@/lib/settings/current";
 
 export const COVERAGE_DAYS = 14;
 
@@ -102,13 +103,11 @@ export async function checkCoverage(
   return sent ? days : [];
 }
 
-/** Hour of day (server time) from which the coverage check runs. */
-const NOTIFY_HOUR = Number(process.env.NOTIFY_HOUR ?? 7);
-
 /** One worker tick: the due checks of every family. A failing family doesn't stop the others. */
 export async function dailyNotifications(db: Db, now: Date): Promise<void> {
   const hour = now.getHours();
-  if (hour < NOTIFY_HOUR) return;
+  // From the settings' hour of day (server time) on.
+  if (hour < serverSettings().notifications.notifyHour) return;
   for (const { id } of db.select({ id: families.id }).from(families).all()) {
     try {
       await checkCoverage(db, id, now);

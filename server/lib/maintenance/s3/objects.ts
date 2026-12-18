@@ -1,4 +1,4 @@
-// Where things are in the bucket, below BACKUP_S3_PREFIX:
+// Where things are in the bucket, below the settings' prefix:
 //
 //   not encrypted     media/<path below MEDIA_ROOT>          e.g. media/recipes/12_1700000000000.webp
 //                     db/ohana-YYYY-MM-DD.db, db/ohana-YYYY-MM-DDTHHMM.db (copies.ts)

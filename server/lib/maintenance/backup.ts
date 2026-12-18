@@ -30,7 +30,7 @@ export function newestBackup(dir: string): string | null {
 /**
  * Writes a consistent copy of the live database (SQLite's online backup, safe while the
  * app writes) to `dir`/ohana-YYYY-MM-DD.db and keeps the newest `keep` copies. The copy
- * gets its name once it is complete. Off-site: lib/maintenance/s3/ (BACKUP_S3_*), or a job on the
+ * gets its name once it is complete. Off-site: lib/maintenance/s3/ (the server's settings), or a job on the
  * host that copies this folder elsewhere.
  */
 export async function backupDatabase(

@@ -1,6 +1,6 @@
-// GET /api/v1/server's data and DISABLED_MODULES: the family API's 404, the assistant's tools.
+// GET /api/v1/server's data and the turned-off modules (settings `modules.disabled`): the family API's 404, the assistant's tools.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFamilyApi } from "@/lib/api/family-api";
 import { handleDisabledModules } from "@/lib/api/disabled-modules";
 import { createToken } from "@/lib/auth/tokens";
@@ -10,24 +10,29 @@ import { API_VERSION, enabledModules, moduleOfFamilyPath, serverInfo, serverVers
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import pkg from "../package.json";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
+import { settingsWith } from "@/lib/settings/schema";
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
+  vi.unstubAllEnvs();
 });
 
 describe("server info", () => {
   it("lists every module by default", () => {
-    expect(enabledModules({})).toEqual(["calendar", "finance", "meals", "appointments", "chores", "assistant", "knowledge", "health"]);
+    expect(enabledModules()).toEqual(["calendar", "finance", "meals", "appointments", "chores", "assistant", "knowledge", "health"]);
   });
 
-  it("leaves out the turned-off modules, never the calendar, ignoring unknown names", () => {
-    expect(enabledModules({ DISABLED_MODULES: " Appointments, assistant ,calendar,unknown" })).toEqual(["calendar", "finance", "meals", "chores", "knowledge", "health"]);
+  it("leaves out the turned-off modules, never the calendar", () => {
+    expect(enabledModules(settingsWith({ modules: { disabled: ["appointments", "assistant"] } }))).toEqual(["calendar", "finance", "meals", "chores", "knowledge", "health"]);
   });
 
   it("reports the version from OHANA_VERSION, else package.json", () => {
     expect(serverVersion({})).toBe(pkg.version);
     expect(serverVersion({ OHANA_VERSION: "1.2.3" })).toBe("1.2.3");
-    expect(serverInfo({ OHANA_VERSION: "1.2.3", DISABLED_MODULES: "meals" })).toEqual({
+    vi.stubEnv("OHANA_VERSION", "1.2.3");
+    expect(serverInfo(settingsWith({ modules: { disabled: ["meals"] } }))).toEqual({
       name: "Ohana",
       version: "1.2.3",
       apiVersion: API_VERSION,
@@ -36,7 +41,7 @@ describe("server info", () => {
       holidays: true,
       files: true,
     });
-    expect(serverInfo({ DISABLED_MODULES: "knowledge" }).files).toBe(false);
+    expect(serverInfo(settingsWith({ modules: { disabled: ["knowledge"] } })).files).toBe(false);
   });
 
   it("knows which module a family API path belongs to", () => {
@@ -69,7 +74,7 @@ describe("turned-off modules", () => {
   it("answers their routes with 404", async () => {
     const { get } = setup();
     expect((await get("/finance")).status).toBe(200);
-    process.env.DISABLED_MODULES = "finance";
+    overrideSettings({ modules: { disabled: ["finance"] } });
     const res = await get("/finance");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "This module is turned off on this server" });
@@ -79,7 +84,7 @@ describe("turned-off modules", () => {
     const names = () => toolsFor({ writes: true, search: false }).map((t) => t.function.name);
     const all = names();
     expect(all.some((n) => n.includes("transaction"))).toBe(true);
-    process.env.DISABLED_MODULES = "finance,meals,appointments";
+    overrideSettings({ modules: { disabled: ["finance", "meals", "appointments"] } });
     const fewer = names();
     expect(fewer.length).toBeLessThan(all.length);
     expect(fewer.some((n) => n.includes("transaction"))).toBe(false);

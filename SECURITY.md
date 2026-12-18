@@ -18,5 +18,5 @@ updated (see [docs/self-hosting.md](docs/self-hosting.md#updating)).
 ## For people running a server
 
 - Serve Ohana over HTTPS only and keep `AUTH_SECRET` (and `ENCRYPTION_KEY`) secret.
-- Leave `AI_ALLOW_PRIVATE_ENDPOINT` off unless your AI model runs on your own network.
+- Leave private AI endpoints off (*Settings → Administration → Services*) unless your AI model runs on your own network.
 - Copy the backups off the machine; they contain everything.

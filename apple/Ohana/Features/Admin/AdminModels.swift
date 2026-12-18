@@ -155,3 +155,21 @@ struct AdminSetupLinkItem: Identifiable {
     let isNew: Bool
     var id: String { url }
 }
+
+/// Administration's sections.
+enum AdminTab: String, Hashable, CaseIterable {
+    case users, families, server
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .users: "Users"
+        case .families: "Families"
+        case .server: "Server"
+        }
+    }
+
+    /// The server's settings only for administrators outside the demo.
+    static func shown(account: UserAccount?, isDemo: Bool) -> [AdminTab] {
+        ServerSettingsAccess.isShown(account: account, isDemo: isDemo) ? allCases : [.users, .families]
+    }
+}

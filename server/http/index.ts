@@ -3,6 +3,9 @@ import { serve } from "@hono/node-server";
 import { dirname, join } from "node:path";
 import { db, getDbPath, sqlite } from "../lib/db/client";
 import { enabledModules, serverVersion } from "../lib/server-info";
+import { manageTimeZone } from "../lib/settings/current";
+import { takeOverEnvironment } from "../lib/settings/env";
+import { getSettings } from "../lib/settings/store";
 import { FILES_STATE_FILE, checkFilesState, rememberFilesState } from "../lib/knowledge/files/watermark";
 import { createApp } from "./app";
 
@@ -24,6 +27,16 @@ const noteFilesState = (note: (d: typeof db, file: string) => unknown) => {
     console.error("[files] the state of the files can't be noted:", err);
   }
 };
+// The settings live in the database (Settings → Administration); environment variables of settings
+// from before are taken over once (lib/settings/env.ts). The time zone follows them.
+try {
+  takeOverEnvironment(db);
+  getSettings(db, { force: true });
+} catch (err) {
+  console.error("[settings] can't be read (are the migrations applied?):", err);
+}
+manageTimeZone();
+
 noteFilesState(checkFilesState);
 setInterval(() => noteFilesState(rememberFilesState), FILES_STATE_MS).unref();
 

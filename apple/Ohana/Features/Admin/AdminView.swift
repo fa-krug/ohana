@@ -1,15 +1,10 @@
 import SwiftUI
 
-/// Administration (the web's /admin): users and families, for administrators. Pushed from the
-/// settings; a sheet while the account has no family (`AdminSheet`).
+/// Administration (the web's /admin): users, families and the server's settings, for
+/// administrators. Pushed from the settings; a sheet while the account has no family (`AdminSheet`).
 struct AdminView: View {
-    enum Tab: String, Hashable, CaseIterable {
-        case users, families
-        var title: LocalizedStringKey { self == .users ? "Users" : "Families" }
-    }
-
     @Environment(AppModel.self) private var app
-    @State private var tab: Tab = .users
+    @State private var tab: AdminTab = .users
 
     var body: some View {
         Group {
@@ -17,6 +12,7 @@ struct AdminView: View {
                 switch tab {
                 case .users: AdminUsersView()
                 case .families: AdminFamiliesView()
+                case .server: ServerSettingsView()
                 }
             } else {
                 ContentUnavailableView("Administrators only", systemImage: "lock",
@@ -27,7 +23,7 @@ struct AdminView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Section", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
+                    ForEach(AdminTab.shown(account: app.me, isDemo: app.isDemo), id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .fixedSize()

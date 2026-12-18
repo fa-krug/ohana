@@ -19,10 +19,12 @@ import { MAX_SUGGESTIONS, NO_REMINDERS, resolveSuggestion } from "@/lib/assistan
 import { addPerson } from "@/lib/families/people";
 import { AI, type AssistantTest, assistantTest, BASE, configure, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 let current: AssistantTest[] = [];
 afterEach(async () => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
   await Promise.all(current.map((t) => t.stop()));
   current = [];
 });
@@ -160,7 +162,7 @@ describe("POST /ai/letter", () => {
     const t = setup();
     await configure(t);
     const handler = createFamilyApi([handleDisabledModules, handleAi(t.env)], { db: t.db, appUrl: "http://ohana.test" });
-    process.env.DISABLED_MODULES = "assistant";
+    overrideSettings({ modules: { disabled: ["assistant"] } });
     const res = await handler(
       new Request(`${BASE}${t.ai}/letter`, {
         method: "POST",

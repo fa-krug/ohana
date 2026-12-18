@@ -24,6 +24,8 @@ import type { RelayClient, RelayMessage } from "@/lib/push/relay";
 import { BASE, type AssistantTest, assistantTest, configure, fakeFetch, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { MOCK_PNG } from "@/lib/test/mock-ai";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 type Res = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -84,7 +86,7 @@ afterEach(async () => {
   await Promise.all(runners.map((r) => r.stop(2000)));
   runners = [];
   delete process.env.MEDIA_ROOT;
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
   rmSync(dir, { recursive: true, force: true });
   await Promise.all(tests.map((t) => t.stop()));
   tests = [];
@@ -291,7 +293,7 @@ describe("background imports", () => {
     const { t, call, runner } = setup();
     await configure(t);
     await call("POST", IMPORT, { url: PAGE_URL, background: true });
-    process.env.DISABLED_MODULES = "assistant";
+    overrideSettings({ modules: { disabled: ["assistant"] } });
     expect(await call("POST", IMPORT, { url: PAGE_URL, background: true })).toEqual({
       status: 404,
       data: { error: "The assistant is turned off on this server" },

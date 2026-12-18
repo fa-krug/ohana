@@ -17,6 +17,8 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { createApp } from "@/http/app";
 import { makeFamily } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const ORIGIN = "http://localhost:3000";
 const app = createApp({ db });
@@ -26,7 +28,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 /** A browser: keeps the cookies it is given, sends same-origin JSON posts. */
@@ -192,12 +194,12 @@ describe("the HTTP server", () => {
     const get = (path: string) => app.request(`/api/v1/families/${family.id}${path}`, { headers: { authorization: `Bearer ${token}` } });
     expect((await get("/finance")).status).toBe(200);
     expect((await get("/recipes")).status).toBe(200);
-    process.env.DISABLED_MODULES = "finance,meals";
+    overrideSettings({ modules: { disabled: ["finance", "meals"] } });
     expect((await get("/finance")).status).toBe(404);
     expect((await get("/recipes")).status).toBe(404);
     expect((await get("/meals/status")).status).toBe(404);
     expect((await (await app.request("/api/v1/server")).json()).modules).toEqual(["calendar", "appointments", "chores", "assistant", "knowledge", "health"]);
-    delete process.env.DISABLED_MODULES;
+    resetSettings();
   });
 
   it("signs the browser out", async () => {

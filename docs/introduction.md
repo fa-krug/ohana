@@ -93,7 +93,7 @@ Ready to try it? Go to the [quick start](/quickstart).
   pick and **notify** you when one shows up (or only when it's earlier than the last one).
 - Booked appointments go into the calendar.
 - Doctolib and jameda are German services: if you live elsewhere, turn the module off
-  (`DISABLED_MODULES=appointments`).
+  (*Settings → Administration → Modules*).
 
 ## Letters
 
@@ -162,9 +162,9 @@ English and German, in the app and on the server's pages.
 
 ## Modules you don't need
 
-Every module except the calendar can be turned off per server, e.g.
-`DISABLED_MODULES=appointments,finance`. It disappears from the app, its API answers 404, the
-worker skips its jobs and the assistant loses its tools. The data stays; removing the setting
+Every module except the calendar can be turned off per server, by an administrator in the app
+(*Settings → Administration → Modules*). It disappears from the app, its API answers 404, the
+worker skips its jobs and the assistant loses its tools. The data stays; turning it on again
 brings it back.
 
 ## Where it comes from

@@ -32,6 +32,9 @@ import { openPayload } from "@/lib/push/payload";
 import type { RelayClient, RelayMessage } from "@/lib/push/relay";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
+import { settingsWith } from "@/lib/settings/schema";
 
 const BASE = "http://ohana.test/api/v1";
 const TODAY = "2026-11-02"; // a Monday
@@ -52,7 +55,7 @@ beforeEach(() => {
   familyId = makeFamily(db, anna.id, [{ userId: ben.id, role: "viewer" }]).id;
   maxId = addPerson(db, { id: anna.id }, familyId, { name: "Max", birthday: "2016-11-06" }, NOW).person.id;
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => resetSettings());
 
 const event = (input: EventInput) => createEvent(db, familyId, input, {}, NOW);
 
@@ -349,7 +352,7 @@ describe("sendWeeklyDigest", () => {
 });
 
 describe("weeklyDigests (the worker)", () => {
-  it("sends on DIGEST_WEEKDAY from DIGEST_HOUR, geocoding first", async () => {
+  it("sends on the settings' weekday from their hour, geocoding first", async () => {
     channel();
     clashes();
     const lookups: string[] = [];
@@ -358,24 +361,24 @@ describe("weeklyDigests (the worker)", () => {
       return null;
     };
     event({ date: "2026-11-03", start: "12:00", title: "Lunch", location: "Café Kranzler" });
-    const env = { DIGEST_WEEKDAY: "0", DIGEST_HOUR: "18" };
+    const settings = settingsWith({ notifications: { digestWeekday: 0, digestHour: 18 } });
     const sunday = (hour: number) => new Date(2026, 10, 1, hour); // local time, a Sunday
-    await weeklyDigests(db, sunday(17), { send, lookup, env });
+    await weeklyDigests(db, sunday(17), { send, lookup, settings });
     expect(sent).toEqual([]);
     expect(lookups).toEqual(["Café Kranzler"]); // the daily geocoding runs at any hour
-    await weeklyDigests(db, sunday(18), { send, lookup, env });
+    await weeklyDigests(db, sunday(18), { send, lookup, settings });
     expect(sent).toHaveLength(1);
-    await weeklyDigests(db, sunday(19), { send, lookup, env });
+    await weeklyDigests(db, sunday(19), { send, lookup, settings });
     expect(sent).toHaveLength(1);
     // Monday: no digest.
-    await weeklyDigests(db, new Date(2026, 10, 2, 19), { send, lookup, env });
+    await weeklyDigests(db, new Date(2026, 10, 2, 19), { send, lookup, settings });
     expect(sent).toHaveLength(1);
   });
 
-  it("reads its schedule from the environment", () => {
-    expect(digestSchedule({})).toEqual({ weekday: 0, hour: 18 });
-    expect(digestSchedule({ DIGEST_WEEKDAY: "5", DIGEST_HOUR: "7" })).toEqual({ weekday: 5, hour: 7 });
-    expect(digestSchedule({ DIGEST_WEEKDAY: "9", DIGEST_HOUR: "x" })).toEqual({ weekday: 0, hour: 18 });
+  it("reads its schedule from the settings", () => {
+    expect(digestSchedule()).toEqual({ weekday: 0, hour: 18 });
+    overrideSettings({ notifications: { digestWeekday: 5, digestHour: 7 } });
+    expect(digestSchedule()).toEqual({ weekday: 5, hour: 7 });
   });
 });
 
@@ -459,7 +462,7 @@ describe("refreshPlaces", () => {
     expect(db.select().from(schema.geoPlaces).all()).toEqual([]);
   });
 
-  it("is off with DIGEST_GEOCODE=0, and the digest then ignores the cache", async () => {
+  it("is off with the settings' digestGeocode false, and the digest then ignores the cache", async () => {
     setHome();
     event({ date: "2026-11-03", start: "09:00", end: "10:00", title: "A", location: "School", person: "Anna" });
     event({ date: "2026-11-03", start: "10:05", end: "11:00", title: "B", location: "Potsdam", person: "Anna" });
@@ -469,7 +472,7 @@ describe("refreshPlaces", () => {
     });
     expect(buildDigest(db, familyId, TODAY).issues[0]).toMatchObject({ kind: "tight_transfer", severity: "conflict" });
 
-    vi.stubEnv("DIGEST_GEOCODE", "0");
+    overrideSettings({ notifications: { digestGeocode: false } });
     const off = fake();
     expect(await refreshPlaces(db, familyId, TODAY, { lookup: off.lookup, now: new Date(NOW.getTime() + 400 * DAY_MS) })).toEqual({
       looked: 0,

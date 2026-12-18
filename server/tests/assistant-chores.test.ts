@@ -11,12 +11,14 @@ import { choreSubscriberIds, getChoreRow, listChores, occurrenceDone } from "@/l
 import { addPerson } from "@/lib/families/people";
 import { type AssistantTest, assistantTest } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 let current: AssistantTest[] = [];
 afterEach(async () => {
   await Promise.all(current.map((t) => t.stop()));
   current = [];
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 const TODAY = "2026-11-02";
@@ -198,7 +200,7 @@ describe("chore tools", () => {
     expect(names(true)).toEqual(expect.arrayContaining(["get_chores", "add_chore", "update_chore", "remove_chore", "set_chore_done"]));
     expect(names(false)).toContain("get_chores");
     expect(names(false)).not.toContain("add_chore");
-    process.env.DISABLED_MODULES = "chores";
+    overrideSettings({ modules: { disabled: ["chores"] } });
     expect(names(true).some((n) => n.includes("chore"))).toBe(false);
   });
 });

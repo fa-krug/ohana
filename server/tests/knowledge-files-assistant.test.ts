@@ -16,6 +16,8 @@ import { searchKnowledge } from "@/lib/knowledge/search";
 import { type AssistantTest, assistantTest, configure, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { filesCaller, filesOnDisk, mediaFolder, sha } from "@/lib/test/files";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const F = "/knowledge/files";
 const CONTEXT = { today: "2026-11-02", year: 2026, lang: "en", page: "overview" };
@@ -33,7 +35,7 @@ beforeEach(() => {
 afterEach(async () => {
   await t.stop();
   media.clean();
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -306,7 +308,7 @@ describe("files: which tools a chat gets", () => {
     expect(names({ filesOnServer: true, writes: false })).toEqual(["list_knowledge_files"]);
     expect(names({ filesOnServer: true, knowledge: false })).toEqual([]);
     expect(names({ knowledgePages: true })).toEqual(["view_knowledge_pages"]);
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect(names({ filesOnServer: true, knowledgePages: true })).toEqual([]);
   });
 

@@ -1,121 +1,75 @@
 # Configuration reference
 
-Ohana is configured with environment variables. With the provided `docker-compose.yml` they go
-into `.env` next to it ([.env.example](../.env.example)); both containers read the same file.
-Only `APP_URL` and `AUTH_SECRET` are required. Developers running from source use
-`server/.env` ([server/.env.example](../server/.env.example)), where the defaults below marked
-*(source)* apply.
+Ohana keeps only its secrets and what the server needs before it can open its database in the
+**environment**. Everything else is a **server setting** that administrators change in the app,
+*Settings → Administration* (*Verwaltung*), and that applies within seconds, in the server and the
+worker, without a restart.
 
-## Required
+## Environment
 
-| Variable | Default | |
-| --- | --- | --- |
-| `APP_URL` | — | The public address with scheme, e.g. `https://ohana.example.com`. Used for links in invites, setup links and notifications; passkeys are bound to its host; cookies are `Secure` when it starts with `https://`. |
-| `AUTH_SECRET` | — | A long random secret (`openssl rand -hex 32`). Signs the sign-in cookies and, unless `ENCRYPTION_KEY` is set, keys the encryption of stored secrets. The server refuses to start without it in production. **Don't change it**: stored AI keys and notification tokens would become unreadable. |
-
-## Server
+With the provided `docker-compose.yml` these go into `.env` next to it
+([.env.example](../.env.example)); both containers read the same file. Only `APP_URL` and
+`AUTH_SECRET` are required. Developers running from source use `server/.env`
+([server/.env.example](../server/.env.example)), where the defaults marked *(source)* apply.
 
 | Variable | Default | |
 | --- | --- | --- |
+| `APP_URL` | — | **Required.** The public address with scheme, e.g. `https://ohana.example.com`. Used for links in invites, setup links and notifications; passkeys are bound to its host; cookies are `Secure` when it starts with `https://`. |
+| `AUTH_SECRET` | — | **Required.** A long random secret (`openssl rand -hex 32`). Signs the sign-in cookies and, unless `ENCRYPTION_KEY` is set, keys the encryption of stored secrets. The server refuses to start without it in production. **Don't change it**: stored AI keys, notification tokens and the backup's keys would become unreadable. |
 | `ENCRYPTION_KEY` | derived from `AUTH_SECRET` | A separate key for secrets at rest (32 random bytes, base64: `openssl rand -base64 32`). Changing it makes the stored secrets unreadable. |
-| `DISABLED_MODULES` | none | Modules turned off, comma list: `finance`, `meals`, `appointments`, `chores`, `assistant`, `knowledge`, `health`. The calendar is always on. See [Modules](/self-hosting#modules). |
+| `WEBAUTHN_RP_ID` | `APP_URL`'s host | Only to allow more than one domain for passkeys (comma list), e.g. an old domain during a move. |
+| `WEBAUTHN_ORIGIN` | `APP_URL`'s origin | The same for origins (comma list). |
 | `PORT` | `8000` (image), `3000` (source) | The port the server listens on. |
 | `HOST` | `0.0.0.0` | The address the server listens on. |
 | `DATABASE_FILE` | `/app/data/ohana.db` (image), `./data/ohana.db` (source) | The SQLite database. |
 | `MEDIA_ROOT` | `/app/data/media` (image), `./data/media` (source) | The families' documents, recipe and member photos. |
-| `TZ` | `Europe/Berlin` (compose) | Time zone of the daily jobs (backups, notifications) and of when chores are due. |
+| `BACKUP_DIR` | `/app/data/backups` (image), `./data/backups` (source) | Where the nightly database copies go. |
+| `NODE_ENV` | `production` (image) | |
+| `TZ` | `Europe/Berlin` (compose) | The container's time zone: the server's until an administrator picks another one in the app. |
 
-## Passkeys
-
-| Variable | Default | |
-| --- | --- | --- |
-| `WEBAUTHN_RP_NAME` | `Ohana` | The name passkey dialogs show. |
-| `WEBAUTHN_RP_ID` | `APP_URL`'s host | Only to allow more than one domain (comma list), e.g. an old domain during a move. |
-| `WEBAUTHN_ORIGIN` | `APP_URL`'s origin | The same for origins (comma list). |
-
-## Backups
-
-| Variable | Default | |
-| --- | --- | --- |
-| `BACKUP_DIR` | `/app/data/backups` (image) | Where the nightly database copies go. |
-| `BACKUP_KEEP` | `14` | How many to keep (in the S3-compatible storage too). `0`: none are made. |
-| `BACKUP_HOUR` | `3` | From which hour (server time) the night's backup is made. |
-| `WORKER_TICK_SECONDS` | `60` | How often the worker's housekeeping (cleanup, backup, daily notifications) runs. |
-
-The backup to S3-compatible storage, off while none of these is set
-([setup and restore](/self-hosting#backup-to-s3-compatible-storage)):
-
-| Variable | Default | |
-| --- | --- | --- |
-| `BACKUP_S3_ENDPOINT` | none | The service's address, e.g. `https://s3.eu-central-1.amazonaws.com`. |
-| `BACKUP_S3_BUCKET` | none | The bucket. |
-| `BACKUP_S3_REGION` | `us-east-1` | The bucket's region (Cloudflare R2: `auto`). |
-| `BACKUP_S3_PREFIX` | none | A folder in the bucket, e.g. `ohana`. Every server needs its own. |
-| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | none | A key that may list, read, write and delete in the bucket. |
-| `BACKUP_S3_PATH_STYLE` | `true` | `false`: `https://bucket.host/…` instead of `https://host/bucket/…`. |
-| `BACKUP_S3_ENCRYPTION_KEY` | none | Encrypts everything before it leaves the server: 32 random bytes, `openssl rand -base64 32`. **Keep a copy elsewhere**: without it the backup can't be restored. |
-
-## Notifications
-
-| Variable | Default | |
-| --- | --- | --- |
-| `PUSH_RELAY_URL` | `https://ohana-push.fa-krug.de` | The push relay for notifications to the app and for telling Finder and the Files app of changed files; empty turns both off (changed files then show within about 15 minutes while the app runs). See [Notifications to the app](/self-hosting#notifications-in-the-app). |
-| `NOTIFY_HOUR` | `7` | From this hour: days nobody covers in the next two weeks. |
-| `DIGEST_WEEKDAY` | `0` | The day of the week ahead (the weekly digest): 0 = Sunday … 6 = Saturday. |
-| `DIGEST_HOUR` | `18` | From this hour (server time) on that day the week ahead is sent. |
-| `DIGEST_GEOCODE` | on | `0` stops the worker from looking up event locations with Photon (photon.komoot.io). The week ahead's travel checks then only compare the locations' text. |
-
-## Holidays
-
-| Variable | Default | |
-| --- | --- | --- |
-| `HOLIDAYS_URL` | `https://openholidaysapi.org` | Where public and school holidays come from (OpenHolidays; only a country and a region code are sent). Empty turns the import off. The region is detected from the family's home coordinates with a reverse look-up at Photon (photon.komoot.io). See [Holidays](/self-hosting#holidays). |
-
-## Assistant
-
-| Variable | Default | |
-| --- | --- | --- |
-| `AI_ALLOW_PRIVATE_ENDPOINT` | off | `1` lets the families' AI endpoint be on a private network (Ollama, LM Studio). Web pages the assistant reads stay limited to public addresses. |
-| `ASSISTANT_TICK_MS` | `1000` | How often the worker looks for chats waiting for an answer (and for recipe imports and bank syncs). |
-| `ASSISTANT_MAX_CONCURRENT` | `4` | Answers written at once. |
-| `ASSISTANT_NOTIFY_AFTER_SECONDS` | `30` | The "assistant finished" notification is only sent for answers that took longer. |
-| `IMPORT_MAX_CONCURRENT` | `2` | Recipe imports shared from Safari run in the worker; this many at once. |
-
-## Finance
-
-| Variable | Default | |
-| --- | --- | --- |
-| `BANK_SYNC_MAX_CONCURRENT` | `4` | Bank syncs (comdirect) the worker runs at once; it looks for new ones every `ASSISTANT_TICK_MS`. |
-
-## Knowledge base
-
-| Variable | Default | |
-| --- | --- | --- |
-| `KNOWLEDGE_MAX_CONCURRENT` | `2` | Documents whose text the worker chunks for the search at once. |
-| `KNOWLEDGE_CARD_CONCURRENT` | `1` | Document cards (summary, facts) the worker has the family's AI write at once. Only for families that set up the assistant. |
-| `KNOWLEDGE_SCAN_CONCURRENT` | `1` | Scanned pages the worker has the family's AI write out at once (*Read with the assistant*, *Read Again with the Assistant*). Only for families that set up the assistant. |
-
-## Appointment searches
-
-| Variable | Default | |
-| --- | --- | --- |
-| `APPT_TICK_SECONDS` | `15` | How often due searches (and "Run now") are picked up. |
-| `APPT_MAX_CONCURRENT` | `2` | Searches running at once. |
-| `APPT_REQUEST_TIMEOUT_SECONDS` | `30` | Timeout per request to Doctolib, jameda and notification services. |
-| `APPT_RUN_LEASE_MINUTES` | `30` | A dead worker's search is free again after this. |
-| `APPT_RUN_RETENTION_DAYS` | `30` | How long the run history is kept. |
-| `SCHEDULE_JITTER_PERCENT` | `15` | ± jitter on interval schedules. |
-| `DOCTOLIB_CONCURRENCY` | `5` | Practices checked in parallel within one search. |
-| `PROFILE_CACHE_TTL_DAYS` | `7` | How long Doctolib profiles (visit motives, agendas) are cached. |
-
-## Docker Compose
-
-These are read by `docker-compose.yml` itself, not by Ohana:
+Read by `docker-compose.yml` itself, not by Ohana:
 
 | Variable | Default | |
 | --- | --- | --- |
 | `OHANA_VERSION` | `latest` | The image tag to run; `sha-<commit>` pins one version. See [Updating](/self-hosting#updating). |
 | `OHANA_PORT` | `8000` | The host port the `ohana` container is published on. |
+
+## Server settings, in the app
+
+*Settings → Administration* in the app, for administrators (the API:
+`GET`/`PATCH /api/v1/admin/settings`, see the [API reference](/api-reference)).
+
+| Setting | Default | |
+| --- | --- | --- |
+| **Modules** | all on | Modules turned off: finance, meals, appointments, chores, assistant, knowledge, health. The calendar is always on. A turned-off module's data stays. See [Modules](/self-hosting#modules). |
+| **Time zone** | the container's `TZ` | Of the daily jobs (backups, notifications) and of when chores are due. |
+| **Backup** · copies kept | `14` | Nightly database copies kept (in the S3-compatible storage too). `0`: none are made. |
+| **Backup** · hour | `3` | From which hour (server time) the night's copy is made. |
+| **Backup** · S3-compatible storage | off | Endpoint, region (`us-east-1`; Cloudflare R2: `auto`), bucket, prefix (a folder in the bucket, one per server), path style (on), access key ID and secret, encryption key (32 random bytes, base64). *Test Connection* tries them before they are saved. The secret and the key are stored encrypted and never shown again. See [Backup to S3-compatible storage](/self-hosting#backup-to-s3-compatible-storage). |
+| **Notifications** · hour | `7` | From this hour: days nobody covers in the next two weeks, check-ups and vaccinations. |
+| **Notifications** · week ahead | Sunday, `18` | The day and the hour (server time) the weekly digest goes out. |
+| **Notifications** · look up event locations | on | Off: the worker doesn't send event locations to Photon (photon.komoot.io); the week ahead's travel checks then only compare the locations' text. |
+| **Services** · push relay | `https://ohana-push.fa-krug.de` | For notifications to the app and for telling Finder and the Files app of changed files; empty turns both off. See [Notifications to the app](/self-hosting#notifications-in-the-app). |
+| **Services** · holidays | `https://openholidaysapi.org` | Where public and school holidays come from (only a country and a region code are sent); empty turns the import off. See [Holidays](/self-hosting#holidays). |
+| **Services** · private AI endpoints | off | On: the families' AI endpoint may be on a private network (Ollama, LM Studio). Web pages the assistant reads stay limited to public addresses. |
+| **Passkeys** · name | `Ohana` | The name passkey dialogs show. |
+| **Advanced** | | The worker's tuning: housekeeping every `60` s; chats, recipe imports and bank syncs looked for every `1000` ms; at once: `4` answers, `2` recipe imports, `4` bank syncs, `2` documents chunked, `1` card and `1` page scan by the family's AI, `2` appointment searches; due searches picked up every `15` s; `30` s per request to Doctolib, jameda and notification services; a dead worker's search free again after `30` minutes; run history kept `30` days; `15` % jitter on interval schedules; `5` practices in parallel; Doctolib profiles cached `7` days; the "assistant finished" notification only after answers that took `30` s or more. |
+
+### Moving from environment variables
+
+Before, these were environment variables: `DISABLED_MODULES`, `BACKUP_KEEP`, `BACKUP_HOUR`,
+`BACKUP_S3_ENDPOINT`, `_BUCKET`, `_REGION`, `_PREFIX`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`,
+`_PATH_STYLE`, `_ENCRYPTION_KEY`, `PUSH_RELAY_URL`, `NOTIFY_HOUR`, `DIGEST_WEEKDAY`, `DIGEST_HOUR`,
+`DIGEST_GEOCODE`, `HOLIDAYS_URL`, `AI_ALLOW_PRIVATE_ENDPOINT`, `WEBAUTHN_RP_NAME`,
+`WORKER_TICK_SECONDS`, `ASSISTANT_TICK_MS`, `ASSISTANT_MAX_CONCURRENT`,
+`ASSISTANT_NOTIFY_AFTER_SECONDS`, `IMPORT_MAX_CONCURRENT`, `BANK_SYNC_MAX_CONCURRENT`,
+`KNOWLEDGE_MAX_CONCURRENT`, `KNOWLEDGE_CARD_CONCURRENT`, `KNOWLEDGE_SCAN_CONCURRENT`,
+`APPT_TICK_SECONDS`, `APPT_MAX_CONCURRENT`, `APPT_REQUEST_TIMEOUT_SECONDS`, `APPT_RUN_LEASE_MINUTES`,
+`APPT_RUN_RETENTION_DAYS`, `SCHEDULE_JITTER_PERCENT`, `DOCTOLIB_CONCURRENCY`, `PROFILE_CACHE_TTL_DAYS`.
+At the first start of a server that has them, each one that isn't the default is taken over into the
+settings once (secrets encrypted) and the log says so; from then on the environment's value is
+ignored, and the log warns at every start while it is still set. Take them out of `.env`. Only
+`restore-s3` still reads `BACKUP_S3_*`, because the settings are in the database it restores.
 
 ## Per family, in the app
 

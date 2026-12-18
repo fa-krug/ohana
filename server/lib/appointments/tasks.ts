@@ -15,18 +15,15 @@ import { notifyRun } from "./notify";
 import { type PipelineOpts, type TriggeredBy, runPipeline } from "./pipeline";
 import { computeNextRunAt, cronMatches } from "./scheduling";
 import type { SearchRow } from "./searches";
+import { serverSettings } from "@/lib/settings/current";
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
-function envNumber(name: string, fallback: number): number {
-  const raw = Number(process.env[name]);
-  return Number.isFinite(raw) && raw > 0 ? raw : fallback;
-}
-
-/** How long a claim holds; a worker that dies mid-run frees the search after this. */
+/** How long a claim holds; a worker that dies mid-run frees the search after this (the settings'
+ *  `advanced.apptRunLeaseMinutes`). */
 export function leaseMs(): number {
-  return envNumber("APPT_RUN_LEASE_MINUTES", 30) * MINUTE;
+  return serverSettings().advanced.apptRunLeaseMinutes * MINUTE;
 }
 
 function startOfNextMinute(d: Date): Date {
@@ -173,9 +170,9 @@ export function recoverStaleRuns(db: Db, now: Date): number {
   return stale.length;
 }
 
-/** Deletes run history older than `days` (default APPT_RUN_RETENTION_DAYS, 30). */
+/** Deletes run history older than `days` (default the settings' `advanced.apptRunRetentionDays`, 30). */
 export function pruneOldRuns(db: Db, now: Date, days?: number): number {
-  const d = days ?? envNumber("APPT_RUN_RETENTION_DAYS", 30);
+  const d = days ?? serverSettings().advanced.apptRunRetentionDays;
   const cutoff = new Date(now.getTime() - d * DAY);
   return db.delete(apptRuns).where(lt(apptRuns.startedAt, cutoff)).run().changes;
 }

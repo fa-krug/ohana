@@ -55,7 +55,7 @@ export async function listMedia(root: string, known: (path: string) => MediaFile
 const MARKER = ".backed-up";
 
 export async function markMediaRoot(root: string): Promise<void> {
-  await writeFile(join(root, MARKER), "Ohana backs up this folder (BACKUP_S3_*).\n", { flag: "wx" }).catch(() => undefined);
+  await writeFile(join(root, MARKER), "Ohana backs up this folder (Settings → Administration → Backup).\n", { flag: "wx" }).catch(() => undefined);
 }
 
 export async function isMarkedMediaRoot(root: string): Promise<boolean> {

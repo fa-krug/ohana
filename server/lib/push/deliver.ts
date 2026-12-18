@@ -34,7 +34,7 @@ export interface PushOptions {
   /** Only these accounts' devices. */
   userIds?: string[];
   relay?: RelayClient;
-  /** The relay URL (tests); else PUSH_RELAY_URL. */
+  /** The relay URL (tests); else the settings' relay. */
   relayUrl?: string | null;
   now?: Date;
 }

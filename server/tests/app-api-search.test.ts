@@ -23,11 +23,13 @@ import { ensureFolder } from "@/lib/knowledge/folders";
 import { handleFamilyApp } from "@/lib/families/app-routes";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const BASE = "http://ohana.test/api/v1";
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 function setup() {
@@ -142,7 +144,7 @@ describe("GET /search", () => {
 
   it("leaves out turned-off modules", async () => {
     const s = setup();
-    process.env.DISABLED_MODULES = "meals,finance,assistant,appointments";
+    overrideSettings({ modules: { disabled: ["meals", "finance", "assistant", "appointments"] } });
     const kinds = async (q: string) => [...new Set((await s.get(s.editor.id, `q=${q}`)).data.results.map((r: any) => r.kind))];
     expect(await kinds("lasagne")).toEqual(["note"]);
     expect(await kinds("ikea")).toEqual([]);
@@ -162,7 +164,7 @@ describe("GET /search", () => {
       { kind: "chore", id: "c1", title: "Mow the lawn", detail: "Ben", day: "2026-11-07", time: "10:00" },
       { kind: "chore", id: "c2", title: "Fix the fence", detail: "Next to the lawn", day: "2026-10-20", time: null },
     ]);
-    process.env.DISABLED_MODULES = "chores";
+    overrideSettings({ modules: { disabled: ["chores"] } });
     expect(pick((await s.get(s.editor.id, "q=lawn")).data.results, "chore")).toEqual([]);
   });
 
@@ -205,7 +207,7 @@ describe("GET /search", () => {
 
     // Viewers find it too; nobody with the module off.
     expect(pick((await s.get(s.viewer.id, "q=hausrat")).data.results, "knowledge").length).toBeGreaterThan(0);
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect(pick((await s.get(s.editor.id, "q=hausrat")).data.results, "knowledge")).toEqual([]);
   });
 

@@ -20,12 +20,14 @@ import { familyNames } from "@/lib/families/people";
 import { type CitedChunk, EXCERPT_MAX, excerptOf } from "@/lib/knowledge/sources";
 import { type AssistantTest, assistantTest, configure, net } from "@/lib/test/assistant";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 let current: AssistantTest[] = [];
 afterEach(async () => {
   await Promise.all(current.map((t) => t.stop()));
   current = [];
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 const CONTEXT = { today: "2026-11-02", year: 2026, lang: "en", page: "overview" };
@@ -151,7 +153,7 @@ describe("knowledge tools: who gets them", () => {
     expect(toolNames()).not.toContain("edit_knowledge_notes");
     expect(net.aiBody.messages[0].content).toContain("## Knowledge base");
 
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     await chatWith(t, "hello");
     expect(toolNames()).not.toContain("search_knowledge");
   });
@@ -165,7 +167,7 @@ describe("knowledge tools: who gets them", () => {
     expect(TOOLS.search_knowledge.write).toBeFalsy();
     expect(TOOLS.knowledge_values.write).toBeFalsy();
     expect(TOOLS.read_knowledge.write).toBeFalsy();
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect(names(true)).not.toContain("search_knowledge");
     const res = await tool({ ...toolCtx(t), knowledge: false }, "search_knowledge", { query: "x" });
     expect(res.ok).toBe(false);
@@ -453,7 +455,7 @@ describe("the source check", () => {
     expect((await tool({ ...toolCtx(t), userId: t.viewer.id }, "search_knowledge", { query: "die" })).ok).toBe(true);
     expect((await tool({ ...toolCtx(t), userId: "nobody" }, "search_knowledge", { query: "die" })).ok).toBe(false);
     expect((await tool(toolCtx(t), "search_knowledge", { query: "die" })).ok).toBe(true);
-    process.env.DISABLED_MODULES = "knowledge";
+    overrideSettings({ modules: { disabled: ["knowledge"] } });
     expect((await tool(toolCtx(t), "read_knowledge", { documentId: "x" })).result.error).toMatch(/isn't available/);
   });
 

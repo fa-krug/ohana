@@ -23,6 +23,7 @@ import { PROVIDERS } from "./providers";
 import { type SyncResult, type SyncRow, failedSet } from "./queue";
 import { BankError, type BankProvider, type BankStatement, type SyncHooks, type SyncTiming } from "./types";
 import { JobRunner } from "@/lib/settle";
+import { serverSettings } from "@/lib/settings/current";
 
 /** The lease a running sync holds; renewed every tick. */
 export const SYNC_LEASE_MS = 60_000;
@@ -78,7 +79,11 @@ export class BankSyncRunner extends JobRunner<Running> {
   private readonly timeoutMs: number;
   private readonly timing: SyncTiming;
   private readonly tanPollMs: number;
-  private readonly maxConcurrent: number;
+  private readonly concurrency: number | null;
+  /** The settings' `advanced.bankSyncMaxConcurrent` unless given: read at every tick. */
+  private get maxConcurrent(): number {
+    return this.concurrency ?? serverSettings().advanced.bankSyncMaxConcurrent;
+  }
   private readonly log: (msg: string) => void;
 
   constructor(
@@ -93,7 +98,7 @@ export class BankSyncRunner extends JobRunner<Running> {
     this.timeoutMs = opts.timeoutMs ?? SYNC_TIMEOUT_MS;
     this.timing = { ...DEFAULT_TIMING, ...opts.timing };
     this.tanPollMs = opts.tanPollMs ?? 250;
-    this.maxConcurrent = opts.maxConcurrent ?? Math.max(1, Number(process.env.BANK_SYNC_MAX_CONCURRENT) || 4);
+    this.concurrency = opts.maxConcurrent ?? null;
     this.log = opts.log ?? ((m) => console.log(`[bank] ${m}`));
   }
 

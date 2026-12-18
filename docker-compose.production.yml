@@ -11,19 +11,10 @@ x-env: &env
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
   APP_URL: https://${OHANA_DOMAIN:-ohana-app.fa-krug.de}
   # Passkeys: the domain and origin come from APP_URL.
-  WEBAUTHN_RP_NAME: Ohana
-  BACKUP_KEEP: ${BACKUP_KEEP:-14}
-  # Optional: the backup to S3-compatible storage (docs/self-hosting.md → Backups).
-  BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
-  BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
-  BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
-  BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-}
-  BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
-  BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
-  BACKUP_S3_PATH_STYLE: ${BACKUP_S3_PATH_STYLE:-}
-  BACKUP_S3_ENCRYPTION_KEY: ${BACKUP_S3_ENCRYPTION_KEY:-}
-  # Optional: allow the family's AI endpoint on the home network (e.g. Ollama).
-  AI_ALLOW_PRIVATE_ENDPOINT: ${AI_ALLOW_PRIVATE_ENDPOINT:-}
+  # Everything else (modules, the backup and the one to S3-compatible storage, the push relay, …) is
+  # set in the app (Settings → Administration); the BACKUP_S3_* etc. this file passed before were
+  # taken over into those settings at the first start with them.
+  # The container's time zone, the server's until one is picked in the app.
   TZ: ${TZ:-Europe/Berlin}
   # DATABASE_FILE=/app/data/ohana.db, BACKUP_DIR=/app/data/backups and
   # MEDIA_ROOT=/app/data/media (recipe images) are image defaults, all in the ohana-data volume.

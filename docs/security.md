@@ -37,9 +37,10 @@ Only the newest image (`ghcr.io/fa-krug/ohana:latest`) gets security fixes: keep
 ## Running a server safely
 
 - Serve Ohana over **HTTPS** only and keep `AUTH_SECRET` (and `ENCRYPTION_KEY`) secret.
-- Leave `AI_ALLOW_PRIVATE_ENDPOINT` off unless your AI model runs on your own network.
+- Leave private AI endpoints off (*Settings → Administration → Services*) unless your AI model runs
+  on your own network.
 - **Copy the backups off the machine**: they contain everything, and the documents may exist nowhere
   else. The
   [backup to S3-compatible storage](/self-hosting#backup-to-s3-compatible-storage) does it, encrypted
-  with a key only you have (`BACKUP_S3_ENCRYPTION_KEY`).
+  with a key only you have (*Settings → Administration → Backup*).
 - Update regularly: `docker compose pull && docker compose up -d`.

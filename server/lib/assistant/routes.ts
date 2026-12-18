@@ -25,6 +25,7 @@ import { families } from "@/lib/db/schema";
 import { AGENT_TOKEN_NAME, AGENT_TOKEN_TTL_MS } from "@/lib/auth/token-scope";
 import { createToken } from "@/lib/auth/tokens";
 import { enabledModules } from "@/lib/server-info";
+import { serverSettings } from "@/lib/settings/current";
 import { buildAgentDoc, buildAgentPrompt } from "./agent";
 import { mealTagNames } from "./tools/meals";
 import type { Lookups } from "./tools/common";
@@ -60,7 +61,7 @@ export interface AiEnv extends ChatEnv {
   secrets: () => SecretBox;
   /** Requests to web pages and the search APIs: never to private addresses. */
   net: NetOptions;
-  /** Requests to the family's AI endpoint: private addresses only with AI_ALLOW_PRIVATE_ENDPOINT
+  /** Requests to the family's AI endpoint: private addresses only when the server's settings allow it
    *  (e.g. a model on the home network). */
   modelNet: NetOptions;
   /** The appointment tools' look-ups (Doctolib, places); tests pass fakes. */
@@ -75,13 +76,18 @@ function homeAddressOf(db: Db, familyId: string): string | null {
 
 /** The app's AiEnv: the database, the app's SecretBox, the real network. */
 export function defaultAiEnv(db: Db): AiEnv {
-  const allowPrivate = /^(1|true|yes)$/i.test(process.env.AI_ALLOW_PRIVATE_ENDPOINT ?? "");
   return {
     db,
     store: new DrizzleAssistantStore(db),
     secrets: getSecretBox,
     net: { fetch: (...args) => fetch(...args) },
-    modelNet: { fetch: (...args) => fetch(...args), allowPrivate },
+    modelNet: {
+      fetch: (...args) => fetch(...args),
+      // The settings' `services.aiAllowPrivateEndpoint`, read at each request.
+      get allowPrivate() {
+        return serverSettings().services.aiAllowPrivateEndpoint;
+      },
+    },
   };
 }
 

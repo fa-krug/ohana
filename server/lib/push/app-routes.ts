@@ -3,7 +3,7 @@
 //
 // GET    /me/push                 → {registered, platform, mutedFamilyIds, lastSentAt, lastError}
 // PUT    /me/push {relay, relayToken, key, platform, mutedFamilyIds?}   registers or renews
-//        (409 when `relay` isn't this server's PUSH_RELAY_URL; 404 when push is off)
+//        (409 when `relay` isn't this server's relay (the settings' `services.pushRelayUrl`); 404 when push is off)
 // PATCH  /me/push {mutedFamilyIds}  the families this device doesn't want pushes for
 // DELETE /me/push                 stops pushes to this device
 // POST   /me/push/test            one push to this device right away (502 when it fails)

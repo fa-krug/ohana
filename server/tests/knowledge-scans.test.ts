@@ -32,6 +32,8 @@ import { cleanup } from "@/lib/maintenance/cleanup";
 import { type AssistantTest, assistantTest, configure, fakeFetch, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { MOCK_TRANSCRIPTION } from "@/lib/test/mock-ai";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const BASE = "http://ohana.test/api/v1";
 const MIN = 60_000;
@@ -56,7 +58,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
   await Promise.all(runners.map((r) => r.stop(1000)));
   await t.stop();
   delete process.env.MEDIA_ROOT;
@@ -293,9 +295,9 @@ describe("scans: the family's setting", () => {
     expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: false, aiScans: true });
     await configure(t);
     expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: true, aiScans: true, cards: true });
-    process.env.DISABLED_MODULES = "assistant";
+    overrideSettings({ modules: { disabled: ["assistant"] } });
     expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: false, cards: false });
-    delete process.env.DISABLED_MODULES;
+    resetSettings();
     // A new folder keeps the family's setting.
     const replaced = await call("POST", "/knowledge/folder", { replace: true });
     expect(replaced.data.folder).toMatchObject({ aiScans: true });
@@ -356,9 +358,9 @@ describe("scans: documents not yet judged with the AI scans on", () => {
     await configure(t);
     expect((await manifest(files)).data).toEqual({ upload: ["a.pdf"] });
     // Without the assistant the scans can't run.
-    process.env.DISABLED_MODULES = "assistant";
+    overrideSettings({ modules: { disabled: ["assistant"] } });
     expect((await manifest(files)).data).toEqual({ upload: [] });
-    delete process.env.DISABLED_MODULES;
+    resetSettings();
     // An older device's entry (reader 1) isn't asked for.
     expect((await manifest([entry("a.pdf", 1)])).data).toEqual({ upload: [] });
     // Listed once when it's also needed for another reason (another hash).
@@ -442,7 +444,7 @@ describe("scans: the route", () => {
     now = new Date(now.getTime() + MISSING_GRACE_MS);
     await manifest([{ path: "a.pdf", size: 1, mtime: 1, hash: sha("a.pdf"), tags: [] }]);
     expect(await scan(other, 1)).toMatchObject({ status: 409, data: { error: "The document's file is missing" } });
-    process.env.DISABLED_MODULES = "assistant";
+    overrideSettings({ modules: { disabled: ["assistant"] } });
     expect((await scan(id, 1, { force: true })).status).toBe(409);
   });
 

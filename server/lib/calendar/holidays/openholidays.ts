@@ -1,11 +1,14 @@
 // Public and school holidays from OpenHolidays (openholidaysapi.org, free, no key): the client
 // and the pure parts, i.e. its answers normalized and which holidays apply to a region. Only
-// the country and the region go out. HOLIDAYS_URL sets the base (empty: the feature is off).
+// the country and the region go out. The server's settings set the base (`services.holidaysUrl`,
+// empty: the feature is off).
 
 import { timeoutSignal } from "@/lib/appointments/http";
+import { serverSettings } from "@/lib/settings/current";
+import type { ServerSettings } from "@/lib/settings/schema";
 import { addDays, dateRange } from "../dates";
 
-export const DEFAULT_HOLIDAYS_URL = "https://openholidaysapi.org";
+export { DEFAULT_HOLIDAYS_URL } from "@/lib/settings/schema";
 
 export type HolidayKind = "public" | "school";
 export const HOLIDAY_KINDS: readonly HolidayKind[] = ["public", "school"];
@@ -40,10 +43,9 @@ export interface HolidaySource {
   holidays(country: string, kind: HolidayKind, year: number): Promise<CachedHoliday[]>;
 }
 
-/** The OpenHolidays base URL (HOLIDAYS_URL, default openholidaysapi.org), or null: off. */
-export function holidaysUrl(env: Record<string, string | undefined> = process.env): string | null {
-  const raw = env.HOLIDAYS_URL ?? DEFAULT_HOLIDAYS_URL;
-  return raw.trim().replace(/\/+$/, "") || null;
+/** The OpenHolidays base URL (the settings' `services.holidaysUrl`, default openholidaysapi.org), or null: off. */
+export function holidaysUrl(settings: ServerSettings = serverSettings()): string | null {
+  return settings.services.holidaysUrl.trim().replace(/\/+$/, "") || null;
 }
 
 /** OpenHolidays' type of each kind; "Optional", "Bank", "BackToSchool" etc. aren't days off. */
@@ -185,8 +187,8 @@ export function openHolidaysSource(
 const sources = new Map<string, HolidaySource>();
 
 /** The server's source (one per base URL, so its lists are shared), or null when it's off. */
-export function defaultHolidaySource(env: Record<string, string | undefined> = process.env): HolidaySource | null {
-  const base = holidaysUrl(env);
+export function defaultHolidaySource(settings: ServerSettings = serverSettings()): HolidaySource | null {
+  const base = holidaysUrl(settings);
   if (!base) return null;
   let source = sources.get(base);
   if (!source) sources.set(base, (source = openHolidaysSource(base)));

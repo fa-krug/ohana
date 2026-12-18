@@ -1,6 +1,6 @@
 // Brings a backup in S3-compatible storage back into an empty data folder: the database copy of a
 // day (the newest by default) and every file of MEDIA_ROOT. It needs nothing but the settings
-// (BACKUP_S3_*, with the encryption key): what an object is, the bucket says (objects.ts).
+// (scripts/restore-s3.ts: flags, BACKUP_S3_* or questions, with the encryption key): what an object is, the bucket says (objects.ts).
 //
 // The database gets its name last, so a restore that broke off (no connection) left none and can
 // simply be started again; files already there and whole aren't fetched twice. Every document's

@@ -19,7 +19,7 @@ export const PUSH_PLATFORMS = ["ios", "macos"] as const;
 const familyIds = z.array(z.string().min(1).max(100)).max(500);
 
 export const pushRegistrationSchema = z.object({
-  /** The relay the app registered with: must be this server's (PUSH_RELAY_URL). */
+  /** The relay the app registered with: must be this server's (the settings' `services.pushRelayUrl`). */
   relay: z.string().trim().min(1).max(500),
   relayToken: z
     .string()

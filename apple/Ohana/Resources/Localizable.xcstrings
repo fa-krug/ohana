@@ -717,6 +717,46 @@
         }
       }
     },
+    "%lld files": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files are in it now. They and all that arrive later go to the family’s files, the originals to the Trash.": {
       "localizations": {
         "de": {
@@ -1735,6 +1775,16 @@
         }
       }
     },
+    "A key is 32 bytes in base64 (44 characters).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Schlüssel sind 32 Bytes in Base64 (44 Zeichen)."
+          }
+        }
+      }
+    },
     "A list that’s gone": {
       "localizations": {
         "de": {
@@ -1781,6 +1831,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein Name, den du wiedererkennst, etwa das Programm, das es nutzt. Ein Token kann alles, was du kannst."
+          }
+        }
+      }
+    },
+    "A new backup folder starts with the new key. The old one stays in the bucket until you delete it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dem neuen Schlüssel beginnt ein neuer Backup-Ordner. Der alte bleibt im Bucket, bis du ihn löschst."
           }
         }
       }
@@ -1905,6 +1965,16 @@
         }
       }
     },
+    "AI on the local network": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KI im lokalen Netzwerk"
+          }
+        }
+      }
+    },
     "API URL": {
       "localizations": {
         "de": {
@@ -1965,6 +2035,16 @@
         }
       }
     },
+    "Access Key ID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access Key ID"
+          }
+        }
+      }
+    },
     "Access token (optional)": {
       "localizations": {
         "de": {
@@ -2001,6 +2081,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto %lld"
+          }
+        }
+      }
+    },
+    "Account ID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account-ID"
           }
         }
       }
@@ -3035,6 +3125,16 @@
         }
       }
     },
+    "Always on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer an"
+          }
+        }
+      }
+    },
     "Amount": {
       "localizations": {
         "de": {
@@ -3217,6 +3317,16 @@
         }
       }
     },
+    "Any S3-compatible storage. The keys need to read, write, list and delete in the bucket.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder S3-kompatible Speicher. Die Schlüssel brauchen Lese-, Schreib-, Auflistungs- und Löschrechte im Bucket."
+          }
+        }
+      }
+    },
     "Any origin": {
       "localizations": {
         "de": {
@@ -3307,12 +3417,52 @@
         }
       }
     },
+    "Appointment request timeout": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitlimit für Terminanfragen"
+          }
+        }
+      }
+    },
+    "Appointment round": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runde der Terminsuche"
+          }
+        }
+      }
+    },
+    "Appointment search lease": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sperre einer Terminsuche"
+          }
+        }
+      }
+    },
     "Appointment searches": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Terminsuchen"
+          }
+        }
+      }
+    },
+    "Appointment searches at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminsuchen gleichzeitig"
           }
         }
       }
@@ -3457,6 +3607,16 @@
         }
       }
     },
+    "Assistant chats at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assistent-Chats gleichzeitig"
+          }
+        }
+      }
+    },
     "Assistant finished": {
       "localizations": {
         "de": {
@@ -3473,6 +3633,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Assistent-Seitenleiste"
+          }
+        }
+      }
+    },
+    "Assistant round": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runde des Assistenten"
           }
         }
       }
@@ -3679,6 +3849,26 @@
         }
       }
     },
+    "Backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup"
+          }
+        }
+      }
+    },
+    "Backup Key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup-Schlüssel"
+          }
+        }
+      }
+    },
     "Backwards": {
       "localizations": {
         "de": {
@@ -3785,6 +3975,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bankanbindung"
+          }
+        }
+      }
+    },
+    "Bank syncs at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bankabgleiche gleichzeitig"
           }
         }
       }
@@ -4099,6 +4299,16 @@
         }
       }
     },
+    "Bucket": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bucket"
+          }
+        }
+      }
+    },
     "Bus": {
       "localizations": {
         "de": {
@@ -4359,6 +4569,16 @@
         }
       }
     },
+    "Change Key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel ändern"
+          }
+        }
+      }
+    },
     "Change email": {
       "localizations": {
         "de": {
@@ -4409,12 +4629,32 @@
         }
       }
     },
+    "Change only if you know why.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ändern, wenn du weißt, warum."
+          }
+        }
+      }
+    },
     "Change password": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Passwort ändern"
+          }
+        }
+      }
+    },
+    "Change the encryption key?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselungsschlüssel ändern?"
           }
         }
       }
@@ -5045,6 +5285,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kleidung"
+          }
+        }
+      }
+    },
+    "Cloudflare account ID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudflare-Account-ID"
           }
         }
       }
@@ -5801,6 +6051,26 @@
         }
       }
     },
+    "Create Key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel erstellen"
+          }
+        }
+      }
+    },
+    "Create a New Key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Schlüssel erstellen"
+          }
+        }
+      }
+    },
     "Create a family": {
       "localizations": {
         "de": {
@@ -6027,6 +6297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Täglich"
+          }
+        }
+      }
+    },
+    "Daily notifications from": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tägliche Benachrichtigungen ab"
           }
         }
       }
@@ -6841,6 +7121,16 @@
         }
       }
     },
+    "Doctolib requests at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doctolib-Anfragen gleichzeitig"
+          }
+        }
+      }
+    },
     "Document": {
       "localizations": {
         "de": {
@@ -6857,6 +7147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dokumente"
+          }
+        }
+      }
+    },
+    "Documents read at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokumente gleichzeitig lesen"
           }
         }
       }
@@ -7551,6 +7851,26 @@
         }
       }
     },
+    "Encryption": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselung"
+          }
+        }
+      }
+    },
+    "Encryption key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselungsschlüssel"
+          }
+        }
+      }
+    },
     "End": {
       "localizations": {
         "de": {
@@ -7577,6 +7897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Endzeit"
+          }
+        }
+      }
+    },
+    "Endpoint": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endpunkt"
           }
         }
       }
@@ -8427,6 +8757,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ füllen"
+          }
+        }
+      }
+    },
+    "Fill In": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausfüllen"
+          }
+        }
+      }
+    },
+    "Fill in a provider’s address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse eines Anbieters ausfüllen"
           }
         }
       }
@@ -9341,6 +9691,16 @@
         }
       }
     },
+    "I saved it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe ihn gesichert"
+          }
+        }
+      }
+    },
     "I scanned this letter. Suggest the events, tasks and deadlines in it so I can add them.": {
       "localizations": {
         "de": {
@@ -10245,6 +10605,16 @@
         }
       }
     },
+    "It’s on the R2 page of the Cloudflare dashboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie steht auf der R2-Seite im Cloudflare-Dashboard."
+          }
+        }
+      }
+    },
     "Join": {
       "localizations": {
         "de": {
@@ -10335,6 +10705,26 @@
         }
       }
     },
+    "Keep appointment runs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminsuchläufe behalten"
+          }
+        }
+      }
+    },
+    "Keep doctor profiles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arztprofile behalten"
+          }
+        }
+      }
+    },
     "Keep the Trash until Ohana shows here that the import is backed up.": {
       "localizations": {
         "de": {
@@ -10351,6 +10741,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schlüssel"
+          }
+        }
+      }
+    },
+    "Key ID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel-ID"
           }
         }
       }
@@ -10461,6 +10861,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die letzten %lld Chats"
+          }
+        }
+      }
+    },
+    "Last backup %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letztes Backup %@"
           }
         }
       }
@@ -10885,6 +11295,16 @@
         }
       }
     },
+    "Locations are looked up on OpenStreetMap to tell travel times.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orte werden bei OpenStreetMap nachgeschlagen, um Fahrzeiten zu schätzen."
+          }
+        }
+      }
+    },
     "Login number": {
       "localizations": {
         "de": {
@@ -10911,6 +11331,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lange drücken + ziehen"
+          }
+        }
+      }
+    },
+    "Look up event locations": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orte von Terminen nachschlagen"
           }
         }
       }
@@ -11785,6 +12215,26 @@
         }
       }
     },
+    "Name of the passkeys": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Passkeys"
+          }
+        }
+      }
+    },
+    "Names and folders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Namen und Ordner"
+          }
+        }
+      }
+    },
     "Names and folders: %@": {
       "localizations": {
         "de": {
@@ -12341,6 +12791,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nacht"
+          }
+        }
+      }
+    },
+    "Nightly copies to keep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächtliche Kopien behalten"
+          }
+        }
+      }
+    },
+    "Nightly copy at": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächtliche Kopie um"
           }
         }
       }
@@ -13497,6 +13967,16 @@
         }
       }
     },
+    "Notify about an answer after": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über eine Antwort benachrichtigen nach"
+          }
+        }
+      }
+    },
     "Notify me": {
       "localizations": {
         "de": {
@@ -13553,6 +14033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus"
+          }
+        }
+      }
+    },
+    "Off, the assistant can’t reach devices in the server’s network: turn it on for an AI running there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeschaltet erreicht der Assistent keine Geräte im Netzwerk des Servers. Schalte es für eine KI ein, die dort läuft."
           }
         }
       }
@@ -14447,6 +14937,16 @@
         }
       }
     },
+    "Other": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere"
+          }
+        }
+      }
+    },
     "Other (OpenAI-compatible)": {
       "localizations": {
         "de": {
@@ -14559,6 +15059,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bild auf / Bild ab, ⌘[ / ⌘]"
+          }
+        }
+      }
+    },
+    "Page scans at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seitenscans gleichzeitig"
           }
         }
       }
@@ -14729,6 +15239,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eingefügter Text.txt"
+          }
+        }
+      }
+    },
+    "Path-style addresses": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adressen im Pfad-Stil"
           }
         }
       }
@@ -15453,6 +15973,16 @@
         }
       }
     },
+    "Push notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push-Benachrichtigungen"
+          }
+        }
+      }
+    },
     "Pushbullet, Pushover, Telegram or email over SMTP.": {
       "localizations": {
         "de": {
@@ -15993,6 +16523,16 @@
         }
       }
     },
+    "Recipe imports at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rezeptimporte gleichzeitig"
+          }
+        }
+      }
+    },
     "Recipe name": {
       "localizations": {
         "de": {
@@ -16313,6 +16853,16 @@
         }
       }
     },
+    "Remove the encryption key?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselungsschlüssel entfernen?"
+          }
+        }
+      }
+    },
     "Remove the home address?": {
       "localizations": {
         "de": {
@@ -16583,6 +17133,16 @@
         }
       }
     },
+    "Replaces the saved key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ersetzt den gespeicherten Schlüssel"
+          }
+        }
+      }
+    },
     "Required": {
       "localizations": {
         "de": {
@@ -16599,6 +17159,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurücksetzen"
+          }
+        }
+      }
+    },
+    "Reset to Default (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Standard zurücksetzen (%@)"
           }
         }
       }
@@ -16993,6 +17563,16 @@
         }
       }
     },
+    "Save Storage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicher-Einstellungen sichern"
+          }
+        }
+      }
+    },
     "Save and Import All Transactions": {
       "localizations": {
         "de": {
@@ -17039,6 +17619,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Ohana speichern?"
+          }
+        }
+      }
+    },
+    "Save this in your password manager: without it the backup can’t be restored. It isn’t shown again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichere ihn in deinem Passwortmanager: Ohne ihn lässt sich das Backup nicht wiederherstellen. Er wird nicht noch einmal angezeigt."
           }
         }
       }
@@ -17373,6 +17963,16 @@
         }
       }
     },
+    "Search schedule jitter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streuung der Suchzeiten"
+          }
+        }
+      }
+    },
     "Search the family": {
       "localizations": {
         "de": {
@@ -17459,6 +18059,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sekundärklick oder berühren und halten"
+          }
+        }
+      }
+    },
+    "Secret Access Key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secret Access Key"
           }
         }
       }
@@ -17609,6 +18219,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle zuerst aus, wo eingefügt werden soll"
+          }
+        }
+      }
+    },
+    "Selected": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewählt"
           }
         }
       }
@@ -17839,6 +18459,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dienst"
+          }
+        }
+      }
+    },
+    "Services": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dienste"
           }
         }
       }
@@ -19327,6 +19957,16 @@
         }
       }
     },
+    "Storage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicher"
+          }
+        }
+      }
+    },
     "Street, ZIP city": {
       "localizations": {
         "de": {
@@ -19443,6 +20083,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zusammenfassungen"
+          }
+        }
+      }
+    },
+    "Summaries at once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zusammenfassungen gleichzeitig"
           }
         }
       }
@@ -19847,6 +20497,16 @@
         }
       }
     },
+    "Test Connection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung testen"
+          }
+        }
+      }
+    },
     "Text": {
       "localizations": {
         "de": {
@@ -20087,6 +20747,16 @@
         }
       }
     },
+    "The backup is no longer encrypted and starts in a new folder. The old one stays in the bucket until you delete it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Backup ist dann nicht mehr verschlüsselt und beginnt in einem neuen Ordner. Der alte bleibt im Bucket, bis du ihn löschst."
+          }
+        }
+      }
+    },
     "The backup isn’t set up correctly. The server’s log says why.": {
       "localizations": {
         "de": {
@@ -20107,6 +20777,16 @@
         }
       }
     },
+    "The backup storage can’t be used.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Backup-Speicher lässt sich nicht nutzen."
+          }
+        }
+      }
+    },
     "The backup storage doesn’t answer as it should.": {
       "localizations": {
         "de": {
@@ -20123,6 +20803,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Backup-Speicher hat es abgelehnt (%lld)."
+          }
+        }
+      }
+    },
+    "The backup storage refused the access key or its secret.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Backup-Speicher hat den Access Key oder sein Secret abgelehnt."
+          }
+        }
+      }
+    },
+    "The bucket doesn’t exist.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Bucket gibt es nicht."
+          }
+        }
+      }
+    },
+    "The bucket is in another region (%@).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Bucket liegt in einer anderen Region (%@)."
+          }
+        }
+      }
+    },
+    "The bucket is in another region.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Bucket liegt in einer anderen Region."
           }
         }
       }
@@ -20283,6 +21003,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Den Termin gibt es nicht mehr."
+          }
+        }
+      }
+    },
+    "The families lose its page. Its data is kept, and it’s back when you turn it on again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Familien verlieren die Seite. Die Daten bleiben erhalten und sind wieder da, wenn du den Bereich einschaltest."
           }
         }
       }
@@ -20523,6 +21253,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Intervall muss zwischen 1 und 1440 Minuten liegen."
+          }
+        }
+      }
+    },
+    "The key a backup was made with, to go on with it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Schlüssel, mit dem ein Backup gemacht wurde, um es fortzusetzen."
           }
         }
       }
@@ -21007,6 +21747,16 @@
         }
       }
     },
+    "The server stops backing up. What’s in the bucket stays there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server macht keine Backups mehr. Was im Bucket liegt, bleibt dort."
+          }
+        }
+      }
+    },
     "The server was interrupted while at it.": {
       "localizations": {
         "de": {
@@ -21033,6 +21783,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Den Grund nennt das Protokoll des Servers."
+          }
+        }
+      }
+    },
+    "The storage works.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Speicher funktioniert."
           }
         }
       }
@@ -21577,6 +22337,16 @@
         }
       }
     },
+    "This server is too old to change its settings in the app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server ist zu alt, um seine Einstellungen in der App zu ändern."
+          }
+        }
+      }
+    },
     "This server runs an older version of Ohana. Ask its administrator to update it.": {
       "localizations": {
         "de": {
@@ -21697,12 +22467,32 @@
         }
       }
     },
+    "Time and notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeit und Benachrichtigungen"
+          }
+        }
+      }
+    },
     "Time to plan your next round!": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zeit für die nächste Runde!"
+          }
+        }
+      }
+    },
+    "Time zone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitzone"
           }
         }
       }
@@ -22127,6 +22917,26 @@
         }
       }
     },
+    "Turn Off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausschalten"
+          }
+        }
+      }
+    },
+    "Turn Off Backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup ausschalten"
+          }
+        }
+      }
+    },
     "Turn a recipe page into a recipe": {
       "localizations": {
         "de": {
@@ -22153,6 +22963,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einschalten, dann Tage antippen, um sie hinzuzufügen oder zu entfernen; lange drücken + ziehen fügt einen Zeitraum hinzu"
+          }
+        }
+      }
+    },
+    "Turn off %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ausschalten?"
+          }
+        }
+      }
+    },
+    "Turn off the backup?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup ausschalten?"
           }
         }
       }
@@ -22417,6 +23247,16 @@
         }
       }
     },
+    "Update the server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server aktualisieren"
+          }
+        }
+      }
+    },
     "Upload Photo": {
       "localizations": {
         "de": {
@@ -22443,6 +23283,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diesen Ordner verwenden"
+          }
+        }
+      }
+    },
+    "Use a Key You Have": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorhandenen Schlüssel verwenden"
           }
         }
       }
@@ -22887,6 +23737,16 @@
         }
       }
     },
+    "What password managers show beside the passkeys.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Passwortmanager neben den Passkeys anzeigen."
+          }
+        }
+      }
+    },
     "What should go on the shopping list?": {
       "localizations": {
         "de": {
@@ -23267,6 +24127,16 @@
         }
       }
     },
+    "Without a key the backup isn’t encrypted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Schlüssel ist das Backup nicht verschlüsselt."
+          }
+        }
+      }
+    },
     "Without account": {
       "localizations": {
         "de": {
@@ -23283,6 +24153,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus den Geburtstagen berechnet (%@)."
+          }
+        }
+      }
+    },
+    "Worker round": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runde des Workers"
           }
         }
       }

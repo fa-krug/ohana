@@ -2,7 +2,7 @@
 // work out (./checks.ts), for the app's page (GET /digest), the overview's card, the assistant
 // (check_schedule) and the weekly notification (`weekly_digest`).
 //
-// The notification: every DIGEST_WEEKDAY (0 = Sunday) from DIGEST_HOUR (18, server time) the
+// The notification: on the settings' `notifications.digestWeekday` (0 = Sunday) from `digestHour` (18, server time) the
 // worker sends each family one digest, once a day (state.lastSent), nothing when the two weeks
 // have no events, no away days and no birthdays. The family's channels get every conflict and
 // warning; each account member's app devices get the issues about them, about the people
@@ -22,6 +22,8 @@ import { localDay } from "@/lib/notifications/daily";
 import { type TFn, familyLocale, translator } from "@/lib/notifications/locale";
 import { getPref, readState, writeState } from "@/lib/notifications/prefs";
 import type { RelayClient } from "@/lib/push/relay";
+import { serverSettings } from "@/lib/settings/current";
+import type { ServerSettings } from "@/lib/settings/schema";
 import { attributor, isChild } from "./attribution";
 import { type Issue, SEVERITY_RANK, checkSchedule } from "./checks";
 import { DIGEST_DAYS, type PlaceLookup, cachedPlaces, geocodingEnabled, homeOf, refreshPlaces } from "./geo";
@@ -45,7 +47,7 @@ export interface AwayRun {
 export interface Digest {
   from: string;
   to: string;
-  /** Whether event locations are geocoded (DIGEST_GEOCODE). */
+  /** Whether event locations are geocoded (the settings' `notifications.digestGeocode`). */
   geocoding: boolean;
   people: DigestPerson[];
   /** By date, then severity; dismissed ones included (`dismissed: true`). */
@@ -312,14 +314,9 @@ export async function sendWeeklyDigest(
   return { channels, users };
 }
 
-/** When the weekly digest goes out: DIGEST_WEEKDAY (0 = Sunday … 6), from DIGEST_HOUR. */
-export function digestSchedule(env: Record<string, string | undefined> = process.env): { weekday: number; hour: number } {
-  const weekday = Number(env.DIGEST_WEEKDAY ?? 0);
-  const hour = Number(env.DIGEST_HOUR ?? 18);
-  return {
-    weekday: Number.isInteger(weekday) && weekday >= 0 && weekday <= 6 ? weekday : 0,
-    hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 18,
-  };
+/** When the weekly digest goes out: the settings' weekday (0 = Sunday … 6), from their hour. */
+export function digestSchedule(settings: ServerSettings = serverSettings()): { weekday: number; hour: number } {
+  return { weekday: settings.notifications.digestWeekday, hour: settings.notifications.digestHour };
 }
 
 /** Families whose places were refreshed today (this worker process). */
@@ -330,10 +327,10 @@ const refreshedOn = new Map<string, string>();
 export async function weeklyDigests(
   db: Db,
   now: Date,
-  opts: { send?: Sender; push?: RelayClient; lookup?: PlaceLookup; env?: Record<string, string | undefined> } = {},
+  opts: { send?: Sender; push?: RelayClient; lookup?: PlaceLookup; settings?: ServerSettings } = {},
 ): Promise<void> {
   const today = localDay(now);
-  const { weekday, hour } = digestSchedule(opts.env);
+  const { weekday, hour } = digestSchedule(opts.settings);
   const due = now.getDay() === weekday && now.getHours() >= hour;
   for (const { id } of db.select({ id: families.id }).from(families).all()) {
     try {

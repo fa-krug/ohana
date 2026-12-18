@@ -1030,6 +1030,131 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /api/v1/admin/settings:
+    get:
+      tags: [Admin]
+      operationId: adminGetSettings
+      summary: The server's settings and their defaults
+      description: >-
+        What used to be environment variables (modules, time zone, backups and the backup to
+        S3-compatible storage, notification hours, services, the passkeys' name, the worker's tuning).
+        A change applies within seconds in the server and the worker. Secrets are never answered:
+        `hasSecretAccessKey`, `hasEncryptionKey` and the key's id say whether they are there.
+      security: [{bearerAuth: []}]
+      x-ohana-role: admin
+      responses:
+        "200":
+          description: The settings in effect and the defaults (the same shape).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings, defaults]
+                properties:
+                  settings: {$ref: "#/components/schemas/ServerSettings"}
+                  defaults: {$ref: "#/components/schemas/ServerSettings"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [Admin]
+      operationId: adminUpdateSettings
+      summary: Change the server's settings
+      description: >-
+        Any part of the settings (a deep partial); the read-only fields (`hasSecretAccessKey`,
+        `hasEncryptionKey`, `encryptionKeyId`) are ignored. Write-only: `backup.s3.secretAccessKey`
+        ("" removes it) and `backup.s3.encryptionKey` (32 random bytes, base64; null removes it). The
+        storage is saved only whole (endpoint, bucket, access key ID and secret, or none of them).
+        Changing or removing an encryption key that is set starts a new backup folder in the bucket and
+        needs `confirmEncryptionKeyChange: true` (else 409). Turning a module off keeps its data.
+      security: [{bearerAuth: []}]
+      x-ohana-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ServerSettingsPatch"}
+      responses:
+        "200":
+          description: The settings now in effect.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings: {$ref: "#/components/schemas/ServerSettings"}
+        "400":
+          description: "Fields that aren't valid: `error` names each (`backup.keep: must be between 0 and 365; …`), `fields` by key."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SettingsError"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/admin/settings/backup/test:
+    post:
+      tags: [Admin]
+      operationId: adminTestBackup
+      summary: Try the backup's storage
+      description: >-
+        With the stored storage settings and, on top, the unsaved ones given (`backup.s3`, the
+        PATCH's shape; a secret not given or blank is the stored one), writes a small object under the
+        prefix, reads it back, finds it in the list and deletes it. Nothing is saved; no secret is
+        answered or logged.
+      security: [{bearerAuth: []}]
+      x-ohana-role: admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                backup:
+                  type: object
+                  properties:
+                    s3: {$ref: "#/components/schemas/ServerSettingsS3Patch"}
+      responses:
+        "200":
+          description: Whether it worked, else what is wrong.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, problem]
+                properties:
+                  ok: {type: boolean}
+                  problem:
+                    oneOf:
+                      - $ref: "#/components/schemas/BackupProblem"
+                      - type: "null"
+        "400":
+          description: The settings aren't valid or not whole (`fields`, as the PATCH).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SettingsError"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/admin/backup:
+    get:
+      tags: [Admin]
+      operationId: adminBackupStatus
+      summary: How the backup to S3-compatible storage is doing
+      description: "The same as `GET /families/{id}/knowledge/status`'s `backup`."
+      security: [{bearerAuth: []}]
+      x-ohana-role: admin
+      responses:
+        "200":
+          description: The backup's state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BackupStatus"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
   # ------------------------------------------------------------------ invites
   /api/v1/invites/{code}:
     get:
@@ -3066,20 +3191,7 @@ paths:
                       trashed: {type: integer, description: What was put in the trash (a folder counts once).}
                       unread: {type: integer, description: Files whose text no device has read yet.}
                       new: {type: integer, description: "Files the inbox brought that no editor has looked at yet (`isNew`)."}
-                  backup:
-                    type: object
-                    description: The server's backup to S3-compatible storage.
-                    required: [configured, lastAt, databaseAt, pending, error, problem]
-                    properties:
-                      configured: {type: boolean}
-                      lastAt: {type: [string, "null"], format: date-time, description: When the last one that went through began (what arrived since waits for the next).}
-                      databaseAt: {type: [string, "null"], format: date-time, description: "When the newest copy of the database in the storage was made: every night, and within about an hour after files changed."}
-                      pending: {type: integer, description: Files that wait for it.}
-                      error: {type: [string, "null"], description: "Why the last one failed, or that documents are missing on the server: a plain sentence (English) without names or addresses, which are in the worker's log; null once all is well."}
-                      problem:
-                        oneOf:
-                          - $ref: "#/components/schemas/BackupProblem"
-                          - type: "null"
+                  backup: {$ref: "#/components/schemas/BackupStatus"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/families/{familyId}/knowledge/cards:
@@ -8472,6 +8584,128 @@ components:
       properties:
         code: {type: string, enum: [failed, timeout, interrupted, picture_gone, document_gone, text_too_long, ai_timeout, ai_unreachable, ai_bad_answer, ai_empty_answer, ai_long_answer, ai_refused]}
         detail: {type: string, description: "The provider's own words, with its status (`401 Incorrect API key`; only with `ai_refused`)."}
+    BackupStatus:
+      type: object
+      description: The server's backup to S3-compatible storage.
+      required: [configured, lastAt, databaseAt, pending, error, problem]
+      properties:
+        configured: {type: boolean, description: "The server's settings hold a whole storage setup."}
+        lastAt: {type: [string, "null"], format: date-time, description: When the last one that went through began (what arrived since waits for the next).}
+        databaseAt: {type: [string, "null"], format: date-time, description: "When the newest copy of the database in the storage was made: every night, and within about an hour after files changed."}
+        pending: {type: integer, description: Files that wait for it.}
+        error: {type: [string, "null"], description: "Why the last one failed, or that documents are missing on the server: a plain sentence (English) without names or addresses, which are in the worker's log; null once all is well."}
+        problem:
+          oneOf:
+            - $ref: "#/components/schemas/BackupProblem"
+            - type: "null"
+    ServerSettings:
+      type: object
+      description: The server's settings (Settings → Administration in the app). New ones may come.
+      required: [modules, timeZone, backup, notifications, services, passkeys, advanced]
+      properties:
+        modules:
+          type: object
+          required: [disabled]
+          properties:
+            disabled: {type: array, items: {type: string, enum: [finance, meals, appointments, chores, assistant, knowledge, health]}, description: The modules turned off; the calendar is always on.}
+        timeZone: {type: string, description: "IANA name (`Europe/Berlin`): the daily jobs' hours, when chores are due. Default: the container's TZ."}
+        backup:
+          type: object
+          required: [keep, hour, s3]
+          properties:
+            keep: {type: integer, minimum: 0, maximum: 365, description: "Nightly database copies kept (here and in the bucket); 0: none are made. Default 14."}
+            hour: {type: integer, minimum: 0, maximum: 23, description: From this hour (server time) the night's copy is made. Default 3.}
+            s3:
+              type: object
+              description: The backup to S3-compatible storage; off while endpoint, bucket, access key ID and secret are all unset.
+              required: [endpoint, bucket, region, prefix, pathStyle, accessKeyId, hasSecretAccessKey, hasEncryptionKey, encryptionKeyId]
+              properties:
+                endpoint: {type: [string, "null"], description: "https:// (http:// only on the own network), without a slash at the end."}
+                bucket: {type: [string, "null"]}
+                region: {type: string, description: "Default `us-east-1`; Cloudflare R2: `auto`."}
+                prefix: {type: string, description: "A folder in the bucket, without slashes around it; \"\": the root."}
+                pathStyle: {type: boolean, description: "https://host/bucket/key (default) instead of https://bucket.host/key."}
+                accessKeyId: {type: [string, "null"]}
+                hasSecretAccessKey: {type: boolean, readOnly: true}
+                hasEncryptionKey: {type: boolean, readOnly: true}
+                encryptionKeyId: {type: [string, "null"], readOnly: true, description: "Names the bucket's folder of this key (`encrypted-<id>`); says nothing about the key."}
+        notifications:
+          type: object
+          required: [notifyHour, digestWeekday, digestHour, digestGeocode]
+          properties:
+            notifyHour: {type: integer, minimum: 0, maximum: 23, description: "From this hour: uncovered days, check-ups and vaccinations. Default 7."}
+            digestWeekday: {type: integer, minimum: 0, maximum: 6, description: "The week ahead's day, 0 = Sunday (default)."}
+            digestHour: {type: integer, minimum: 0, maximum: 23, description: Default 18.}
+            digestGeocode: {type: boolean, description: "Event locations are looked up with Photon (default true)."}
+        services:
+          type: object
+          required: [pushRelayUrl, holidaysUrl, aiAllowPrivateEndpoint]
+          properties:
+            pushRelayUrl: {type: string, description: "The push relay; \"\" turns push to the app off. Default https://ohana-push.fa-krug.de."}
+            holidaysUrl: {type: string, description: "OpenHolidays; \"\" turns the import off. Default https://openholidaysapi.org."}
+            aiAllowPrivateEndpoint: {type: boolean, description: "The families' AI endpoint may be on a private network. Default false."}
+        passkeys:
+          type: object
+          required: [rpName]
+          properties:
+            rpName: {type: string, minLength: 1, maxLength: 64, description: The name passkey dialogs show. Default Ohana.}
+        advanced:
+          type: object
+          description: The worker's tuning (defaults in brackets).
+          required: [workerTickSeconds, assistantTickMs, assistantMaxConcurrent, assistantNotifyAfterSeconds, importMaxConcurrent, bankSyncMaxConcurrent, knowledgeMaxConcurrent, knowledgeCardConcurrent, knowledgeScanConcurrent, apptTickSeconds, apptMaxConcurrent, apptRequestTimeoutSeconds, apptRunLeaseMinutes, apptRunRetentionDays, scheduleJitterPercent, doctolibConcurrency, profileCacheTtlDays]
+          properties:
+            workerTickSeconds: {type: integer, minimum: 5, maximum: 3600, description: "Housekeeping, backups, daily notifications (60)."}
+            assistantTickMs: {type: integer, minimum: 200, maximum: 60000, description: "Chats, recipe imports, bank syncs, documents looked for (1000)."}
+            assistantMaxConcurrent: {type: integer, minimum: 1, maximum: 64, description: (4)}
+            assistantNotifyAfterSeconds: {type: integer, minimum: 0, maximum: 3600, description: "\"Assistant finished\" only after answers this long (30)."}
+            importMaxConcurrent: {type: integer, minimum: 1, maximum: 32, description: (2)}
+            bankSyncMaxConcurrent: {type: integer, minimum: 1, maximum: 32, description: (4)}
+            knowledgeMaxConcurrent: {type: integer, minimum: 1, maximum: 32, description: (2)}
+            knowledgeCardConcurrent: {type: integer, minimum: 1, maximum: 32, description: (1)}
+            knowledgeScanConcurrent: {type: integer, minimum: 1, maximum: 32, description: (1)}
+            apptTickSeconds: {type: integer, minimum: 5, maximum: 3600, description: (15)}
+            apptMaxConcurrent: {type: integer, minimum: 1, maximum: 32, description: (2)}
+            apptRequestTimeoutSeconds: {type: integer, minimum: 1, maximum: 600, description: (30)}
+            apptRunLeaseMinutes: {type: integer, minimum: 1, maximum: 1440, description: (30)}
+            apptRunRetentionDays: {type: integer, minimum: 1, maximum: 3650, description: (30)}
+            scheduleJitterPercent: {type: integer, minimum: 0, maximum: 90, description: (15)}
+            doctolibConcurrency: {type: integer, minimum: 1, maximum: 32, description: (5)}
+            profileCacheTtlDays: {type: integer, minimum: 0, maximum: 365, description: (7)}
+    ServerSettingsS3Patch:
+      type: object
+      description: "`ServerSettings.backup.s3`'s fields, each optional, and the secrets (write-only)."
+      properties:
+        endpoint: {type: [string, "null"]}
+        bucket: {type: [string, "null"]}
+        region: {type: string}
+        prefix: {type: string}
+        pathStyle: {type: boolean}
+        accessKeyId: {type: [string, "null"]}
+        secretAccessKey: {type: [string, "null"], writeOnly: true, description: "\"\" or null removes it."}
+        encryptionKey: {type: [string, "null"], writeOnly: true, description: "32 random bytes, base64 (`openssl rand -base64 32`); null removes it."}
+    ServerSettingsPatch:
+      type: object
+      description: "Any part of `ServerSettings` (every field optional, at any depth), with `backup.s3` as `ServerSettingsS3Patch`."
+      properties:
+        modules: {type: object, properties: {disabled: {type: array, items: {type: string}}}}
+        timeZone: {type: string}
+        backup:
+          type: object
+          properties:
+            keep: {type: integer}
+            hour: {type: integer}
+            s3: {$ref: "#/components/schemas/ServerSettingsS3Patch"}
+        notifications: {type: object}
+        services: {type: object}
+        passkeys: {type: object}
+        advanced: {type: object}
+        confirmEncryptionKeyChange: {type: boolean, description: "Needed to change or remove an encryption key that is set (a new backup folder)."}
+    SettingsError:
+      type: object
+      required: [error, fields]
+      properties:
+        error: {type: string, description: "Every wrong field: `backup.keep: must be between 0 and 365; …`."}
+        fields: {type: object, additionalProperties: {type: string}, description: "By key (`backup.hour`, `backup.s3` for a storage that isn't whole)."}
     BackupProblem:
       type: object
       description: >-
@@ -8481,11 +8715,14 @@ components:
         is empty although files were backed up from it (its disk isn't mounted?); `missing`: `documents`
         documents and `photos` photos the database knows aren't on the server nor to be had from the
         storage (`unmounted`: the documents' folder is empty); `failed`: anything else, which the server's log
-        says. New codes may come.
+        says. Only from the connection test (`POST /admin/settings/backup/test`): `key_refused` (the access
+        key or its secret), `no_bucket`, `wrong_region` (`region`: where the storage says the bucket is,
+        or null). New codes may come.
       required: [code]
       properties:
-        code: {type: string, enum: [not_set_up, disk_full, unreachable, bad_answer, refused, unreadable, media_empty, missing, failed]}
+        code: {type: string, enum: [not_set_up, disk_full, unreachable, bad_answer, refused, unreadable, media_empty, missing, failed, key_refused, no_bucket, wrong_region]}
         status: {type: integer, description: "The storage's HTTP status (`refused`)."}
+        region: {type: [string, "null"], description: "`wrong_region`."}
         files: {type: integer, description: "`unreadable`."}
         documents: {type: integer, description: "`missing`."}
         photos: {type: integer, description: "`missing`."}

@@ -24,7 +24,8 @@ const MAX_WAIT_MS = 30_000;
 
 /** What the service (or the way to it) answered; the message is safe to show. */
 export class S3Error extends Error {
-  constructor(message: string, readonly status: number, readonly code = "") {
+  /** `region`: where the storage says the bucket is, when it says so. */
+  constructor(message: string, readonly status: number, readonly code = "", readonly region: string | null = null) {
     super(message);
     this.name = "S3Error";
   }
@@ -310,10 +311,11 @@ export class S3Client {
     const code = tag(xml, "Code") ?? "";
     // Only code and message: the rest of S3's answer repeats the request and the access key's id.
     const message = tag(xml, "Message")?.slice(0, 160) ?? "";
-    const region = res.headers.get("x-amz-bucket-region");
-    const hint = res.status >= 300 && res.status < 400 && region ? `; the bucket is in ${region} (BACKUP_S3_REGION)` : "";
+    // A redirect's header, or a refused signature's <Region> ("expecting 'eu-west-1'").
+    const region = res.headers.get("x-amz-bucket-region") ?? tag(xml, "Region");
+    const hint = res.status >= 300 && res.status < 400 && region ? `; the bucket is in ${region} (the backup's region)` : "";
     const why = [code, message].filter(Boolean).join(": ");
-    return new S3Error(`The storage refused ${req.method}: ${res.status}${why && ` ${why}`}${hint}`, res.status, code);
+    return new S3Error(`The storage refused ${req.method}: ${res.status}${why && ` ${why}`}${hint}`, res.status, code, region);
   }
 }
 

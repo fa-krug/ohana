@@ -14,6 +14,8 @@
 // POST   /admin/families/{id}/members {email, role}
 // PATCH  /admin/families/{id}/members/{userId} {role}
 // DELETE /admin/families/{id}/members/{userId}     (a family keeps an editor)
+// GET|PATCH /admin/settings, POST /admin/settings/backup/test, GET /admin/backup: the server's
+//                                                  settings (settings-routes.ts)
 
 import type { Db } from "@/lib/db";
 import { type AppCtx, type AppRoutes, runAppRoutes } from "@/lib/api/app-router";
@@ -23,6 +25,7 @@ import type { Actor } from "@/lib/families/roles";
 import { pickLocale } from "@/lib/i18n/locale";
 import { addMemberSchema, adminUserSchema, adminUserUpdateSchema, familyNameSchema, role } from "@/lib/schemas/auth";
 import { listAllFamilies } from "./families";
+import { type SettingsRoutesEnv, settingsRoutes } from "./settings-routes";
 import { createUser, deleteUser, listUsers, resetUser, updateUser } from "./users";
 
 const actor = (c: AppCtx): Actor => ({ id: c.user.id, admin: true });
@@ -92,6 +95,6 @@ const routes: AppRoutes = [
 ];
 
 /** /api/v1/admin/{path…} for the app. */
-export function handleAdminApp(db: Db, req: Request, path: string[], now?: Date): Promise<Response> {
-  return runAppRoutes(routes, db, req, path, { now, admin: true });
+export function handleAdminApp(db: Db, req: Request, path: string[], now?: Date, env: SettingsRoutesEnv = {}): Promise<Response> {
+  return runAppRoutes([...routes, ...settingsRoutes(env)], db, req, path, { now, admin: true });
 }

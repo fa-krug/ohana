@@ -68,6 +68,7 @@ export async function runAppRoutes(
         body: async () => (parsed ??= await readBody(req)),
       };
       const result = await fn(ctx, args);
+      if (result instanceof Response) return result;
       return json(result ?? { ok: true });
     }
     throw new HttpError(404, "Not found");

@@ -16,12 +16,14 @@ import { aiMemories } from "@/lib/db/schema";
 import { DrizzleFinanceStore } from "@/lib/finance/store";
 import { type AssistantTest, assistantTest, configure, type Event, net } from "@/lib/test/assistant";
 import { makeUser, NOW } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 let current: AssistantTest[] = [];
 afterEach(async () => {
   await Promise.all(current.map((t) => t.stop()));
   current = [];
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 function setup(worker = false) {
@@ -133,12 +135,12 @@ describe("the memory routes", () => {
     const t = setup();
     await add(t, "finance", "Rent is housing.");
     const kept = await add(t, "calendar", "Mondays are short.");
-    process.env.DISABLED_MODULES = "finance,chores";
+    overrideSettings({ modules: { disabled: ["finance", "chores"] } });
     expect((await list(t)).map((m: { id: string }) => m.id)).toEqual([kept.id]);
     expect(await list(t, "?module=finance")).toEqual([]);
     expect((await t.call("POST", mem(t), { module: "finance", text: "x" })).status).toBe(400);
     // General and the calendar are always there.
-    process.env.DISABLED_MODULES = "finance,meals,appointments,chores,knowledge";
+    overrideSettings({ modules: { disabled: ["finance", "meals", "appointments", "chores", "knowledge"] } });
     expect((await t.call("POST", mem(t), { module: "general", text: "x" })).status).toBe(201);
   });
 });
@@ -217,7 +219,7 @@ describe("edit_memories", () => {
     expect(errorOf(t, [{ action: "add", module: "finance", text: "One" }, { action: "add", module: "finance", text: "Two" }])).toMatch(/too full/);
     expect(errorOf(t, [{ action: "remove", id: rent.id }, { action: "add", module: "finance", text: "One" }, { action: "add", module: "finance", text: "Two" }])).toBe("ok");
     // A module the server turned off.
-    process.env.DISABLED_MODULES = "finance";
+    overrideSettings({ modules: { disabled: ["finance"] } });
     expect(errorOf(t, [{ action: "remove", id: rent.id }])).toBe(`ops[0]: No memory "${rent.id}"`);
     const res = await run(t, { ops: [{ action: "add", module: "finance", text: "x" }] });
     expect([res.ok, res.memories]).toEqual([false, undefined]);
@@ -229,7 +231,7 @@ describe("edit_memories", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const modules = () => (tool(true)!.function.parameters as any).properties.ops.items.properties.module.enum;
     expect(modules()).toEqual(["general", "calendar", "finance", "meals", "appointments", "chores", "knowledge"]);
-    process.env.DISABLED_MODULES = "finance,knowledge,assistant";
+    overrideSettings({ modules: { disabled: ["finance", "knowledge", "assistant"] } });
     expect(modules()).toEqual(["general", "calendar", "meals", "appointments", "chores"]);
   });
 });
@@ -362,7 +364,7 @@ describe("the chat's instructions", () => {
         `Finances (finance):\n- ${kids.id}: Clothing from Kidstore goes to Kids.\nChores (chores):\n- ${bins.id}: Bins: Thursdays.\n`,
     );
     expect(prompt).toContain("Offer to remember (edit_memories");
-    process.env.DISABLED_MODULES = "chores";
+    overrideSettings({ modules: { disabled: ["chores"] } });
     prompt = await system(t);
     expect(prompt).not.toContain("Bins");
     expect(prompt).toContain(kids.id);

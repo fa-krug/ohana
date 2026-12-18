@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { computeNextRunAt, cronMatches } from "@/lib/appointments/scheduling";
+import { overrideSettings } from "@/lib/settings/current";
 
 describe("computeNextRunAt", () => {
   const from = new Date("2026-07-01T12:00:00Z");
 
   it("adds the minutes interval with no jitter when disabled", () => {
-    process.env.SCHEDULE_JITTER_PERCENT = "0";
+    overrideSettings({ advanced: { scheduleJitterPercent: 0 } });
     const next = computeNextRunAt({ scheduleType: "MINUTES", scheduleMinutes: 30 }, from);
     expect(next?.getTime()).toBe(from.getTime() + 30 * 60 * 1000);
   });
 
   it("hourly and daily map to fixed intervals", () => {
-    process.env.SCHEDULE_JITTER_PERCENT = "0";
+    overrideSettings({ advanced: { scheduleJitterPercent: 0 } });
     expect(computeNextRunAt({ scheduleType: "HOURLY", scheduleMinutes: null }, from)?.getTime()).toBe(
       from.getTime() + 60 * 60 * 1000,
     );
@@ -21,7 +22,7 @@ describe("computeNextRunAt", () => {
   });
 
   it("applies symmetric jitter within bounds", () => {
-    process.env.SCHEDULE_JITTER_PERCENT = "10";
+    overrideSettings({ advanced: { scheduleJitterPercent: 10 } });
     const base = 30 * 60 * 1000;
     const low = computeNextRunAt({ scheduleType: "MINUTES", scheduleMinutes: 30 }, from, () => 0);
     const high = computeNextRunAt({ scheduleType: "MINUTES", scheduleMinutes: 30 }, from, () => 1);

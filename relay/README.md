@@ -186,4 +186,5 @@ Someone who builds the app under their own bundle id needs their own relay: APNs
 for that bundle id only with their team's key. Do the Apple setup above for their App ID, run
 this image with their key, `APNS_TEAM_ID` and `APNS_TOPIC=<their bundle id>`, set the relay URL
 in the app's `Info.plist` (`OhanaPushRelay`)
-and `PUSH_RELAY_URL` on their server.
+and its address as the push relay in their server's settings (*Settings → Administration →
+Services* in the app).

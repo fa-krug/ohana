@@ -32,6 +32,9 @@ import { setHomeAddress } from "@/lib/families/home";
 import { serverInfo } from "@/lib/server-info";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
+import { settingsWith } from "@/lib/settings/schema";
 
 const fixture = (name: string) => JSON.parse(readFileSync(`tests/fixtures/holidays/${name}`, "utf8"));
 const COUNTRIES = parseCountries(fixture("countries.json"));
@@ -90,7 +93,7 @@ beforeEach(() => {
   place = MUNICH;
   env = { source, reverse: async () => place };
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => resetSettings());
 
 function setHome(lat = 48.137, lng = 11.575) {
   db.update(schema.families).set({ homeAddress: "Home", homeLat: lat, homeLng: lng }).where(eq(schema.families.id, familyId)).run();
@@ -459,7 +462,7 @@ describe("the routes", () => {
       "2026-12-25": [{ name: "1. Weihnachtsfeiertag", kind: "public" }],
       "2026-12-26": [{ name: "2. Weihnachtsfeiertag", kind: "public" }],
     });
-    vi.stubEnv("HOLIDAYS_URL", "");
+    overrideSettings({ services: { holidaysUrl: "" } });
     expect(holidaysByDay(db, familyId, { from: "2026-12-20", to: "2026-12-31" }, "en", false)).toEqual({});
     expect((await api()(anna.id)("GET", "?from=2026-12-20&to=2026-12-31")).data.holidays).toEqual({});
   });
@@ -487,7 +490,7 @@ describe("the routes", () => {
 
 describe("the server info", () => {
   it("says whether holidays can be imported", () => {
-    expect(serverInfo({}).holidays).toBe(true);
-    expect(serverInfo({ HOLIDAYS_URL: "" }).holidays).toBe(false);
+    expect(serverInfo().holidays).toBe(true);
+    expect(serverInfo(settingsWith({ services: { holidaysUrl: "" } })).holidays).toBe(false);
   });
 });

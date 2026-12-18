@@ -8,7 +8,7 @@ import { aiSettings } from "@/lib/db/schema";
 import { moduleEnabled } from "@/lib/server-info";
 
 export function mealsAi(db: Db, familyId: string): { generate: boolean; photos: boolean } {
-  // The assistant turned off on this server (DISABLED_MODULES): no AI anywhere.
+  // The assistant turned off on this server (the server's settings): no AI anywhere.
   if (!moduleEnabled("assistant")) return { generate: false, photos: false };
   const row = db
     .select({ baseUrl: aiSettings.baseUrl, model: aiSettings.model, imageModel: aiSettings.imageModel })

@@ -13,6 +13,8 @@ import { removeMember } from "@/lib/families/members";
 import { addPerson } from "@/lib/families/people";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
+import { overrideSettings } from "@/lib/settings/current";
+import { resetSettings } from "@/lib/settings/store";
 
 const BASE = "http://ohana.test/api/v1";
 
@@ -47,7 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete process.env.DISABLED_MODULES;
+  resetSettings();
 });
 
 describe("chores", () => {
@@ -421,7 +423,7 @@ describe("chores", () => {
   it("answer 404 when the module is turned off", async () => {
     const edit = call(editorId);
     expect((await edit("GET", "/chores")).status).toBe(200);
-    process.env.DISABLED_MODULES = "chores";
+    overrideSettings({ modules: { disabled: ["chores"] } });
     const res = await edit("GET", "/chores");
     expect(res).toEqual({ status: 404, data: { error: "This module is turned off on this server" } });
   });

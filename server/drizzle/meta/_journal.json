@@ -330,6 +330,13 @@
       "when": 1797525051184,
       "tag": "0046_files_author",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1797586696184,
+      "tag": "0047_server_settings",
+      "breakpoints": true
     }
   ]
 }

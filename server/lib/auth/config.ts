@@ -1,3 +1,5 @@
+import { serverSettings } from "@/lib/settings/current";
+
 export const SESSION_COOKIE = "ohana_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const SETUP_TTL_MS = 7 * 24 * 60 * 60 * 1000; // setup links: 7 days
@@ -21,8 +23,9 @@ export function getAuthSecret(): string {
   return DEV_SECRET;
 }
 
+/** The name passkey dialogs show (the server's settings, `passkeys.rpName`). */
 export function getRpName(): string {
-  return process.env.WEBAUTHN_RP_NAME ?? "Ohana";
+  return serverSettings().passkeys.rpName;
 }
 
 /** APP_URL without a trailing slash, or null when it isn't set. */

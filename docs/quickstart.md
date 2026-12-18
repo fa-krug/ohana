@@ -91,8 +91,9 @@ That's it. Where to go from here:
 - **Notifications:** on each device under *Settings → Notifications on this device*, and for the
   family under *Settings → Household → Notifications* (Pushover, Pushbullet, Telegram, email,
   ntfy).
-- **Modules you don't need:** `DISABLED_MODULES=appointments` in `.env`
-  ([details](/self-hosting#modules)).
+- **Modules you don't need:** *Settings → Administration → Modules* (administrators;
+  [details](/self-hosting#modules)). The backup, notification hours and the rest of the server's
+  settings are there too.
 - **Documents:** *Settings → Knowledge* chooses an inbox whose files go to your server
   ([how](/app#the-inbox)). Set up the [backup](/self-hosting#backup-to-s3-compatible-storage) first.
 - **Backups and updates:** [Backups](/self-hosting#backups), [Updating](/self-hosting#updating).

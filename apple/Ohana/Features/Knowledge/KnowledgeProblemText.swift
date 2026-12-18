@@ -29,7 +29,9 @@ nonisolated extension KnowledgeBackupProblem {
         "disk_full": "Your Ohana server has no space left.",
         "unreachable": "The backup storage can’t be reached.",
         "bad_answer": "The backup storage doesn’t answer as it should.",
-        "media_empty": "The server’s folder for files and photos is empty. Is its disk connected?"
+        "media_empty": "The server’s folder for files and photos is empty. Is its disk connected?",
+        "key_refused": "The backup storage refused the access key or its secret.",
+        "no_bucket": "The bucket doesn’t exist."
     ]
 
     /// Nil for a code this app doesn't know.
@@ -41,6 +43,9 @@ nonisolated extension KnowledgeBackupProblem {
             files.map { LocalizedStringResource("\($0) files couldn’t be backed up.").text(in: locale) }
         case "missing":
             missing(in: locale)
+        case "wrong_region":
+            region.map { LocalizedStringResource("The bucket is in another region (\($0)).").text(in: locale) }
+                ?? LocalizedStringResource("The bucket is in another region.").text(in: locale)
         default:
             Self.sentences[code]?.text(in: locale)
         }

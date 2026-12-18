@@ -1,5 +1,5 @@
 // "Assistant turn finished" (phase 7's notifications everywhere): when a turn that ran for a
-// while (ASSISTANT_NOTIFY_AFTER_SECONDS, 30) ends and nobody follows the chat (the app's open
+// while (the settings' `advanced.assistantNotifyAfterSeconds`, 30) ends and nobody follows the chat (the app's open
 // stream marks it as seen every 15 s; none in the last minute), the family's channels for the
 // event get a message with a link to the chat's page. Off by default (Settings → Household).
 // Stopped turns are not told (the user stopped them).
@@ -11,13 +11,14 @@ import { notifyEvent } from "@/lib/notifications/prefs";
 import type { Sender } from "@/lib/notifications";
 import type { RelayClient } from "@/lib/push/relay";
 import type { ChatRow } from "./store";
+import { serverSettings } from "@/lib/settings/current";
 
 /** A follower that looked this recently counts as looking. */
 export const SEEN_WINDOW_MS = 60_000;
 
+/** The settings' `advanced.assistantNotifyAfterSeconds`. */
 export function notifyAfterMs(): number {
-  const n = Number(process.env.ASSISTANT_NOTIFY_AFTER_SECONDS);
-  return (Number.isFinite(n) && n >= 0 ? n : 30) * 1000;
+  return serverSettings().advanced.assistantNotifyAfterSeconds * 1000;
 }
 
 /** Notifies about a finished turn if it is worth it; true when a message went out. */

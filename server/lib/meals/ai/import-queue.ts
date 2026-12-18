@@ -25,6 +25,7 @@ import type { RelayClient } from "@/lib/push/relay";
 import { moduleEnabled } from "@/lib/server-info";
 import { type ImportRecipeInput, importRecipe, importRecipeSchema } from "./import";
 import { JobRunner } from "@/lib/settle";
+import { serverSettings } from "@/lib/settings/current";
 
 /** How long one import may take. */
 export const IMPORT_TIMEOUT_MS = 4 * 60_000;
@@ -172,7 +173,11 @@ interface Running {
  *  `maxConcurrent` at once. */
 export class ImportRunner extends JobRunner<Running> {
   private readonly env: AiEnv;
-  private readonly maxConcurrent: number;
+  private readonly concurrency: number | null;
+  /** The settings' `advanced.importMaxConcurrent` unless given: read at every tick. */
+  private get maxConcurrent(): number {
+    return this.concurrency ?? serverSettings().advanced.importMaxConcurrent;
+  }
   private readonly now: () => Date;
   private readonly timeoutMs: number;
   private readonly leaseMs: number;
@@ -184,7 +189,7 @@ export class ImportRunner extends JobRunner<Running> {
   ) {
     super();
     this.env = opts.env ?? defaultAiEnv(db);
-    this.maxConcurrent = opts.maxConcurrent ?? Math.max(1, Number(process.env.IMPORT_MAX_CONCURRENT) || 2);
+    this.concurrency = opts.maxConcurrent ?? null;
     this.now = opts.now ?? (() => new Date());
     this.timeoutMs = opts.timeoutMs ?? IMPORT_TIMEOUT_MS;
     this.leaseMs = opts.leaseMs ?? IMPORT_LEASE_MS;
