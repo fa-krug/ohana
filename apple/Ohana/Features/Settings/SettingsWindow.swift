@@ -26,9 +26,32 @@ struct SettingsWindow: View {
             }
         }
         .frame(minWidth: 720, minHeight: 460)
+        .background(UnifiedToolbarWindow())
         .errorBanner()
         .tint(.ohana)
         .preferredColorScheme(appearance.colorScheme)
+    }
+}
+
+/// Gives the settings window the main window's unified toolbar: AppKit makes a Settings scene's
+/// window `.preference` (title above, items centered below it), which `windowToolbarStyle` doesn't
+/// always reach, so the window is set once it has one.
+private struct UnifiedToolbarWindow: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { WindowView() }
+    func updateNSView(_ view: NSView, context: Context) { (view as? WindowView)?.apply() }
+
+    private final class WindowView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+        }
+
+        func apply() {
+            DispatchQueue.main.async { [weak self] in
+                guard let window = self?.window, window.toolbarStyle != .unified else { return }
+                window.toolbarStyle = .unified
+            }
+        }
     }
 }
 
@@ -172,7 +195,8 @@ private struct SettingsSplitView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(app.me?.displayName ?? "").font(.headline).lineLimit(1)
                     Text("Account, sign-in and security").font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

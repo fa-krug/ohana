@@ -93,7 +93,7 @@ struct HealthScanSheet: View {
                         Text(message)
                     } actions: {
                         Button("Try Again") { reader.start(family, store: store) }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.borderedProminent)
                     }
                 case let .found(items) where items.isEmpty:
                     ContentUnavailableView("Nothing found",

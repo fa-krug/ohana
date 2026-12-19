@@ -75,7 +75,7 @@ struct FamilySettingsPageView: View {
                     Text(message)
                 } actions: {
                     Button("Try again") { Task { await model.load(family.api) } }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                 }
             case .loaded, .saved:
                 EmptyView()

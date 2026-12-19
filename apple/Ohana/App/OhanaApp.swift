@@ -89,8 +89,11 @@ struct OhanaApp: App {
             SettingsWindow()
                 .environment(app)
         }
-        .defaultSize(width: 880, height: 620)
+        .defaultSize(width: 900, height: 680)
         .windowResizability(.contentMinSize)
+        // The Settings scene's own style is the old preference panes' (the title on a row of its
+        // own, the items centered under it): a toolbar twice as tall that pushed the sidebar down.
+        .windowToolbarStyle(.unified)
         #endif
     }
 }

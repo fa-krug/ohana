@@ -161,7 +161,7 @@ struct MealPlanView: View {
             } actions: {
                 if canEdit {
                     Button("Let’s go!") { showSetup = true }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                         .tint(ModuleTint.meals)
                 }
             }

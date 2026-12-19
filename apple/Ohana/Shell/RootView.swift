@@ -22,9 +22,9 @@ struct RootView: View {
                         Text(message)
                     } actions: {
                         Button("Try again") { Task { await app.refresh() } }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.borderedProminent)
                         Button("Sign out and show the demo", role: .destructive) { Task { await app.signOut() } }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
                     }
                     .background { OhanaBackground() }
                 case .outdated:
@@ -34,9 +34,9 @@ struct RootView: View {
                         Text(ServerInfo.outdatedMessage)
                     } actions: {
                         Button("Try again") { Task { await app.refresh() } }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.borderedProminent)
                         Button("Sign out and show the demo", role: .destructive) { Task { await app.signOut() } }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
                     }
                     .background { OhanaBackground() }
                 case .ready:

@@ -351,7 +351,9 @@ nonisolated final class KnowledgeOriginalLoader: @unchecked Sendable {
     /// The copy, on a thread of its own (a coordinated read blocks until iCloud has loaded the
     /// file); its end, or `halt`, whichever comes first, ends the wait.
     private func copied(_ url: URL, name: String) async throws -> KnowledgeOriginalFile {
-        let coordinator = coordinator
+        // Used on the copy's thread, and `cancel()`ed from `halt` on another: the one use
+        // NSFileCoordinator allows across threads.
+        nonisolated(unsafe) let coordinator = coordinator
         let copy = copy
         return try await withCheckedThrowingContinuation { continuation in
             let early = lock.withLock { () -> Stop? in

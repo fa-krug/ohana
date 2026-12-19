@@ -119,7 +119,7 @@ struct AppointmentsView: View {
         } actions: {
             if family.canEdit {
                 Button("New search", systemImage: "plus") { creating = true }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
             }
         }
         .frame(maxWidth: .infinity)

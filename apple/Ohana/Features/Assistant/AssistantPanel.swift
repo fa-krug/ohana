@@ -130,7 +130,7 @@ struct AssistantSetupView: View {
         } actions: {
             if canEdit {
                 Button("Open the settings", action: openSettings)
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
                     .tint(ModuleTint.assistant)
             }
         }

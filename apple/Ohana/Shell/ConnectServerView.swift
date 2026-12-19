@@ -135,7 +135,7 @@ struct ConnectServerView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glassProminent)
+        .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .disabled(busy || link == nil)
     }

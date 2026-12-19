@@ -85,7 +85,7 @@ struct FamilySearchView: View {
                 Text(failure)
             } actions: {
                 Button("Try again") { Task { await search() } }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
             }
         } else if let result {
             if result.groups.isEmpty {

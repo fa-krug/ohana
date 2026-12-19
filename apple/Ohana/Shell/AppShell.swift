@@ -448,6 +448,40 @@ private struct MacSidebarFooter: View {
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
         .background(BarDividerHider())
+        .background(SidebarWidthKeeper())
+    }
+}
+
+/// Keeps the main window's sidebar wide enough for its rows: the tab view's sidebar has no width
+/// of SwiftUI's own and started so narrow that "Scan letter" and "Settings" were cut off (in
+/// German). Sets the split view item's minimum (and the sidebar to it, when narrower) once the
+/// footer is in a window; the user can still widen it.
+private struct SidebarWidthKeeper: NSViewRepresentable {
+    static let minWidth: CGFloat = 200
+
+    func makeNSView(context: Context) -> NSView { KeeperView() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class KeeperView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.keep() }
+        }
+
+        private func keep() {
+            var view = superview
+            while let current = view, !(current is NSSplitView) { view = current.superview }
+            guard let split = view as? NSSplitView,
+                  let controller = split.delegate as? NSSplitViewController,
+                  let item = controller.splitViewItems.first(where: { isDescendant(of: $0.viewController.view) }),
+                  item.minimumThickness < SidebarWidthKeeper.minWidth
+            else { return }
+            item.minimumThickness = SidebarWidthKeeper.minWidth
+            if !item.isCollapsed, let index = controller.splitViewItems.firstIndex(of: item),
+               index < split.subviews.count - 1, item.viewController.view.frame.width < SidebarWidthKeeper.minWidth {
+                split.setPosition(SidebarWidthKeeper.minWidth, ofDividerAt: index)
+            }
+        }
     }
 }
 
@@ -651,15 +685,13 @@ struct NoFamilyView: View {
             } description: {
                 Text("Create a family, or join one with the invite link someone sent you.")
             } actions: {
-                GlassEffectContainer(spacing: 12) {
-                    VStack(spacing: 12) {
-                        Button("Create a family") { creating = true }
-                            .buttonStyle(.glassProminent)
-                        Button("Join a family") { joining = InviteRequest() }
-                            .buttonStyle(.glass)
-                        Button("Reload") { Task { await app.refresh() } }
-                            .buttonStyle(.glass)
-                    }
+                VStack(spacing: 12) {
+                    Button("Create a family") { creating = true }
+                        .buttonStyle(.borderedProminent)
+                    Button("Join a family") { joining = InviteRequest() }
+                        .buttonStyle(.bordered)
+                    Button("Reload") { Task { await app.refresh() } }
+                        .buttonStyle(.bordered)
                 }
             }
             .background { OhanaBackground() }
