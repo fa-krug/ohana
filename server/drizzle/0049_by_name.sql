@@ -1,0 +1,1 @@
+ALTER TABLE `kb_documents` ADD `by_name` integer DEFAULT false NOT NULL;

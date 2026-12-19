@@ -3758,6 +3758,14 @@ paths:
                   items: {type: string}
                 reread: {type: boolean, default: false}
                 scansChecked: {type: boolean, default: false}
+                byName:
+                  type: boolean
+                  default: false
+                  description: >-
+                    The pages are only the file's name, folders and tags, from a device that can't read its
+                    format while another can (an iPhone and a Word file). Such a text never replaces real
+                    text, any real text replaces it, and `…/unread` offers the file to devices that name its
+                    extension in `reads`.
       responses:
         "202":
           description: Stored (or unchanged).
@@ -4139,14 +4147,23 @@ paths:
       description: >-
         Those no device has read, PDFs and images (`pdf`, `jpg`, `jpeg`, `png`, `heic`, `heif`, `tif`,
         `tiff`) an older reader than `reader` read, and, while the assistant reads the knowledge base
-        (`scans` of the status), those read without `scansChecked` (with `reader` ≥ 2). Never
-        documents left out. A device that can't read one goes on with the next page.
+        (`scans` of the status), those read without `scansChecked` (with `reader` ≥ 2), and those whose
+        text is only their name (`byName` of the text) with an extension listed in `reads`. Never
+        documents left out. A device that can't read one goes on with the next page. The answer also
+        carries `byName: true`: this server takes a name standing in for a text (an older one doesn't
+        say so, and a device then leaves such files to a device that reads them).
       x-ohana-role: viewer
       parameters:
         - name: reader
           in: query
           description: The version of the app's reader for PDFs and images.
           schema: {type: integer, minimum: 1, default: 1}
+        - name: reads
+          in: query
+          description: >-
+            Comma-separated file extensions this device reads that another may not (a Mac: `doc,docx,odt,rtf`);
+            lower case letters and digits, at most 20, others left out.
+          schema: {type: string}
         - $ref: "#/components/parameters/FilePageCursor"
         - $ref: "#/components/parameters/FilePageLimit"
       responses:

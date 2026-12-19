@@ -415,6 +415,8 @@ export interface UploadInput extends FileInfo {
   pages: string[];
   reread?: boolean;
   scansChecked?: boolean;
+  /** The pages are the file's name, folders and tags, until a device that reads it sends its text. */
+  byName?: boolean;
 }
 
 /** Pages of text: a list of strings, NFC, at most MAX_PAGES and MAX_TEXT_BYTES in all (413). */
@@ -476,6 +478,7 @@ export function freshText(input: UploadInput) {
     reader: input.reader,
     aiPages: "[]",
     scansChecked: input.scansChecked === true,
+    byName: input.byName === true,
     error: null,
     ...CARD_RESET,
     indexedAt: null,
@@ -542,13 +545,18 @@ export function uploadDocument(
  * request, `reread`) replaces the old: the chunks go at once (a changed file must not be found by
  * its old words), the card too, the page scans and the pages the AI transcribed, and the document
  * waits for the worker. An excluded document keeps its status (its new text is there for when it
- * is let back in).
+ * is let back in). A name standing in for the text (`byName`) never replaces real text, and any real
+ * text replaces it.
  */
 export function storeText(tx: Tx, row: DocumentRow, input: UploadInput, now: Date): { status: DocumentStatus; dropped: string[] } {
   const moreText = hasText(input.pages) && !hasText(parseJsonArray(row.text));
   const sameFile = row.hash === input.hash && row.status !== "failed";
   const sameText = sameFile && samePages(parseJsonArray(row.text), input.pages);
-  const betterText = moreText || input.reader > row.reader || input.reread === true;
+  // A name standing in never replaces real text, real text always replaces a name.
+  if (sameFile && input.byName === true && !row.byName && hasText(parseJsonArray(row.text))) {
+    return { status: keepText(tx, row, input, false, now), dropped: [] };
+  }
+  const betterText = moreText || input.reader > row.reader || input.reread === true || (row.byName && input.byName !== true);
   if (sameFile && (sameText || !betterText)) return { status: keepText(tx, row, input, sameText, now), dropped: [] };
   return replaceText(tx, row, input, now);
 }

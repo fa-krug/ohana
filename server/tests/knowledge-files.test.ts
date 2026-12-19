@@ -779,6 +779,31 @@ describe("files: their documents", () => {
     expect(scan.status).toBe(202);
   });
 
+  it("offers a name standing in for a text to a device that reads the format, whose text replaces it", async () => {
+    const { item: word } = await upload("Brief.DOCX", "w");
+    const { item: txt } = await upload("Notiz.txt", "t");
+    await putText(txt.id, txt.hash, ["Notiz"]);
+    // An iPhone can't read Word: it sends the name for now.
+    expect(await putText(word.id, word.hash, ["Brief.DOCX\nBrief"], { reader: 1, byName: true })).toMatchObject({ status: 202 });
+    await index();
+    expect(doc(word.id)).toMatchObject({ status: "ready", byName: true, reader: 1 });
+    expect(searchKnowledge(db, familyId, "Brief")).toHaveLength(1);
+    const unread = async (q: string) => (await edit("GET", `${F}/unread?reader=2${q}`)).data;
+    // The iPhone isn't asked again; a Mac, which reads Word, is (and the server says it takes names).
+    expect(await unread("&reads=rtf")).toMatchObject({ items: [], byName: true });
+    expect(names({ data: await unread("&reads=RTF,doc,docx,odt,../x") })).toEqual(["Brief.DOCX"]);
+    // Another name never replaces it, nor does a name replace real text.
+    await putText(word.id, word.hash, ["Brief.DOCX\nBrief\nOther"], { reader: 1, byName: true });
+    expect(doc(word.id).text).toBe(JSON.stringify(["Brief.DOCX\nBrief"]));
+    // The Mac's text replaces it, and it isn't offered again.
+    await putText(word.id, word.hash, ["Sehr geehrte Damen und Herren"], { reader: 1 });
+    expect(doc(word.id)).toMatchObject({ text: JSON.stringify(["Sehr geehrte Damen und Herren"]), byName: false, status: "pending" });
+    expect((await unread("&reads=docx")).items).toEqual([]);
+    await putText(word.id, word.hash, ["Brief.DOCX\nBrief"], { reader: 1, byName: true });
+    expect(doc(word.id)).toMatchObject({ text: JSON.stringify(["Sehr geehrte Damen und Herren"]), byName: false });
+    expect((await edit("PUT", `${F}/items/${word.id}/text`, { hash: word.hash, reader: 1, pages: ["x"], byName: "yes" })).status).toBe(400);
+  });
+
   it("pages the unread files", async () => {
     for (const name of ["a.pdf", "b.pdf", "c.pdf"]) await upload(name);
     const first = await edit("GET", `${F}/unread?limit=2`);

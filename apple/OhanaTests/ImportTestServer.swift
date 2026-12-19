@@ -17,6 +17,8 @@ nonisolated final class ImportServer: @unchecked Sendable {
         var checked = false
         /// A document the linked folder's file had took it over (text, summary): not unread.
         var adopted = false
+        /// Its text is only its name, until a device that reads it sends one.
+        var byName = false
 
         var hash: String { ImportServer.sha(data) }
         var name: String { path.split(separator: "/").last.map(String.init) ?? path }
@@ -41,6 +43,7 @@ nonisolated final class ImportServer: @unchecked Sendable {
     private var next = 1
     private var isOffline = false
     private var readBefore: Set<String> = []
+    private var names = true
     private var scripted: [String: [(status: Int, body: String)]] = [:]
     private var hooks: [String: @Sendable () -> Void] = [:]
     private var fixed: [String: String] = [
@@ -72,6 +75,25 @@ nonisolated final class ImportServer: @unchecked Sendable {
     /// Runs before `line` is answered.
     func before(_ line: String, _ hook: (@Sendable () -> Void)?) { lock.withLock { hooks[line] = hook } }
     func always(_ path: String, _ body: String) { lock.withLock { fixed[path] = body } }
+    /// The server takes a name standing in for a text (GET …/unread `byName`); off: an older one.
+    var takesNames: Bool {
+        get { lock.withLock { names } }
+        set { lock.withLock { names = newValue } }
+    }
+
+    /// A file whose text is only its name, as an iPhone that can't read it sent it.
+    @discardableResult
+    func addByName(_ path: String, _ data: Data, pages: [String]) -> String {
+        lock.withLock {
+            let id = insert(path, data).id
+            change(id) { node in
+                node.pages = pages
+                node.byName = true
+            }
+            return id
+        }
+    }
+
     /// The knowledge base has a document of a linked folder with these contents (read before): a file
     /// of the folder's move takes it over, as the server does.
     func knows(_ text: String) { _ = lock.withLock { readBefore.insert(Self.sha(Data(text.utf8))) } }
@@ -121,7 +143,13 @@ nonisolated final class ImportServer: @unchecked Sendable {
         case ("PUT", "upload"):
             return upload(query, body)
         case ("GET", "unread"):
-            return (200, encode(["items": nodes.filter { $0.pages == nil && !$0.adopted && !$0.trashed }.map(json)]))
+            let reads = Set((query["reads"] ?? "").split(separator: ",").map(String.init))
+            let wanted = nodes.filter { node in
+                guard !node.trashed else { return false }
+                let ext = (node.name as NSString).pathExtension.lowercased()
+                return node.pages == nil && !node.adopted || node.byName && reads.contains(ext)
+            }
+            return (200, encode(["items": wanted.map(json), "byName": takesNames] as [String: Any]))
         case (_, "items"):
             return itemRoute(method, Array(parts.dropFirst()), body)
         default:
@@ -159,6 +187,7 @@ nonisolated final class ImportServer: @unchecked Sendable {
             guard input["hash"] as? String == node.hash else { return (409, encode(["error": "changed"])) }
             change(id) { node in
                 node.pages = input["pages"] as? [String]
+                node.byName = input["byName"] as? Bool == true
                 node.checked = node.checked || input["scansChecked"] as? Bool == true
             }
             return (202, encode(["id": "d-\(id)", "status": "pending"]))

@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import AppKit
+#endif
 import Testing
 @testable import Ohana
 
@@ -54,6 +57,29 @@ struct FilesReaderTests {
         #expect(KnowledgeNameText.stands(for: .failed, path: "Brief.docx"))
         #expect(!KnowledgeNameText.stands(for: .format, path: "Brief.docx"))
         #expect(KnowledgeNameText.stands(for: .format, path: "Plan.pages"))
+    }
+
+    @Test func aWordFileAnIPhoneNamedIsReadByAMac() async throws {
+        // What an iPhone does with a file a Mac reads: its name for now, marked, where the server keeps them apart.
+        #expect(KnowledgeNameText.use(for: .format, path: "Brief.docx", marks: true) == .untilRead)
+        #expect(KnowledgeNameText.use(for: .format, path: "Brief.docx", marks: false) == nil)
+        #expect(KnowledgeNameText.use(for: .format, path: "Plan.numbers", marks: true) == .final)
+        #expect(KnowledgeNameText.use(for: .failed, path: "Brief.docx", marks: true) == .final)
+        #if os(macOS)
+        #expect(KnowledgeNameText.readsBeyondOthers == ["doc", "docx", "odt", "rtf"])
+        // The Mac is offered the file again and its text takes the name's place.
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let words = NSAttributedString(string: "Sehr geehrte Damen und Herren")
+        let docx = try words.data(from: NSRange(location: 0, length: words.length),
+                                  documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
+        device.server.addByName("Briefe/Brief.docx", docx, pages: ["Brief.docx\nBrief\nBriefe"])
+        let reader = try reader(device)
+        _ = await reader.run { false }
+        #expect(device.server.requests("GET /knowledge/files/unread").first?.query["reads"] == "doc,docx,odt,rtf")
+        let file = try #require(device.server.file("Briefe/Brief.docx"))
+        #expect(file.pages?.first?.contains("Sehr geehrte Damen und Herren") == true && !file.byName)
+        #endif
     }
 
     @Test func onAConnectionWithLimitsNothingIsLoaded() async throws {

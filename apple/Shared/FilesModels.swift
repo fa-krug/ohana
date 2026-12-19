@@ -129,6 +129,9 @@ nonisolated struct FilesPage: Decodable, Equatable, Sendable {
     var items: [FilesItem]
     /// Nil on the last page.
     var nextCursor: String?
+    /// GET …/unread: the server takes a name standing in for a text (`FilesTextUpload.byName`); nil from
+    /// an older one.
+    var byName: Bool?
 }
 
 /// What changed since an anchor.
@@ -279,6 +282,8 @@ nonisolated struct FilesTextUpload: Encodable, Equatable, Sendable {
     var pages: [String]
     var reread: Bool?
     var scansChecked: Bool?
+    /// The pages are the file's name, folders and tags, until a device that reads it sends its text.
+    var byName: Bool?
 }
 
 /// The document the text went to.

@@ -102,9 +102,13 @@ nonisolated struct FilesAPI: Sendable {
     }
 
     /// Files whose text no device has read yet, or only a reader older than `reader`.
-    func unread(reader: Int, cursor: String? = nil, limit: Int? = nil) async throws -> FilesPage {
+    /// `reads`: the extensions this device reads that another may not, so files whose text is only their
+    /// name (an iPhone and a Word file) come to it again.
+    func unread(reader: Int, reads: [String] = [], cursor: String? = nil, limit: Int? = nil) async throws -> FilesPage {
         try await json(
-            "GET", "/unread", query: [("reader", String(reader)), ("cursor", cursor), ("limit", limit.map(String.init))]
+            "GET", "/unread",
+            query: [("reader", String(reader)), ("reads", reads.isEmpty ? nil : reads.joined(separator: ",")),
+                    ("cursor", cursor), ("limit", limit.map(String.init))]
         )
     }
 

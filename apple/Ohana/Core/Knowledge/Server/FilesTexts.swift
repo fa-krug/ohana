@@ -13,6 +13,8 @@ nonisolated struct FilesReadText: Equatable, Sendable {
     var reader: Int
     /// It was read with the pictures wanted (a file may have none): the server asks no more.
     var checkedScans = false
+    /// The pages are only its name, folders and tags, until a device that reads it sends its text.
+    var byName = false
 }
 
 /// How a piece of work on the family's files ended.
@@ -106,6 +108,7 @@ struct FilesTextSender {
         var upload = FilesTextUpload(hash: hash, reader: text.reader, pages: text.pages)
         upload.reread = again ? true : nil
         upload.scansChecked = text.checkedScans && !inSteps ? true : nil
+        upload.byName = text.byName ? true : nil
         let document = try await files.uploadText(upload, for: id)
         for scan in text.scans {
             do {

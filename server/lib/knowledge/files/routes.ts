@@ -20,8 +20,8 @@
 // GET    /items/{id}/versions                 {current, versions: [{hash, size, mtime, writtenAt, author, replacedAt}]}
 //                                             (author: {id, name} or null; the current one's replacedAt is null)
 // POST   /items/{id}/versions/{hash}/restore  {item}
-// GET    /unread?reader=&cursor=&limit=       {items, nextCursor} (files a device should read)
-// PUT    /items/{id}/text                     {hash, reader, pages, reread?, scansChecked?} → 202 {id, status}
+// GET    /unread?reader=&reads=&cursor=&limit= {items, nextCursor, byName} (files a device should read; `reads`: extensions whose name-only texts it reads)
+// PUT    /items/{id}/text                     {hash, reader, pages, reread?, scansChecked?, byName?} → 202 {id, status}
 //
 // A 409 about another file (a taken name, other contents than `base`) is {error, item}: the file
 // in the way, or the file as it is now. Only editors get there, who see everything. 507: the disk is full.
@@ -98,7 +98,11 @@ async function filesRoute(ctx: Ctx, familyId: string, part: string | undefined, 
       return json(trashOf(db, familyId, viewer, pageOf(p)));
     case "unread":
       only(ctx, "GET");
-      return json(unreadOf(db, familyId, viewer, { ...pageOf(p), reader: cleanReader(number(p, "reader")) }));
+      // `byName`: this server takes a name standing in for a text (PUT …/text `byName`).
+      return json({
+        ...unreadOf(db, familyId, viewer, { ...pageOf(p), reader: cleanReader(number(p, "reader")), reads: cleanReads(p.get("reads")) }),
+        byName: true,
+      });
     case "folders": {
       only(ctx, "POST");
       const body = await readLimitedBody(ctx.req, 10_000);
@@ -275,6 +279,14 @@ async function downloadRoute(ctx: Ctx, familyId: string, id: string, viewer: Vie
   return serveContents(ctx.req, familyId, { hash, name: node.name, size });
 }
 
+/** `reads` of GET …/unread: the file extensions the device reads that another may not ("doc,docx,odt"):
+ *  lower case letters and digits, at most 20 of at most 10 characters; others are left out. */
+function cleanReads(v: string | null): string[] {
+  if (!v) return [];
+  const exts = v.split(",").map((e) => e.trim().toLowerCase()).filter((e) => /^[a-z0-9]{1,10}$/.test(e));
+  return [...new Set(exts)].slice(0, 20);
+}
+
 async function textRoute(ctx: Ctx, familyId: string, id: string): Promise<Response> {
   const body = await readLimitedBody(ctx.req, MAX_TEXT_BODY);
   const input = {
@@ -283,6 +295,7 @@ async function textRoute(ctx: Ctx, familyId: string, id: string): Promise<Respon
     pages: cleanPages(body.pages),
     reread: cleanBoolean(body.reread, "reread") ?? false,
     scansChecked: cleanBoolean(body.scansChecked, "scansChecked") ?? false,
+    byName: cleanBoolean(body.byName, "byName") ?? false,
   };
   return json(storeFileText(ctx.db, familyId, id, input, ctx.now), 202);
 }

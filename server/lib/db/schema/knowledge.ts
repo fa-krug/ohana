@@ -80,6 +80,10 @@ export const kbDocuments = sqliteTable(
      *  scans were on; the manifest asks once more for PDFs / images
      *  without it while they are (manifest.ts). */
     scansChecked: integer("scans_checked", { mode: "boolean" }).notNull().default(false),
+    /** The text only stands in for the file: its name, folders and tags, from a device that can't
+     *  read its format while another can (an iPhone and a Word file). The unread list offers it again
+     *  to a device that reads the format (`reads`), whose text replaces it (migration 0049). */
+    byName: integer("by_name", { mode: "boolean" }).notNull().default(false),
     status: text("status").notNull().default("pending"),
     error: text("error"),
     summary: text("summary"),

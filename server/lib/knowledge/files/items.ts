@@ -182,10 +182,11 @@ export function trashOf(db: Db, familyId: string, viewer: Viewer, page: Page): I
 }
 
 /** The files a device should read; never left out ones. */
-export function unreadOf(db: Db, familyId: string, viewer: Viewer, page: Page & { reader: number }): ItemPage {
+export function unreadOf(db: Db, familyId: string, viewer: Viewer, page: Page & { reader: number; reads: string[] }): ItemPage {
   const after = decodeCursor(page.cursor, "number");
   const rows = unreadFiles(db, familyId, {
     reader: page.reader,
+    reads: page.reads,
     limit: page.limit + 1,
     after: after ? { createdAt: after[0], id: after[1] } : null,
   });

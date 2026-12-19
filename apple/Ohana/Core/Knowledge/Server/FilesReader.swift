@@ -101,10 +101,11 @@ final class FilesReader {
         var cursor: String?
         var cannot: [String: KnowledgeIndexer.Unreadable] = [:]
         repeat {
-            let page = try await files.unread(reader: KnowledgeText.readerVersion, cursor: cursor, limit: 100)
+            let page = try await files.unread(reader: KnowledgeText.readerVersion,
+                                              reads: KnowledgeNameText.readsBeyondOthers, cursor: cursor, limit: 100)
             for item in page.items {
                 if pause() || Task.isCancelled { return false }
-                if let reason = try await readOne(item) { cannot[item.path] = reason }
+                if let reason = try await readOne(item, marks: page.byName == true) { cannot[item.path] = reason }
             }
             cursor = page.items.isEmpty ? nil : page.nextCursor
         } while cursor != nil
@@ -114,15 +115,16 @@ final class FilesReader {
 
     /// Reads one unread file; why this device can't, if so (then its name stands for its text,
     /// `byName`). A refusal of one file doesn't stop the rest.
-    private func readOne(_ item: FilesItem) async throws -> KnowledgeIndexer.Unreadable? {
+    /// `marks`: the server keeps a name standing in apart from text.
+    private func readOne(_ item: FilesItem, marks: Bool) async throws -> KnowledgeIndexer.Unreadable? {
         guard !item.isFolder, let hash = item.hash else { return nil }
         let reader = KnowledgeText.reader(forPath: item.name)
         guard KnowledgeText.canRead(URL(filePath: "/" + item.name)) else {
-            return try await byName(item, hash: hash, failed: nil, reason: .format)
+            return try await byName(item, hash: hash, failed: nil, reason: .format, marks: marks)
         }
         if let failed = kept.failed[item.id], failed.hash == hash, failed.reader >= reader {
             if failed.sent == true { return nil }
-            return try await byName(item, hash: hash, failed: failed, reason: .failed)
+            return try await byName(item, hash: hash, failed: failed, reason: .failed, marks: marks)
         }
         if let left = budget {
             guard item.size <= left else { return nil }
@@ -132,7 +134,7 @@ final class FilesReader {
         do {
             let capture = await scans.capture(for: item.name)
             guard let text = try await text(of: item.id, name: item.name, hash: hash, capture: capture) else {
-                return try await byName(item, hash: hash, failed: failed, reason: .failed)
+                return try await byName(item, hash: hash, failed: failed, reason: .failed, marks: marks)
             }
             let complete = try await sender.send(text, for: item.id, hash: hash)
             readSomething = true
@@ -147,15 +149,17 @@ final class FilesReader {
         }
     }
 
-    /// A file this device can't read: not tried again while it is the same (`failed`), and where no
-    /// device of the family reads it, its name, folders and tags go to the server as its text
-    /// (`KnowledgeNameText`), so it is found all the same.
-    private func byName(_ item: FilesItem, hash: String, failed: Kept.Failed?,
-                        reason: KnowledgeIndexer.Unreadable) async throws -> KnowledgeIndexer.Unreadable {
+    /// A file this device can't read: not tried again while it is the same (`failed`), and its name,
+    /// folders and tags go to the server as its text (`KnowledgeNameText`), so it is found all the same:
+    /// for good where no device of the family reads it, else (a Word file on an iPhone) until a device
+    /// that does sends its text, where the server keeps the two apart (`marks`).
+    private func byName(_ item: FilesItem, hash: String, failed: Kept.Failed?, reason: KnowledgeIndexer.Unreadable,
+                        marks: Bool) async throws -> KnowledgeIndexer.Unreadable {
         if let failed { await remember(failed, for: item.id) }
-        guard KnowledgeNameText.stands(for: reason, path: item.name) else { return reason }
+        guard let use = KnowledgeNameText.use(for: reason, path: item.name, marks: marks) else { return reason }
         let text = FilesReadText(pages: KnowledgeNameText.pages(path: item.path, tags: item.tags),
-                                 reader: KnowledgeText.reader(forPath: item.name), checkedScans: true)
+                                 reader: KnowledgeText.reader(forPath: item.name), checkedScans: true,
+                                 byName: use == .untilRead)
         do {
             try await sender.send(text, for: item.id, hash: hash)
         } catch {

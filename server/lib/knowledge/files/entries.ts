@@ -187,7 +187,7 @@ export function storeFileText(
   db: Db,
   familyId: string,
   nodeId: string,
-  input: { hash: string; reader: number; pages: string[]; reread: boolean; scansChecked: boolean },
+  input: { hash: string; reader: number; pages: string[]; reread: boolean; scansChecked: boolean; byName?: boolean },
   now: Date,
 ): { id: string; status: DocumentStatus } {
   let dropped: string[] = [];
@@ -214,9 +214,10 @@ export function storeFileText(
 }
 
 /** Which documents a device should read the file of, for `reader`, the version of its OCR reader:
- *  those no device has read, PDFs and images an older one read, and, while the assistant reads
- *  the knowledge base, those whose pages it hasn't seen (`scansChecked`). Never left out ones. */
-function wantsReading(db: Db, familyId: string, reader: number): SQL {
+ *  those no device has read, PDFs and images an older one read, while the assistant reads the
+ *  knowledge base those whose pages it hasn't seen (`scansChecked`), and those whose text is only
+ *  their name (`byName`) in a format the device reads (`reads`, extensions). Never left out ones. */
+function wantsReading(db: Db, familyId: string, reader: number, reads: string[]): SQL {
   const ocr = sql`(${sql.join(["pdf", "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff"].map((e) => sql`${kbDocuments.name} like ${`%.${e}`}`), sql` or `)})`;
   const judge = reader >= 2 && !!getFolder(db, familyId)?.aiScans && scansEnabled(db, familyId);
   return and(
@@ -227,6 +228,9 @@ function wantsReading(db: Db, familyId: string, reader: number): SQL {
     or(
       eq(kbDocuments.reader, UNREAD),
       and(ocr, or(lt(kbDocuments.reader, reader), judge ? eq(kbDocuments.scansChecked, false) : undefined)),
+      reads.length > 0
+        ? and(eq(kbDocuments.byName, true), or(...reads.map((e) => sql`lower(${kbDocuments.name}) like ${`%.${e}`}`)))
+        : undefined,
     ),
   )!;
 }
@@ -235,7 +239,7 @@ function wantsReading(db: Db, familyId: string, reader: number): SQL {
 export function unreadFiles(
   db: Db,
   familyId: string,
-  opts: { reader: number; limit: number; after: { createdAt: number; id: string } | null },
+  opts: { reader: number; reads?: string[]; limit: number; after: { createdAt: number; id: string } | null },
 ): NodeRow[] {
   const { after } = opts;
   return db
@@ -244,7 +248,7 @@ export function unreadFiles(
     .innerJoin(kbNodes, eq(kbNodes.id, kbDocuments.nodeId))
     .where(
       and(
-        wantsReading(db, familyId, opts.reader),
+        wantsReading(db, familyId, opts.reader, opts.reads ?? []),
         after
           ? or(
               gt(kbNodes.createdAt, new Date(after.createdAt)),

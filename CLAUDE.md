@@ -1224,10 +1224,13 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   importer with `source: .folder` (every file at any depth, its folders and Finder tags; the server's documents
   keep text and card), `POST …/folder-moved`, and once nothing more can go (iCloud loaded everything) the folder
   is unlinked and becomes the inbox (`emptied` → `adoptInbox`, unless one is chosen): what stayed is the inbox's.
-  `FilesReader` downloads and reads what `…/unread` lists (iOS: not on cellular), also *Read Again*; a file no
-  device of the family reads (`.format` that no Mac reads either, `KnowledgeText.readsAnywhere`, or `.failed`)
-  gets its name, folders and tags as its one page (`KnowledgeNameText`, `scansChecked`), so it is found; the
-  linked folder's indexer does the same; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
+  `FilesReader` downloads and reads what `…/unread` lists (iOS: not on cellular), also *Read Again*; a file this
+  device can't read gets its name, folders and tags as its one page (`KnowledgeNameText.use`, `scansChecked`), so it
+  is found: for good (`.final`: `.failed`, or a format no device reads, `KnowledgeText.readsAnywhere`), or, for one a
+  Mac reads (Word, OpenDocument on iOS) and a server that says `byName` on `…/unread`, marked `byName: true`
+  (`kb_documents.by_name`, migration `0049`: such a text never replaces real text, real text always replaces it);
+  `…/unread?reads=` (`readsBeyondOthers`, a Mac's `doc,docx,odt,rtf`) offers those files again to a device that reads
+  them. Without the server's `byName` they're left to a Mac; the linked folder's indexer also leaves them; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
   UI: `KnowledgeFileActions` (rename, move, tags, trash, show in Finder), `KnowledgeTrashView` (*Recently
   Deleted*), the *New* chip and badge, `KnowledgeHistoryView` (*History*: the versions with when, who, size; open, share,
   editors restore). `ImportBackup`: the Trash is safe to empty once the status'

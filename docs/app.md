@@ -339,7 +339,8 @@ elsewhere (Finder, another device) are read by the next editor's device that has
 without text are read too: a page lying on its side is turned first, and tables (a timetable, say)
 keep their rows and columns. A file no device can read (a Numbers or Pages file, a ZIP, a locked
 PDF, a scan without recognisable text) is known by its name, folder and tags, so search and the
-assistant still find it. What only a Mac reads (Word, OpenDocument) waits for an editor's Mac.
+assistant still find it. A Word or OpenDocument file read on an iPhone or iPad is known by its name
+too, until an editor's Mac reads its full text, which then takes the name's place.
 
 With the assistant set up, the family's AI reads them too, by itself: it writes each document's
 summary, its facts and search words (so a timetable is found as "Stundenplan" or "Schulschluss"),
