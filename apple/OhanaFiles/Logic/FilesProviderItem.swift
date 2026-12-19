@@ -2,21 +2,18 @@ import FileProvider
 import Foundation
 import UniformTypeIdentifiers
 
-/// The system's ids for the family's items: the server's, but for the root folder and the trash.
+/// The system's ids for the family's items: the server's, but for the root and the trash.
 nonisolated struct FilesIdentity: Equatable, Sendable {
-    /// The real id of the root folder, which its children name as their parent.
+    /// The real id of the root, which every file names as its parent.
     var rootID: String
 
     func identifier(of item: FilesItem) -> NSFileProviderItemIdentifier {
         item.id == rootID || (item.isRoot && !item.trashed) ? .rootContainer : NSFileProviderItemIdentifier(item.id)
     }
 
-    /// Where the item shows: at the top of the trash when it was put there itself.
-    /// `parentTrashed`: for a server that doesn't say with what it was trashed.
-    func parent(of item: FilesItem, parentTrashed: Bool) -> NSFileProviderItemIdentifier {
-        if item.trashed, item.trashedWith.map({ $0 == item.id }) ?? !parentTrashed { return .trashContainer }
-        guard let parent = item.parentId, parent != rootID, parent != FilesAPI.root else { return .rootContainer }
-        return NSFileProviderItemIdentifier(parent)
+    /// Where the item shows: the family's files have no folders, so in the trash or in the root.
+    func parent(of item: FilesItem) -> NSFileProviderItemIdentifier {
+        item.trashed ? .trashContainer : .rootContainer
     }
 
     static func serverID(_ identifier: NSFileProviderItemIdentifier) -> String {
@@ -43,22 +40,23 @@ nonisolated final class FilesProviderItem: NSObject, NSFileProviderItem, @unchec
     #endif
     let itemVersion: NSFileProviderItemVersion
 
-    init(_ item: FilesItem, identity: FilesIdentity, parentTrashed: Bool = false, rootName: String) {
+    init(_ item: FilesItem, identity: FilesIdentity, rootName: String) {
         let identifier = identity.identifier(of: item)
         let isRoot = identifier == .rootContainer
-        let parent = isRoot ? .rootContainer : identity.parent(of: item, parentTrashed: parentTrashed)
+        let parent = isRoot ? .rootContainer : identity.parent(of: item)
         itemIdentifier = identifier
         parentItemIdentifier = parent
         // Never empty, the root's neither.
         filename = isRoot || item.name.isEmpty ? (rootName.isEmpty ? "Ohana" : rootName) : item.name
-        contentType = item.isFolder ? .folder : FilesTypes.type(ofFile: item.name)
+        // The root is the only folder.
+        contentType = isRoot ? .folder : FilesTypes.type(ofFile: item.name)
         capabilities = Self.capabilities(item, isRoot: isRoot)
         var flags: NSFileProviderFileSystemFlags = [.userReadable]
         if item.canEdit { flags.insert(.userWritable) }
         // A folder that can't be "executed" can't be opened.
-        if item.isFolder { flags.insert(.userExecutable) }
+        if isRoot { flags.insert(.userExecutable) }
         fileSystemFlags = flags
-        documentSize = item.isFolder ? nil : NSNumber(value: item.size)
+        documentSize = isRoot ? nil : NSNumber(value: item.size)
         let modified = item.mtime > 0 ? item.modified : item.createdAt
         contentModificationDate = modified
         // The server's is when it got the file; the file itself is at least as old as its contents.
@@ -86,25 +84,24 @@ nonisolated final class FilesProviderItem: NSObject, NSFileProviderItem, @unchec
 
     static func capabilities(_ item: FilesItem, isRoot: Bool) -> NSFileProviderItemCapabilities {
         guard item.canEdit else { return [.allowsReading] }
-        // For a folder, "writing" is adding to it.
+        // For the root, "writing" is adding to it (files only: `FilesRefusal.folder`).
         if isRoot { return [.allowsReading, .allowsWriting] }
         return [.allowsReading, .allowsWriting, .allowsReparenting, .allowsRenaming, .allowsTrashing, .allowsDeleting]
     }
 
-    /// The contents' version: the hash (a folder has no contents).
+    /// The contents' version: the hash (the root has no contents).
     static func contentVersion(_ item: FilesItem) -> Data {
-        Data((item.isFolder ? FilesBase.folder : item.hash ?? FilesBase.none).utf8.prefix(128))
+        Data((item.hash ?? FilesBase.none).utf8.prefix(128))
     }
 }
 
 /// What a version the system hands back says: the item as the device last had it in step with the
 /// server.
 nonisolated struct FilesBase: Equatable, Sendable {
-    fileprivate static let folder = "folder"
     fileprivate static let none = "-"
     private static let trashedMark = "t:", liveMark = "l:"
 
-    /// The contents' hash; nil for a folder and for what the server never had.
+    /// The contents' hash; nil for the root and for what the server never had.
     var hash: String?
     /// It was in the trash then: deleting that is emptying the device's Trash.
     var trashed = false
@@ -117,7 +114,7 @@ nonisolated struct FilesBase: Equatable, Sendable {
     init(_ version: NSFileProviderItemVersion) {
         if version.contentVersion != NSFileProviderItemVersion.beforeFirstSyncComponent {
             let text = String(bytes: version.contentVersion, encoding: .utf8) ?? ""
-            hash = ["", Self.folder, Self.none].contains(text) ? nil : text
+            hash = ["", Self.none].contains(text) ? nil : text
         }
         trashed = version.metadataVersion.starts(with: Data(Self.trashedMark.utf8))
     }

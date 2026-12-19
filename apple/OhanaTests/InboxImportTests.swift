@@ -24,10 +24,12 @@ struct InboxImportTests {
         try FinderTags.write(["Wichtig"], to: file)
         #expect(await parts.inbox.run() == .done)
 
-        let stored = try #require(device.server.file("Haus/K\u{00FC}che/brief.txt"))
+        // No folders on the server: the file at the top, its folders' names among its tags.
+        #expect(device.server.files.map(\.path) == ["brief.txt"])
+        let stored = try #require(device.server.file("brief.txt"))
         #expect(stored.isNew && stored.source == "inbox")
-        // Finder's tags, and the family's own that its text suggests.
-        #expect(stored.tags == ["Wichtig", "Rechnung"])
+        // Finder's tags, the family's own that its text suggests, then the folders'.
+        #expect(stored.tags == ["Wichtig", "Rechnung", "Haus", "K\u{00FC}che"])
         // Read here, at once.
         #expect(stored.pages == ["Rechnung vom Klempner"])
         let sent = try #require(device.server.requests(Self.uploadLine).first)
@@ -48,7 +50,8 @@ struct InboxImportTests {
         try IWorkFixture.package(at: package, objects: [IWorkFixture.storage(["Antrag auf Teilzeit"])])
         #expect(await parts.inbox.run() == .done)
 
-        let stored = try #require(device.server.file("Briefe/Antrag.pages"))
+        let stored = try #require(device.server.file("Antrag.pages"))
+        #expect(stored.tags == ["Briefe"])
         let zip = try #require(ZipReader(stored.data))
         #expect(zip.entries.map(\.name) == ["Index/Document.iwa", "Metadata/Properties.plist", "preview.jpg"])
         // Read here, from the package.
@@ -76,7 +79,7 @@ struct InboxImportTests {
     @Test func whatTheFamilyHasAlreadyIsntSentAgain() async throws {
         let (device, parts) = try await device()
         defer { device.clean() }
-        device.server.add("Elsewhere/old name.txt", "the same")
+        device.server.add("old name.txt", "the same", tags: ["Elsewhere"])
         try device.write("the same", "copy.txt")
         _ = await parts.inbox.run()
         #expect(device.server.lines(Self.uploadLine).isEmpty)

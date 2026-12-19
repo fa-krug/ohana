@@ -6,6 +6,7 @@ import { enabledModules, serverVersion } from "../lib/server-info";
 import { manageTimeZone } from "../lib/settings/current";
 import { takeOverEnvironment } from "../lib/settings/env";
 import { getSettings } from "../lib/settings/store";
+import { flattenFolders } from "../lib/knowledge/files/flatten";
 import { FILES_STATE_FILE, checkFilesState, rememberFilesState } from "../lib/knowledge/files/watermark";
 import { createApp } from "./app";
 
@@ -38,6 +39,18 @@ try {
 manageTimeZone();
 
 noteFilesState(checkFilesState);
+// Folders aren't used any more: a database from before has its files flattened (folders → tags,
+// lib/knowledge/files/flatten.ts). After the check above, which compares the epochs with the ones
+// noted at the last stop: the new epochs flattening gives would look like an older database put in
+// place. Then noted at once, so a stop before the next note doesn't make the next start think so.
+try {
+  for (const { familyId, files, folders } of flattenFolders(db, new Date())) {
+    console.log(`[files] family ${familyId}: ${folders} folders became tags, ${files} files moved to the top; the apps read the files anew`);
+  }
+} catch (err) {
+  console.error("[files] the folders can't be made tags (tried again at the next start):", err);
+}
+noteFilesState(rememberFilesState);
 setInterval(() => noteFilesState(rememberFilesState), FILES_STATE_MS).unref();
 
 const server = serve({ fetch: createApp({ db }).fetch, port, hostname, serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS } }, (info) => {

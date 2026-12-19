@@ -21,8 +21,9 @@
   "This isn’t on the server any more.": "Das ist nicht mehr auf dem Server.",
   "This was changed or deleted in the meantime.": "Das wurde inzwischen geändert oder gelöscht.",
   "The server can’t be reached right now.": "Der Server ist gerade nicht erreichbar.",
-  "The server doesn’t take this name. With its folders it may be too long.": "Der Server nimmt diesen Namen nicht an. Mit den Ordnern davor ist er vielleicht zu lang.",
   "A name can’t begin with a dot.": "Ein Name darf nicht mit einem Punkt beginnen.",
   "A name can’t contain / or \\.": "Ein Name darf kein / und kein \\ enthalten.",
-  "This name is too long.": "Dieser Name ist zu lang."
+  "This name is too long.": "Dieser Name ist zu lang.",
+  "The server doesn’t take this name.": "Der Server nimmt diesen Namen nicht an.",
+  "“%@” is a folder, and Ohana has no folders: put the files themselves here and give them tags instead. It stays on this device.": "„%@“ ist ein Ordner, und Ohana hat keine Ordner: Lege die Dateien selbst hier ab und gib ihnen stattdessen Tags. Er bleibt auf diesem Gerät."
 }

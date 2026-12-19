@@ -5,14 +5,16 @@ import UniformTypeIdentifiers
 
 /// What the extension does with the family's files, apart from being an extension: every call of
 /// `FilesExtension` ends here, and the tests call it with a stubbed server. One per call (the
-/// connection may have changed); `roots` is what outlives it.
+/// connection may have changed); `roots` is what outlives it. The family's files have no folders:
+/// every file is in the root (or the trash), a folder made on the device stays there
+/// (`FilesRefusal.folder`), and a file moved into one goes back to the root.
 ///
 /// Two rules run through it. Nothing is lost: when both sides changed a file, the server's stays
 /// and the device's becomes a second file; what can't be stored stays on the device with an error.
 /// And everything can be repeated: the system replays a call after a crash, so each step first
 /// looks whether it's done already.
 nonisolated struct FilesProvider: Sendable {
-    /// The root folder's id, asked for once.
+    /// The root's id, asked for once.
     final class Roots: Sendable {
         private let id = Mutex<String?>(nil)
         var value: String? {
@@ -115,25 +117,10 @@ nonisolated struct FilesProvider: Sendable {
         try await wrap([item])[0]
     }
 
-    /// The server's items as the system's. A trashed one shows at the top of the trash or in its
-    /// trashed folder; where the server doesn't say which, its parent tells.
+    /// The server's items as the system's: in the root, or in the trash.
     func wrap(_ items: [FilesItem]) async throws -> [FilesProviderItem] {
         let identity = try await identity()
-        var trashed = Dictionary(items.map { ($0.id, $0.trashed) }, uniquingKeysWith: { _, last in last })
-        var result: [FilesProviderItem] = []
-        for item in items {
-            var parentTrashed = false
-            if item.trashed, item.trashedWith == nil, let parent = item.parentId, parent != identity.rootID {
-                if let known = trashed[parent] {
-                    parentTrashed = known
-                } else {
-                    do { parentTrashed = try await api.item(parent).trashed } catch FilesError.notFound {}
-                    trashed[parent] = parentTrashed
-                }
-            }
-            result.append(FilesProviderItem(item, identity: identity, parentTrashed: parentTrashed, rootName: name))
-        }
-        return result
+        return items.map { FilesProviderItem($0, identity: identity, rootName: name) }
     }
 
     // MARK: Lists
@@ -143,18 +130,15 @@ nonisolated struct FilesProvider: Sendable {
         var next: String?
     }
 
+    /// The root's files. Any other item is a file (the root is the only folder): a document someone
+    /// has open is enumerated too, and its list is itself.
     func children(of container: NSFileProviderItemIdentifier, cursor: String?, limit: Int) async throws -> Page {
+        guard container == .rootContainer else { return Page(items: [try await item(for: container)], next: nil) }
         do {
-            let page = try await api.children(of: FilesIdentity.serverID(container), cursor: cursor, limit: limit)
+            let page = try await api.children(of: FilesAPI.root, cursor: cursor, limit: limit)
             return Page(items: try await wrap(page.items), next: page.nextCursor)
         } catch FilesError.notFound {
             throw await missing(container)
-        } catch let error as FilesError {
-            // A document someone has open is enumerated too: its list is itself.
-            guard case let .http(status, _) = error, (400..<500).contains(status) else { throw error }
-            let item = try await find(container)
-            guard !item.isFolder else { throw error }
-            return Page(items: [try await wrap(item)], next: nil)
         }
     }
 
@@ -211,7 +195,7 @@ nonisolated struct FilesProvider: Sendable {
         _ identifier: NSFileProviderItemIdentifier, progress: Progress? = nil
     ) async throws -> (file: URL, item: FilesProviderItem) {
         var item = try await find(identifier)
-        guard !item.isFolder else { throw CocoaError(.featureUnsupported) }
+        guard !item.isRoot else { throw CocoaError(.featureUnsupported) }
         let file = try temporaryFile()
         do {
             do {

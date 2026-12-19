@@ -1,20 +1,23 @@
 // The family's files on the server (/api/v1/families/{id}/knowledge/files…). Members read (GET),
 // editors change; what an editor left out doesn't exist for viewers (404, not listed, `deleted`
-// in the changes). An {item} is items.ts' FileItem; "root" works as an id.
+// in the changes). An {item} is items.ts' FileItem; "root" works as an id. Every file is directly
+// in the root: there are no folders (any more), tags sort the files.
 //
 // GET    /items/{id}                          {item}
-// GET    /items/{id}/children?cursor=&limit=  {items, nextCursor} (by name)
+// GET    /items/root/children?cursor=&limit=  {items, nextCursor} (the files, by name)
 // GET    /anchor                              {anchor}
 // GET    /changes?since=&limit=               {items, deleted: [id], anchor, more}; 410: read everything anew
 // GET    /items/{id}/content[?version=<hash>] the bytes (Range, ETag: "<hash>", an attachment)
-// POST   /folders                             {parentId, name} → 201 {item}
-// PUT    /upload?parentId=&name=&hash=&mtime=&tags=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
-//                                             (source: inbox = *New*; folder = the linked folder moving here)
+// POST   /folders                             400: folders aren't used any more (older apps still ask)
+// PUT    /upload?name=&hash=&mtime=&tags=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
+//                                             (always into the root; `folder`'s parts become tags; parentId
+//                                             is ignored, 400 when it names a file; source: inbox = *New*;
+//                                             folder = the linked folder moving here)
 // POST   /folder-moved                        {folderId} → {removed, left} (the linked folder is on the server now)
 // GET    /lookup?hash=                        {item} | 404
 // PUT    /items/{id}/content?base=&hash=&mtime=   (bytes) → {item}
-// PATCH  /items/{id}                          {name?, parentId?, tags?, mtime?, reviewed?} → {item}
-// POST   /items/{id}/trash | restore          {item} (trash {parentId, name, withParent}: back to its place in the trash)
+// PATCH  /items/{id}                          {name?, parentId? (only the root), tags?, mtime?, reviewed?} → {item}
+// POST   /items/{id}/trash | restore          {item} (trash {parentId: the root, name}: back in the trash as it was)
 // DELETE /items/{id}                          {ok} (only from the trash)
 // GET    /trash?cursor=&limit=                {items, nextCursor} (the latest first)
 // GET    /items/{id}/versions                 {current, versions: [{hash, size, mtime, writtenAt, author, replacedAt}]}
@@ -36,8 +39,8 @@ import { serveContents } from "./content";
 import { folderMoved, storeFileText } from "./entries";
 import { DEFAULT_PAGE, MAX_PAGE, type Viewer, anchorOf, changesSince, childrenOf, itemOf, lookup, trashOf, unreadOf, versionsOf, visibleNode } from "./items";
 import { cleanNodeName } from "./names";
-import { FileConflict, type TrashPlace, addFile, createFolder, patchNode, purgeNode, replaceContents, restoreNode, restoreVersion, trashNode } from "./store";
-import { ROOT, type NodeRow, requireFolderNode, requireNode, requireVersion } from "./tree";
+import { FileConflict, type TrashPlace, addFile, patchNode, purgeNode, replaceContents, restoreNode, restoreVersion, trashNode } from "./store";
+import { ROOT, type NodeRow, findNode, requireNode, requireVersion } from "./tree";
 
 /** A text upload's body (2 MB of text as JSON). */
 const MAX_TEXT_BODY = 8_000_000;
@@ -103,12 +106,9 @@ async function filesRoute(ctx: Ctx, familyId: string, part: string | undefined, 
         ...unreadOf(db, familyId, viewer, { ...pageOf(p), reader: cleanReader(number(p, "reader")), reads: cleanReads(p.get("reads")) }),
         byName: true,
       });
-    case "folders": {
+    case "folders":
       only(ctx, "POST");
-      const body = await readLimitedBody(ctx.req, 10_000);
-      const node = createFolder(db, familyId, cleanId(body.parentId, "parentId"), cleanNodeName(body.name), ctx.requireUser().id, ctx.now);
-      return answer(ctx, node, viewer, 201);
-    }
+      throw new HttpError(400, "Folders aren't used any more: use tags");
     case "folder-moved": {
       only(ctx, "POST");
       const body = await readLimitedBody(ctx.req, 10_000);
@@ -190,7 +190,7 @@ function flag(p: URLSearchParams, field: string): boolean {
 }
 
 function cleanId(v: unknown, field: string): string {
-  if (typeof v !== "string" || !v || v.length > 100) throw new HttpError(400, `${field} must be a folder's id`);
+  if (typeof v !== "string" || !v || v.length > 100) throw new HttpError(400, `${field} must be an id ("${ROOT}")`);
   return v;
 }
 
@@ -222,14 +222,12 @@ function cleanPatch(body: Record<string, unknown>) {
   };
 }
 
-/** The body of …/trash: empty, or where a restored item was in the trash (the undo of a restore). */
+/** The body of …/trash: empty, or the name a restored file had in the trash (the undo of a
+ *  restore). `parentId` (the root) and `withParent` are what older apps send: there are no folders. */
 function cleanPlace(body: Record<string, unknown>): TrashPlace | undefined {
   if (body.parentId === undefined) return undefined;
-  return {
-    parentId: cleanId(body.parentId, "parentId"),
-    name: cleanNodeName(body.name),
-    withParent: cleanBoolean(body.withParent, "withParent") ?? false,
-  };
+  cleanBoolean(body.withParent, "withParent");
+  return { parentId: cleanId(body.parentId, "parentId"), name: cleanNodeName(body.name), withParent: false };
 }
 
 // ---- the bytes ----
@@ -240,8 +238,10 @@ async function uploadRoute(ctx: Ctx, familyId: string, viewer: Viewer): Promise<
   const p = ctx.url.searchParams;
   const source = p.get("source") as "inbox" | "folder" | null;
   if (source !== null && source !== "inbox" && source !== "folder") throw new HttpError(400, "source can only be inbox or folder");
+  // Files go to the root: an older app's folder (gone now) says nothing, a file can't hold one.
+  const parentId = p.get("parentId");
+  if (parentId && findNode(ctx.db, familyId, cleanId(parentId, "parentId"))?.kind === "file") throw new HttpError(400, "The parent isn't a folder");
   const input = {
-    parentId: p.get("parentId") ? cleanId(p.get("parentId"), "parentId") : ROOT,
     name: cleanNodeName(p.get("name")),
     folder: cleanFolderFilter(p.get("folder")),
     mtime: number(p, "mtime"),
@@ -250,10 +250,8 @@ async function uploadRoute(ctx: Ctx, familyId: string, viewer: Viewer): Promise<
     rename: flag(p, "rename"),
     source,
   };
-  input.folder?.split("/").forEach((part) => cleanNodeName(part, "folder"));
   const hash = p.get("hash") ? cleanHash(p.get("hash")) : null;
   const userId = ctx.requireUser().id;
-  requireFolderNode(ctx.db, familyId, input.parentId);
   const temp = await receiveBody(familyId, ctx.req, hash);
   const { node, duplicate } = await addFile(ctx.db, familyId, temp, input, userId, ctx.now);
   return json({ item: itemOf(ctx.db, node, viewer), duplicate }, duplicate ? 200 : 201);
@@ -272,7 +270,7 @@ async function contentRoute(ctx: Ctx, familyId: string, id: string, viewer: View
 
 async function downloadRoute(ctx: Ctx, familyId: string, id: string, viewer: Viewer): Promise<Response> {
   const node = visibleNode(ctx.db, familyId, id, viewer);
-  if (node.kind !== "file") throw new HttpError(400, "A folder has no contents");
+  if (node.kind !== "file") throw new HttpError(400, "The top has no contents");
   const asked = ctx.url.searchParams.get("version");
   const hash = asked ? cleanHash(asked, "version") : node.hash!;
   const { size } = hash === node.hash ? node : requireVersion(ctx.db, node.id, hash);

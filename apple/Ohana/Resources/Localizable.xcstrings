@@ -2855,16 +2855,6 @@
         }
       }
     },
-    "All Folders": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle Ordner"
-          }
-        }
-      }
-    },
     "All Tags": {
       "localizations": {
         "de": {
@@ -8321,12 +8311,12 @@
         }
       }
     },
-    "Everything in this folder is imported into the family’s files, then put in the Trash.": {
+    "Everything in this folder is imported into the family’s files, then put in the Trash. The names of its subfolders become tags.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles in diesem Ordner kommt zu den Dateien der Familie, danach in den Papierkorb."
+            "value": "Alles in diesem Ordner kommt zu den Dateien der Familie, danach in den Papierkorb. Die Namen seiner Unterordner werden zu Tags."
           }
         }
       }
@@ -11755,16 +11745,6 @@
         }
       }
     },
-    "Move": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bewegen"
-          }
-        }
-      }
-    },
     "Move (with Shift: extend the selection)": {
       "localizations": {
         "de": {
@@ -11781,16 +11761,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach unten bewegen"
-          }
-        }
-      }
-    },
-    "Move Here": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hierher bewegen"
           }
         }
       }
@@ -12121,16 +12091,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Termin"
-          }
-        }
-      }
-    },
-    "New Folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neuer Ordner"
           }
         }
       }
@@ -20907,12 +20867,12 @@
         }
       }
     },
-    "The folder chosen before goes to the server with its subfolders and tags, and what Ohana knows of its files stays. Then it is the inbox.": {
+    "The folder chosen before goes to the server: its files with their tags, the names of its subfolders becoming tags too, and what Ohana knows of them stays. Then it is the inbox.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der bisher gewählte Ordner kommt mit seinen Unterordnern und Tags auf den Server, und was Ohana über seine Dateien weiß, bleibt erhalten. Danach ist er der Eingang."
+            "value": "Der bisher gewählte Ordner kommt auf den Server: seine Dateien mit ihren Tags, auch die Namen seiner Unterordner werden zu Tags, und was Ohana über sie weiß, bleibt erhalten. Danach ist er der Eingang."
           }
         }
       }
@@ -21463,16 +21423,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server nimmt diesen Namen nicht an."
-          }
-        }
-      }
-    },
-    "The server doesn’t take this name. With its folders it may be too long.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Server nimmt diesen Namen nicht an. Mit den Ordnern davor ist er vielleicht zu lang."
           }
         }
       }
@@ -26143,6 +26093,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ wird mit seinen Nachrichten gelöscht. Was der Assistent geändert hat, bleibt, wie es ist."
+          }
+        }
+      }
+    },
+    "“%@” is a folder, and Ohana has no folders: put the files themselves here and give them tags instead. It stays on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist ein Ordner, und Ohana hat keine Ordner: Lege die Dateien selbst hier ab und gib ihnen stattdessen Tags. Er bleibt auf diesem Gerät."
           }
         }
       }

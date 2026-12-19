@@ -27,7 +27,7 @@ export function takeChanges(tx: FilesTx, familyId: string, count = 1): number {
   return row.change - count + 1;
 }
 
-/** Marks nodes as changed, in this order (a folder before what is in it). */
+/** Marks nodes as changed, in this order. */
 export function bumpNodes(tx: FilesTx, familyId: string, ids: readonly string[], now: Date): void {
   if (!ids.length) return;
   let change = takeChanges(tx, familyId, ids.length);
@@ -37,7 +37,10 @@ export function bumpNodes(tx: FilesTx, familyId: string, ids: readonly string[],
 /** Makes every device read its files anew: their anchors answer 410 from now on. For a database
  *  brought back from a backup, whose counter is behind what the devices have seen. */
 export function renewFilesEpochs(db: Pick<Db, "select" | "update">): void {
-  for (const { familyId } of db.select({ familyId: kbFilesState.familyId }).from(kbFilesState).all()) {
-    db.update(kbFilesState).set({ epoch: newEpoch() }).where(eq(kbFilesState.familyId, familyId)).run();
-  }
+  for (const { familyId } of db.select({ familyId: kbFilesState.familyId }).from(kbFilesState).all()) renewFilesEpoch(db, familyId);
+}
+
+/** The same for one family (its files were rearranged as a whole: flatten.ts). */
+export function renewFilesEpoch(db: Pick<Db, "update">, familyId: string): void {
+  db.update(kbFilesState).set({ epoch: newEpoch() }).where(eq(kbFilesState.familyId, familyId)).run();
 }

@@ -118,9 +118,6 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
         unread = (try? c.decodeIfPresent(Bool.self, forKey: .unread)) ?? false
     }
 
-    /// The folders the file is in (relative to the knowledge folder; empty at its top).
-    var folderParts: [String] { Array(KnowledgePath.parts(path).dropLast()) }
-
     /// The file's modification date.
     var modified: Date { Date(timeIntervalSince1970: Double(mtime) / 1000) }
 
@@ -346,11 +343,9 @@ extension KnowledgeDocumentsPage {
     }
 }
 
-/// What the list asks for: a tag, a subfolder, whose documents, or the left-out ones.
+/// What the list asks for: a tag, whose documents, or the left-out ones.
 nonisolated struct KnowledgeDocumentQuery: Hashable, Sendable {
     var tag: String?
-    /// A subfolder ("Insurance/Car"), with its subfolders.
-    var folder: String?
     /// A member's id (an account's or a person's).
     var person: String?
     /// The left-out documents instead of the others.
@@ -361,13 +356,12 @@ nonisolated struct KnowledgeDocumentQuery: Hashable, Sendable {
     static let pageSize = 50
 
     /// Anything narrows the list.
-    var isFiltered: Bool { tag != nil || folder != nil || person != nil || excluded || new }
+    var isFiltered: Bool { tag != nil || person != nil || excluded || new }
 
     /// The query of GET /knowledge/documents (empty parts left out).
     func items(cursor: String? = nil, limit: Int = pageSize) -> [String: String?] {
         var items: [String: String?] = ["limit": String(limit)]
         if let tag, !tag.isEmpty { items["tag"] = tag }
-        if let folder, !folder.isEmpty { items["folder"] = folder }
         if let person, !person.isEmpty { items["person"] = person }
         if excluded { items["status"] = KnowledgeDocumentStatus.excluded.rawValue }
         if new { items["new"] = "1" }
@@ -385,29 +379,6 @@ nonisolated enum KnowledgePath {
     /// "Folder › Sub › file.pdf".
     static func breadcrumb(_ path: String) -> String {
         parts(path).joined(separator: " › ")
-    }
-
-    /// The folder's last part ("Insurance/Car" → "Car").
-    static func folderName(_ folder: String) -> String {
-        parts(folder).last ?? folder
-    }
-
-    /// The folder `folder` is in; nil at the top.
-    static func parent(_ folder: String) -> String? {
-        let parts = parts(folder)
-        return parts.count > 1 ? parts.dropLast().joined(separator: "/") : nil
-    }
-
-    /// The subfolders right under `folder` (nil: the top) that `paths` (files) are in, sorted.
-    static func subfolders(of paths: some Sequence<String>, under folder: String?) -> [String] {
-        let base = folder.map(parts) ?? []
-        var found = Set<String>()
-        for path in paths {
-            let folders = parts(path).dropLast()
-            guard folders.count > base.count, Array(folders.prefix(base.count)) == base else { continue }
-            found.insert(folders.prefix(base.count + 1).joined(separator: "/"))
-        }
-        return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 }
 

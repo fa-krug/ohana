@@ -70,19 +70,20 @@ modules are on.
 
 ## The family's documents
 
-The files are under `/api/v1/families/{id}/knowledge/files`: folders and files are *items* with an
-id (`root` is the top folder), and a file's contents go by their SHA-256.
+The files are under `/api/v1/families/{id}/knowledge/files`: files are *items* with an id, all of
+them in one top item (`root`); there are no folders, tags sort them. A file's contents go by their
+SHA-256.
 
 ```bash
 FILES="https://ohana.example.com/api/v1/families/$FAMILY_ID/knowledge/files"
 
-# What is in the top folder, and a file's contents
+# Every file, and a file's contents
 curl -H "Authorization: Bearer $OHANA_TOKEN" "$FILES/items/root/children"
 curl -H "Authorization: Bearer $OHANA_TOKEN" -o letter.pdf "$FILES/items/$ITEM_ID/content"
 
-# Add a file (up to 100 MB) to a folder, made when it isn't there; a taken name gets a number
+# Add a file (up to 100 MB) with a tag; a taken name gets a number
 curl -X PUT -H "Authorization: Bearer $OHANA_TOKEN" --data-binary @letter.pdf \
-  "$FILES/upload?parentId=root&folder=Letters&name=letter.pdf&ifNew=1&rename=1"
+  "$FILES/upload?name=letter.pdf&tags=%5B%22Letters%22%5D&ifNew=1&rename=1"
 
 # Earlier contents of a file (kept for 30 days), and bringing one back
 curl -H "Authorization: Bearer $OHANA_TOKEN" "$FILES/items/$ITEM_ID/versions"

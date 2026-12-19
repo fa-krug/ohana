@@ -74,7 +74,7 @@ final class ScanFiling {
 
     /// The tags a scan may be suggested: those saved with a scan on this device, then those on the
     /// files in the folder (Finder / Files tags), then, in the knowledge folder, those of the
-    /// family's documents on the server (its subfolders' too, other devices' files too); never
+    /// family's documents on the server (other devices' files too); never
     /// the hidden ones.
     func existingTags() async -> [String] {
         let saved = settings.knownTags

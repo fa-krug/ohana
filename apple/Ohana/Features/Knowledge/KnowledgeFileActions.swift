@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What an editor does to a document's file on the server (rename, move, tag, move to the trash) and
+/// What an editor does to a document's file on the server (rename, tag, move to the trash) and
 /// where it shows on this device: the menu's items (`KnowledgeFileMenu`) set what is asked for, the page
 /// shows the alerts and sheets (`.knowledgeFileActions`).
 @Observable
@@ -8,7 +8,6 @@ final class KnowledgeFileActions {
     struct Target: Identifiable {
         let node: String
         let name: String
-        let path: String
         let tags: [String]
 
         var id: String { node }
@@ -17,14 +16,12 @@ final class KnowledgeFileActions {
             guard let node = document.nodeId else { return nil }
             self.node = node
             name = document.name
-            path = document.path
             tags = document.tags
         }
     }
 
     var renaming: Target?
     var newName = ""
-    var moving: Target?
     var tagging: Target?
     var trashing: Target?
     /// Its versions are shown.
@@ -57,7 +54,6 @@ struct KnowledgeFileMenu: View {
             if family.knowledgeEditable {
                 Section {
                     Button("Rename", systemImage: "pencil") { actions.rename(target) }
-                    Button("Move", systemImage: "folder") { actions.moving = target }
                     Button("Tags", systemImage: "tag") { actions.tagging = target }
                     Button("Move to Trash", systemImage: "trash", role: .destructive) { actions.trashing = target }
                 }
@@ -66,7 +62,7 @@ struct KnowledgeFileMenu: View {
     }
 }
 
-/// Shows a file or folder of the family (none: its own folder) in Finder or the Files app.
+/// Shows a file of the family (none: its place) in Finder or the Files app.
 struct FilesShowButton: View {
     var itemID: String?
     @Environment(FamilyContext.self) private var family
@@ -111,11 +107,6 @@ private struct KnowledgeFileActionsPresentation: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text("It can be restored for 30 days.")
-            }
-            .sheet(item: $actions.moving) { target in
-                KnowledgeFolderPicker(name: target.name) { folder in
-                    try await change(target, FilesPatch(parentId: folder))
-                }
             }
             .sheet(item: $actions.tagging) { target in
                 KnowledgeTagsEditor(tags: target.tags) { tags in
@@ -163,108 +154,6 @@ nonisolated enum KnowledgeFileName {
         let ext = (old as NSString).pathExtension
         guard !name.isEmpty, !ext.isEmpty, (name as NSString).pathExtension.isEmpty else { return name }
         return "\(name).\(ext)"
-    }
-}
-
-/// Picks one of the family's folders to move something into, or makes a new one.
-struct KnowledgeFolderPicker: View {
-    /// What is moved.
-    let name: String
-    let move: (_ folderID: String) async throws -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            page(nil)
-                .navigationDestination(for: FilesItem.self) { page($0) }
-        }
-        .errorBanner()
-        #if os(macOS)
-        .frame(minWidth: 380, idealWidth: 440, minHeight: 360, idealHeight: 480)
-        #endif
-    }
-
-    /// A folder (nil: the family's own). Each page has its buttons: a pushed one doesn't show the first's.
-    private func page(_ folder: FilesItem?) -> some View {
-        KnowledgeFolderList(folder: folder)
-            .toolbar {
-                if folder == nil {
-                    ToolbarItem(placement: .cancellationAction) { CancelButton(hasChanges: false) }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Move Here") {
-                        perform {
-                            try await move(folder?.id ?? FilesAPI.root)
-                            dismiss()
-                        }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                }
-            }
-    }
-}
-
-/// The folders in one folder (nil: the family's own).
-private struct KnowledgeFolderList: View {
-    let folder: FilesItem?
-    @Environment(FamilyContext.self) private var family
-    @State private var state: LoadState<[FilesItem]> = .idle
-    @State private var naming = false
-    @State private var newName = ""
-
-    var body: some View {
-        LoadStateView(state: state, retry: load) { folders in
-            List {
-                ForEach(folders) { item in
-                    NavigationLink(value: item) { Label(item.name, systemImage: "folder") }
-                }
-                Button("New Folder", systemImage: "folder.badge.plus") {
-                    newName = ""
-                    naming = true
-                }
-            }
-        }
-        .navigationTitle(folder.map { Text(verbatim: $0.name) } ?? Text("Knowledge"))
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .task { await load() }
-        .alert("New Folder", isPresented: $naming) {
-            TextField("Name", text: $newName)
-            Button("Create") { create() }
-            Button("Cancel", role: .cancel) {}
-        }
-    }
-
-    private func load() async {
-        guard let files = family.files else { return }
-        await LoadState.run($state) {
-            var found: [FilesItem] = []
-            var cursor: String?
-            repeat {
-                let page = try await files.children(of: folder?.id ?? FilesAPI.root, cursor: cursor)
-                found += page.items.filter(\.isFolder)
-                cursor = page.items.isEmpty ? nil : page.nextCursor
-            } while cursor != nil
-            return found
-        }
-    }
-
-    private func create() {
-        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let files = family.files else { return }
-        perform {
-            if let problem = FilesNameProblem(name) { throw problem }
-            _ = try await files.createFolder(name, in: folder?.id ?? FilesAPI.root)
-            await load()
-        }
-    }
-}
-
-extension FilesItem: Hashable {
-    nonisolated func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(version)
     }
 }
 

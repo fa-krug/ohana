@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Whether the originals this device put in the Trash are safe to delete: once the server backed up both
-/// the files and its database (their names and folders) after the last one went. Kept per family on this
+/// the files and its database (their names and tags) after the last one went. Kept per family on this
 /// device; asked with every status Settings → Knowledge loads.
 @Observable
 final class ImportBackup {

@@ -213,9 +213,11 @@ describe("a database that was put back", () => {
     expect((await call("GET", `${F}/changes?since=${since}`)).status).toBe(410);
     // The contract isn't lost unseen: its contents are there, the name isn't.
     const names = async (id: string) => (await call("GET", `${F}/items/${id}/children`)).data.items.map((i: { name: string }) => i.name);
-    expect(await names("root")).toEqual(["a.txt", "b.txt", "Recovered"]);
-    const folder = live.select().from(kbNodes).where(eq(kbNodes.name, "Recovered")).get()!;
-    expect(await names(folder.id)).toEqual([`${sha("%PDF-1.7 contract").slice(0, 12)}.pdf`]);
+    const recovered = `${sha("%PDF-1.7 contract").slice(0, 12)}.pdf`;
+    expect(await names("root")).toEqual([recovered, "a.txt", "b.txt"]);
+    const back = live.select().from(kbNodes).where(eq(kbNodes.name, recovered)).get()!;
+    expect(back).toMatchObject({ tags: '["Recovered"]', kind: "file" });
+    expect(live.select().from(kbNodes).where(eq(kbNodes.kind, "folder")).all()).toHaveLength(1);
     // Once, not at every start from then on.
     const now = live.select().from(kbFilesState).get()!.epoch;
     expect(checkFilesState(live, stateFile())).toBe(false);

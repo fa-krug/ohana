@@ -254,8 +254,9 @@ tokens have to be entered again.
 The server notices at its start that the database is an older one (it keeps a small
 `files-state.json` beside it, leave that where it is): the apps then read the family's files anew.
 Files added after the copy was made are still in `media/`, but the old database doesn't know their
-names; they turn up in the folder **Recovered** at the top of the family's files, marked *New* and
-named by the beginning of their SHA-256. Rename and file them, or put them in the trash.
+names; they turn up among the family's files tagged **Recovered**, marked *New* and named by the
+beginning of their SHA-256. Rename and tag them, or put them in the trash. (A database from before
+files had no folders gets its folders made tags at the start, as any older one does.)
 
 ### Backup to S3-compatible storage
 
@@ -306,7 +307,7 @@ docker compose run --rm ohana sh -c 'rm data/ohana.db* && mv data/aside/ohana.db
 docker compose up -d
 ```
 
-What `restore-s3` says about names that are lost and the folder *Recovered* is about the restored
+What `restore-s3` says about names that are lost and the tag *Recovered* is about the restored
 database; yours knows them.
 
 - **The encryption key** is optional but recommended: with it, the storage only holds encrypted
@@ -349,7 +350,7 @@ It only writes into a volume without a database. On a server that still has one,
 down` and move `ohana.db` (with `ohana.db-wal` and `ohana.db-shm`) out of the volume first. The
 documents and photos come back too, each document checked against its SHA-256, and the command says
 what is missing or damaged and then ends with an error. Documents added after the copy was made are
-in the folder **Recovered**, as described above; the command says how many. (`--date
+tagged **Recovered**, as described above; the command says how many. (`--date
 2026-11-01T1430` takes a copy from between the nights; a date that doesn't exist lists them all.) If the connection breaks off, run it again: it goes
 on where it was. What else was entered after the database copy was made is lost. The apps stay signed in if
 they were when the copy was made.

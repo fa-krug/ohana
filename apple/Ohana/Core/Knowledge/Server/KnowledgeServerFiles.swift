@@ -213,7 +213,8 @@ final class KnowledgeServerFiles {
     // MARK: Moving the linked folder
 
     /// The server keeps the family's files now: the folder this device reads into the knowledge base goes
-    /// there by itself, files, subfolders and tags, and so does one whose move stopped. Not a folder another
+    /// there by itself, its files with their tags (the names of their subfolders among them), and so does
+    /// one whose move stopped. Not a folder another
     /// device moves (its marker says so) or moved already.
     private func beginMove() async {
         await move.load()

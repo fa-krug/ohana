@@ -1,7 +1,7 @@
 // Contents on the disk that the database doesn't know: after a database was put back (a copy from the
 // bucket, or the night's), these are the files added since. Their names are lost with the rows, the
-// bytes aren't: each becomes a file again, in a folder "Recovered" at the top of its family's files,
-// so that nobody loses it unseen when the cleanup deletes what nothing needs (after 30 days).
+// bytes aren't: each becomes a file again, *New* and tagged "Recovered" among its family's files, so
+// that nobody loses it unseen when the cleanup deletes what nothing needs (after 30 days).
 
 import { closeSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -10,11 +10,11 @@ import type { Db } from "@/lib/db";
 import { backupObjects, families } from "@/lib/db/schema";
 import { FILES_DIR, isNeeded } from "./blobs";
 import { addEntry, knownDocument } from "./entries";
-import { freeName, joinPath, nameKey } from "./names";
 import { insertNode, nameIn } from "./store";
-import { childByKey, pathOf, rootOf } from "./tree";
+import { rootOf } from "./tree";
 
-export const RECOVERED_FOLDER = "Recovered";
+/** The tag of the files found again. */
+export const RECOVERED_TAG = "Recovered";
 const HASH_RE = /^[0-9a-f]{64}$/;
 /** How much of a file's start and end is looked at: a zip file names what is in it there. */
 const PEEK_BYTES = 64 * 1024;
@@ -103,18 +103,12 @@ function addRecovered(db: Db, familyId: string, found: { hash: string; path: str
       const missing = found.filter((f) => !isNeeded(tx, familyId, f.hash));
       if (!missing.length) return 0;
       const root = rootOf(tx, familyId);
-      const there = childByKey(tx, root.id, nameKey(RECOVERED_FOLDER));
-      const folder =
-        there?.kind === "folder"
-          ? there
-          : insertNode(tx, familyId, root.id, { kind: "folder", name: nameIn(tx, root.id, RECOVERED_FOLDER, "folder", { rename: true }) }, null, now);
       for (const { hash, path } of missing) {
         const { size, mtimeMs } = statSync(path);
-        const name = freeName(`${hash.slice(0, 12)}${guessExtension(path)}`, "file", (key) => childByKey(tx, folder.id, key) !== null);
-        const file = { hash, size, mtime: Math.floor(mtimeMs), tags: [] };
-        const node = insertNode(tx, familyId, folder.id, { kind: "file", name, ...file, importedAt: now }, null, now);
-        const at = joinPath(pathOf(tx, folder), name);
-        addEntry(tx, node, { ...file, path: at }, knownDocument(tx, familyId, hash, at), null, now);
+        const name = nameIn(tx, root.id, `${hash.slice(0, 12)}${guessExtension(path)}`, { rename: true });
+        const file = { hash, size, mtime: Math.floor(mtimeMs), tags: [RECOVERED_TAG] };
+        const node = insertNode(tx, familyId, root.id, { name, ...file, importedAt: now }, null, now);
+        addEntry(tx, node, { ...file, path: name }, knownDocument(tx, familyId, hash, name), null, now);
       }
       return missing.length;
     },

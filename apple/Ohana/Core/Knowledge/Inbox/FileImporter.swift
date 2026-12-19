@@ -82,7 +82,7 @@ nonisolated struct FileImporter: Sendable {
             let stored = try await store(file, hashed)
             let item = stored.item
             guard isCurrent(), !Task.isCancelled else { return .stopped }
-            guard !item.isFolder, !item.trashed, item.hash?.lowercased() == hashed.hash else { throw Halt.notConfirmed }
+            guard !item.trashed, item.hash?.lowercased() == hashed.hash else { throw Halt.notConfirmed }
             try removeOriginal(file, hashed)
             return .taken(item, duplicate: stored.duplicate, text: stored.text)
         } catch {
@@ -125,11 +125,13 @@ nonisolated struct FileImporter: Sendable {
         }
     }
 
-    /// The server's file with these contents: there already, or uploaded.
+    /// The server's file with these contents: there already, or uploaded. The server keeps no folders:
+    /// the names of those the file is in (`folder`) become its tags.
     private func store(_ file: KnowledgeLocalFile, _ print: Print) async throws -> Stored {
-        // A folder that moves sends a file the server has elsewhere once more: the server then drops
-        // the folder's second document of it.
-        if let known = try await api.lookup(hash: print.hash), source == .inbox || known.path == file.path {
+        // A folder that moves sends a file the server has as another one once more: the server then
+        // drops the folder's second document of it. Not this very file, taken before an interruption.
+        if let known = try await api.lookup(hash: print.hash),
+           source == .inbox || Self.isTaken(known, from: file.path) {
             return Stored(item: known, duplicate: true)
         }
         let reading = await read?(file) ?? Reading()
@@ -142,6 +144,18 @@ nonisolated struct FileImporter: Sendable {
         upload.source = source == .inbox ? .inbox : .folder
         let result = try await api.upload(print.upload ?? file.url, as: upload)
         return Stored(item: result.item, duplicate: result.duplicate, text: reading.text)
+    }
+
+    /// Whether the server's file is the one at `path` in the folder, taken over already: it has the
+    /// file's name and the names of the folders it was in among its tags (the server keeps no folders;
+    /// one that still does has the very path). A name the server had to number isn't recognized: then
+    /// the file is sent once more, which the server answers with the same file.
+    static func isTaken(_ item: FilesItem, from path: String) -> Bool {
+        if item.path == path { return true }
+        let parts = KnowledgePath.parts(path)
+        guard let name = parts.last, FilesAPI.nameKey(item.name) == FilesAPI.nameKey(name) else { return false }
+        let tags = Set(item.tags.map(FilesAPI.nameKey))
+        return parts.dropLast().allSatisfy { tags.contains(FilesAPI.nameKey($0)) }
     }
 
     /// Into the Trash, unless it isn't the file that was hashed any more. Coordinated: nobody else who

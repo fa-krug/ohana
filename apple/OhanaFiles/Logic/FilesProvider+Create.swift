@@ -21,19 +21,18 @@ nonisolated struct FilesLocal: Sendable {
 
     var mtime: Int64 { FilesDate.milliseconds(modified) }
 
-    func isContents(of item: FilesItem) -> Bool { !item.isFolder && item.hash == hash }
+    func isContents(of item: FilesItem) -> Bool { item.hash == hash }
 }
 
-/// Where a new file goes, and how it's tagged.
+/// What a new file is called, and how it's tagged (it goes into the root).
 nonisolated struct FilesSpot: Sendable {
     var name: String
-    var parent: NSFileProviderItemIdentifier
     var tags: [String] = []
 }
 
 extension FilesSpot {
     nonisolated init(_ template: FilesTemplate) {
-        self.init(name: template.name, parent: template.parent, tags: template.tags)
+        self.init(name: template.name, tags: template.tags)
     }
 }
 
@@ -46,6 +45,8 @@ nonisolated private enum Stored {
 // MARK: - Creating
 
 nonisolated extension FilesProvider {
+    /// A new file goes into the root, wherever the system made it (it then moves it there); a folder
+    /// stays on the device.
     func create(
         _ template: FilesTemplate, fields: NSFileProviderItemFields, contents: URL?,
         options: NSFileProviderCreateItemOptions = [], progress: Progress? = nil
@@ -61,33 +62,11 @@ nonisolated extension FilesProvider {
         if !isFile || contents == nil, FilesTypes.isPackage(template.type) {
             throw FilesRefusal.package(template.filename)
         }
+        guard isFile else { throw FilesRefusal.folder(template.filename) }
         let mayExist = options.contains(.mayAlreadyExist)
-        let item =
-            isFile
-            ? try await createFile(template, contents: contents, mayExist: mayExist, progress: progress)
-            : try await createFolder(template, tagged: fields.contains(.tagData))
-        guard let item else { return Outcome(item: nil) }
+        guard let item = try await createFile(template, contents: contents, mayExist: mayExist, progress: progress)
+        else { return Outcome(item: nil) }
         return Outcome(item: try await wrap(item), pending: pending)
-    }
-
-    private func createFolder(_ template: FilesTemplate, tagged: Bool) async throws -> FilesItem {
-        let parent = FilesIdentity.serverID(template.parent)
-        var folder: FilesItem
-        do {
-            folder = try await api.createFolder(template.name, in: parent)
-        } catch FilesError.notFound {
-            throw await missing(template.parent)
-        } catch let FilesError.conflict(message, item) {
-            let taken = try await taken(item, name: template.name, parent: template.parent, message: message)
-            // A folder of that name is this one: made by this call before a crash, or on another
-            // device. The system merges the two.
-            guard taken.isFolder else { throw try await collision(with: taken) }
-            folder = taken
-        }
-        if tagged, !template.tags.isEmpty, template.tags != folder.tags {
-            folder = try await api.update(folder.id, FilesPatch(tags: template.tags))
-        }
-        return folder
     }
 
     /// Nil: a file the system knows only the name of, and the server doesn't have.
@@ -98,10 +77,9 @@ nonisolated extension FilesProvider {
         guard let contents else {
             if mayExist {
                 do {
-                    let found = try await api.child(named: template.name, in: FilesIdentity.serverID(template.parent))
-                    return found?.isFolder == false ? found : nil
+                    return try await api.child(named: template.name)
                 } catch FilesError.notFound {
-                    throw await missing(template.parent)
+                    throw await missing(.rootContainer)
                 }
             }
             let empty = try temporaryFile()
@@ -110,7 +88,7 @@ nonisolated extension FilesProvider {
             return try await createFile(template, contents: empty, mayExist: false, progress: progress)
         }
         let local = try FilesLocal(contents, template: template)
-        if mayExist, let known = try await api.lookup(hash: local.hash), try await isSame(known, as: template) {
+        if mayExist, let known = try await api.lookup(hash: local.hash), isSame(known, as: template) {
             return known
         }
         switch try await store(local, at: FilesSpot(template), progress: progress) {
@@ -120,42 +98,31 @@ nonisolated extension FilesProvider {
         }
     }
 
-    private func isSame(_ item: FilesItem, as template: FilesTemplate) async throws -> Bool {
-        guard !item.trashed, FilesAPI.nameKey(item.name) == FilesAPI.nameKey(template.name) else { return false }
-        return try await identity().parent(of: item, parentTrashed: false) == template.parent
+    private func isSame(_ item: FilesItem, as template: FilesTemplate) -> Bool {
+        !item.trashed && FilesAPI.nameKey(item.name) == FilesAPI.nameKey(template.name)
     }
 
     /// Uploads a new file. One of the same name and contents there already is it: this very upload,
     /// before a crash.
     private func store(_ local: FilesLocal, at spot: FilesSpot, progress: Progress?) async throws -> Stored {
-        let upload = FilesUpload(
-            parentID: FilesIdentity.serverID(spot.parent), name: spot.name, hash: local.hash,
-            mtime: local.mtime, tags: spot.tags)
+        let upload = FilesUpload(name: spot.name, hash: local.hash, mtime: local.mtime, tags: spot.tags)
         do {
             return .stored(try await api.upload(local.url, as: upload, progress: progress).item)
         } catch FilesError.notFound {
-            throw await missing(spot.parent)
+            throw await missing(.rootContainer)
         } catch let FilesError.conflict(message, item) {
-            let other = try await taken(item, name: spot.name, parent: spot.parent, message: message)
+            let other = try await taken(item, name: spot.name, message: message)
             return local.isContents(of: other) ? .stored(other) : .taken(other)
         }
     }
 
-    /// What has the name a 409 was about. Without one the folder itself is the problem (it is in the
-    /// trash): the system makes it again for what is put in it.
-    private func taken(
-        _ item: FilesItem?, name: String, parent: NSFileProviderItemIdentifier,
-        message: String?
-    ) async throws -> FilesItem {
-        let folder = FilesIdentity.serverID(parent)
+    /// What has the name a 409 was about.
+    private func taken(_ item: FilesItem?, name: String, message: String?) async throws -> FilesItem {
         if let item, FilesAPI.nameKey(item.name) == FilesAPI.nameKey(name) { return item }
         do {
-            if let found = try await api.child(named: name, in: folder), !found.trashed { return found }
-            if try await api.item(folder).trashed {
-                throw NSError.fileProviderErrorForNonExistentItem(withIdentifier: parent) as NSError
-            }
+            if let found = try await api.child(named: name), !found.trashed { return found }
         } catch FilesError.notFound {
-            throw await missing(parent)
+            throw await missing(.rootContainer)
         }
         throw FilesError.conflict(message, item: nil)
     }
@@ -169,39 +136,27 @@ nonisolated extension FilesProvider {
     /// How many names are tried before the server numbers one itself.
     private static let maxNumber = 50
 
-    /// Puts the device's contents beside what the server has, in the root when the folder is gone.
-    /// The same contents under that name (or with a number) are this copy from an earlier try: the
-    /// system repeats a call until it ends well, and no try adds another.
+    /// Puts the device's contents beside what the server has. The same contents under that name (or
+    /// with a number) are this copy from an earlier try: the system repeats a call until it ends well,
+    /// and no try adds another.
     func keepCopy(_ local: FilesLocal, at spot: FilesSpot, progress: Progress?) async throws {
-        do {
-            try await putCopy(local, at: spot, progress: progress)
-        } catch  where FilesProblem.isGone(error) && spot.parent != .rootContainer {
-            var root = spot
-            root.parent = .rootContainer
-            try await putCopy(local, at: root, progress: progress)
-        }
-        changed()
-    }
-
-    private func putCopy(_ local: FilesLocal, at spot: FilesSpot, progress: Progress?) async throws {
-        let folder = FilesIdentity.serverID(spot.parent)
         for number in 1...Self.maxNumber {
             var candidate = spot
             candidate.name = FilesConflictName.numbered(spot.name, number)
             do {
-                if let found = try await api.child(named: candidate.name, in: folder) {
-                    if local.isContents(of: found) { return }
+                if let found = try await api.child(named: candidate.name) {
+                    if local.isContents(of: found) { return changed() }
                     continue
                 }
             } catch FilesError.notFound {
-                throw await missing(spot.parent)
+                throw await missing(.rootContainer)
             }
-            if case .stored = try await store(local, at: candidate, progress: progress) { return }
+            if case .stored = try await store(local, at: candidate, progress: progress) { return changed() }
         }
         try await api.upload(
             local.url,
-            as: FilesUpload(
-                parentID: folder, name: spot.name, hash: local.hash, mtime: local.mtime,
-                tags: spot.tags, rename: true), progress: progress)
+            as: FilesUpload(name: spot.name, hash: local.hash, mtime: local.mtime, tags: spot.tags, rename: true),
+            progress: progress)
+        changed()
     }
 }

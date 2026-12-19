@@ -98,7 +98,7 @@ nonisolated extension KnowledgeProblem {
 }
 
 nonisolated extension FilesItem {
-    /// "Deleted 3 days ago"; nil outside the trash and for what lies in a trashed folder.
+    /// "Deleted 3 days ago"; nil outside the trash and from a server that doesn't say when.
     func deletedText(now: Date = .now, in locale: Locale = .current) -> String? {
         guard let trashedAt else { return nil }
         // Never in the future, should the server's clock be ahead.

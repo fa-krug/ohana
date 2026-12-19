@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The knowledge base: the family's documents (the files of its knowledge folder the server has
 /// read), newest first, as a list in a readable column (`columnWidth`): each row with its date,
-/// whose it is, the start of its summary and its tags; narrowed by folder and person (menus in a
-/// bar under the navigation bar, as wide as the list) and tag (a list beside it on a wide page,
+/// whose it is, the start of its summary and its tags; narrowed by person (a menu in a bar under
+/// the navigation bar, as wide as the list) and tag (a list beside it on a wide page,
 /// `tagColumnFrom`, else a menu in the bar), the left-out ones on request. (Searching them is
 /// the search page's: its `knowledge` hits.) A row opens the document
 /// (`KnowledgeDocumentView`); its menu shares the file, a drag takes the file into another app, and
@@ -72,8 +72,6 @@ private struct KnowledgeList: View {
     @State private var status: KnowledgeStatusInfo?
     @State private var tags: [KnowledgeTagsResponse.Tag] = []
     @State private var members: [KnowledgeMember] = []
-    /// The paths seen so far: the folder filter's subfolders come from them.
-    @State private var seenPaths: Set<String> = []
     @State private var folder: KnowledgeFolder.State = .none
     @State private var pushed: KnowledgeDocumentTarget?
     @State private var showsTrash = false
@@ -122,6 +120,11 @@ private struct KnowledgeList: View {
 
     /// On a wide page the tags are a list beside the documents, else a menu chip in the bar.
     private var showsTagColumn: Bool { wide && showsFilters && hasTags }
+
+    /// The bar has a chip to show (`filterBar`).
+    private var hasChips: Bool {
+        query.excluded || newFiles > 0 || query.new || !members.isEmpty || (hasTags && !showsTagColumn)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -238,8 +241,6 @@ private struct KnowledgeList: View {
             // Polling (every 15 s while something waits): the same list isn't assigned again.
             if case let .loaded(shown) = state, shown == merged { return }
             state = .loaded(merged)
-            let paths = merged.documents.map(\.path)
-            if !seenPaths.isSuperset(of: paths) { seenPaths.formUnion(paths) }
         } catch {
             guard current == query, !Task.isCancelled, !(error is CancellationError) else { return }
             state = state.failing(error)
@@ -275,7 +276,6 @@ private struct KnowledgeList: View {
             let page = try await family.api.knowledgeDocuments(current, cursor: next)
             guard current == query, case let .loaded(value) = state, value.nextCursor == next else { return }
             state = .loaded(value.appending(page))
-            seenPaths.formUnion(page.documents.map(\.path))
         } catch {
             guard current == query, !Task.isCancelled, case let .loaded(value) = state, value.nextCursor == next else { return }
             state = .loaded(KnowledgeDocumentsPage(documents: value.documents, nextCursor: nil))
@@ -285,13 +285,13 @@ private struct KnowledgeList: View {
 
     // MARK: Content
 
-    /// The documents with the folder / person (/ tag) chips above them.
+    /// The documents with the person (/ tag) chips above them.
     private var listColumn: some View {
         LoadStateView(state: state, retry: { await refresh(full: true) }) { _ in
             content
         }
         .safeAreaBar(edge: .top) {
-            if showsFilters { filterBar }
+            if showsFilters, hasChips { filterBar }
         }
     }
 
@@ -420,7 +420,6 @@ private struct KnowledgeList: View {
             HStack(spacing: 8) {
                 if query.excluded { leftOutChip }
                 if newFiles > 0 || query.new { newChip }
-                folderMenu
                 if !members.isEmpty { personMenu }
                 if hasTags, !showsTagColumn { tagMenu }
             }
@@ -459,34 +458,6 @@ private struct KnowledgeList: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
-    }
-
-    private var folderMenu: some View {
-        Menu {
-            Button("All Folders", systemImage: query.folder == nil ? "checkmark" : "folder") { query.folder = nil }
-            if let current = query.folder {
-                if let parent = KnowledgePath.parent(current) {
-                    Button(KnowledgePath.folderName(parent), systemImage: "arrow.turn.left.up") { query.folder = parent }
-                }
-                Section(KnowledgePath.folderName(current)) {
-                    ForEach(KnowledgePath.subfolders(of: seenPaths, under: current), id: \.self) { sub in
-                        Button(KnowledgePath.folderName(sub), systemImage: "folder") { query.folder = sub }
-                    }
-                }
-            } else {
-                Section {
-                    ForEach(KnowledgePath.subfolders(of: seenPaths, under: nil), id: \.self) { sub in
-                        Button(KnowledgePath.folderName(sub), systemImage: "folder") { query.folder = sub }
-                    }
-                }
-            }
-        } label: {
-            filterChip(query.folder.map { Text(verbatim: KnowledgePath.folderName($0)) } ?? Text("All Folders"),
-                       systemImage: "folder", selected: query.folder != nil)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
     }
 
     private var personMenu: some View {
@@ -691,7 +662,7 @@ private struct KnowledgeList: View {
     }
 }
 
-/// No file on the server yet: an editor chooses an inbox, or puts files into the family's folder.
+/// No file on the server yet: an editor chooses an inbox, or scans a letter.
 private struct KnowledgeNoFiles: View {
     @Environment(FamilyContext.self) private var family
 
@@ -713,7 +684,7 @@ private struct KnowledgeNoFiles: View {
 
 /// A document as a row of the list, made to be skimmed: what it is (a title from its name, without
 /// the date, person and extension the row shows anyway) and its date, one quiet line with whose it
-/// is, its folder and tags, then what it says (the start of the assistant's summary).
+/// is and its tags, then what it says (the start of the assistant's summary).
 struct KnowledgeDocumentRow: View {
     let document: KnowledgeDocumentSummary
     let members: [KnowledgeMember]
@@ -895,15 +866,14 @@ enum KnowledgeWording {
         members.first { $0.id == person.id }?.name ?? person.name
     }
 
-    /// Where it is and how it is tagged, as one line: the folder, then the tags (not the one naming
-    /// whose it is: the row shows them).
+    /// How it is tagged, as one line (not the tag naming whose it is: the row shows them).
     static func context(_ document: KnowledgeDocumentSummary, members: [KnowledgeMember]) -> String {
         let family = NameMatch.firstNames(members.map(\.name))
         let person = document.person.flatMap { NameMatch.firstNames([personName($0, members: members)]).first }
         let tags = document.tags.filter { tag in
             person.map { !NameMatch.isVariant(tag, of: $0, family: family) } ?? true
         }
-        return ([folder(document)].compactMap { $0 } + tags).joined(separator: " · ")
+        return tags.joined(separator: " · ")
     }
 
     static func dateText(_ document: KnowledgeDocumentSummary) -> String {
@@ -931,11 +901,5 @@ enum KnowledgeWording {
     /// Whether Ohana reads text from files of its kind.
     static func canRead(_ document: KnowledgeDocumentSummary) -> Bool {
         KnowledgeText.canRead(URL(filePath: "/" + document.name))
-    }
-
-    /// The folders it's in, "Insurance › Car"; nil at the folder's top.
-    static func folder(_ document: KnowledgeDocumentSummary) -> String? {
-        let folders = document.folderParts
-        return folders.isEmpty ? nil : folders.joined(separator: " › ")
     }
 }

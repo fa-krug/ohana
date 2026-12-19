@@ -2,8 +2,9 @@ import FileProvider
 import Foundation
 import Synchronization
 
-/// Lists a folder, the trash or the working set (all of the family's files: that's how Spotlight
-/// knows their names), and what changed. The system asks only the working set for changes.
+/// Lists the root, the trash or the working set (all of the family's files, the root's and the
+/// trash's: that's how Spotlight knows their names), and what changed. The system asks only the
+/// working set for changes.
 nonisolated final class FilesEnumerator: NSObject, NSFileProviderEnumerator, Sendable {
     /// A page of the server's lists.
     static let pageSize = 200
@@ -86,8 +87,8 @@ nonisolated final class FilesEnumerator: NSObject, NSFileProviderEnumerator, Sen
         let start = ContinuousClock.now
         var items: [FilesProviderItem] = []
         var requests = 0
-        // The system gives a page a few seconds: after some folders or some time it gets what there is,
-        // perhaps nothing yet, and goes on from the token.
+        // The system gives a page a few seconds: after some requests or some time it gets what there
+        // is, perhaps nothing yet, and goes on from the token.
         while items.count < limit, requests < Self.maxRequests, start.duration(to: .now) < Self.maxTime {
             try Task.checkCancellation()
             requests += 1
@@ -103,23 +104,17 @@ nonisolated final class FilesEnumerator: NSObject, NSFileProviderEnumerator, Sen
         _ walk: inout FilesWalk, _ provider: FilesProvider, limit: Int,
         into items: inout [FilesProviderItem]
     ) async throws -> Bool {
-        guard let folder = walk.folders.first else {
-            let page = try await provider.trash(cursor: walk.cursor, limit: limit)
+        guard walk.inTrash else {
+            let page = try await provider.children(of: .rootContainer, cursor: walk.cursor, limit: limit)
             items += page.items
             walk.cursor = page.next
-            return page.next != nil
+            if page.next == nil { walk.inTrash = true }
+            return true
         }
-        var page = FilesProvider.Page(items: [], next: nil)
-        do {
-            page = try await provider.children(of: folder, cursor: walk.cursor, limit: limit)
-        } catch  where FilesProblem.isGone(error) && folder != .rootContainer {
-            // Deleted meanwhile; the changes that follow the list say so.
-        }
+        let page = try await provider.trash(cursor: walk.cursor, limit: limit)
         items += page.items
-        walk.folders += page.items.filter { $0.contentType == .folder }.map(\.itemIdentifier)
         walk.cursor = page.next
-        if page.next == nil { walk.folders.removeFirst() }
-        return true
+        return page.next != nil
     }
 
     // MARK: Changes
@@ -170,11 +165,10 @@ nonisolated final class FilesEnumerator: NSObject, NSFileProviderEnumerator, Sen
     }
 }
 
-/// How far a walk through all folders is.
+/// How far a walk through all files is: the root's, then the trash's.
 nonisolated struct FilesWalk: Sendable {
-    /// Still to list; then the trash.
-    var folders: [NSFileProviderItemIdentifier] = [.rootContainer]
-    /// Within the first of them (or the trash).
+    var inTrash = false
+    /// Within the root's list (or the trash's).
     var cursor: String?
 }
 

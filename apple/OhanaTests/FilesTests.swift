@@ -12,21 +12,25 @@ import Testing
 nonisolated struct FilesAPITests {
     @Test func decodesAnItem() throws {
         let json = """
-            {"id": "n1", "parentId": "r", "kind": "file", "name": "Police.pdf", "path": "Auto/Police.pdf",
+            {"id": "n1", "parentId": "r", "kind": "file", "name": "Police.pdf", "path": "Police.pdf",
              "hash": "ab", "size": 12, "mtime": 1700000000123, "createdAt": "2026-03-01T10:00:00.500Z",
              "tags": ["Auto"], "trashed": false, "isNew": true,
              "documentId": "d1", "excluded": false, "canEdit": true, "version": "7"}
             """
         let item = try JSONDecoder().decode(FilesItem.self, from: Data(json.utf8))
         #expect(item.kind == .file && item.parentId == "r" && item.hash == "ab" && item.size == 12)
-        #expect(
-            item.mtime == 1_700_000_000_123 && item.isNew && item.canEdit && item.version == "7"
-                && item.trashedWith == nil)
+        #expect(item.mtime == 1_700_000_000_123 && item.isNew && item.canEdit && item.version == "7" && !item.isRoot)
         #expect(item.createdAt == Date(timeIntervalSince1970: 1_772_359_200.5))
         // Only what it can't do without.
         let bare = try JSONDecoder().decode(
             FilesItem.self, from: Data(#"{"id": "r", "kind": "folder", "name": ""}"#.utf8))
         #expect(bare.isRoot && !bare.canEdit)
+        // A kind it doesn't know, or none: the root is the only folder.
+        let other = try JSONDecoder().decode(
+            FilesItem.self, from: Data(#"{"id": "n", "parentId": "r", "kind": "link", "name": "a"}"#.utf8))
+        #expect(other.kind == .file && !other.isRoot)
+        let root = try JSONDecoder().decode(FilesItem.self, from: Data(#"{"id": "r", "name": ""}"#.utf8))
+        #expect(root.kind == .folder && root.isRoot)
     }
 
     @Test func uploadsFromDiskWithWhatTheServerAsksFor() async throws {
@@ -41,7 +45,8 @@ nonisolated struct FilesAPITests {
                 name: "C++ & Ü.txt", hash: hash, mtime: 42, tags: ["Schule", "A+B"], folder: "X",
                 ifNew: true, source: .inbox),
             progress: progress)
-        #expect(result.item.name == "C++ & Ü.txt" && !result.duplicate && result.item.tags == ["Schule", "A+B"])
+        // Into the root: the folder's name is a tag.
+        #expect(result.item.name == "C++ & Ü.txt" && !result.duplicate && result.item.tags == ["Schule", "A+B", "X"])
         let request = try #require(server.requests.first)
         #expect(request.line == "PUT /upload" && request.body == Data("Hallo".utf8))
         #expect(request.headers["Authorization"] == "Bearer t0")
@@ -113,8 +118,8 @@ nonisolated struct FilesAPITests {
         let server = FakeFiles()
         for number in 0..<450 { server.add(String(format: "%03d.txt", number), "x") }
         server.add("ÜBER.txt", "y")
-        #expect(try await server.api().child(named: "U\u{308}ber.TXT", in: "root")?.name == "ÜBER.txt")
-        #expect(try await server.api().child(named: "nope", in: "root") == nil)
+        #expect(try await server.api().child(named: "U\u{308}ber.TXT")?.name == "ÜBER.txt")
+        #expect(try await server.api().child(named: "nope") == nil)
         #expect(try await server.api().lookup(hash: FakeFiles.sha(Data("y".utf8)))?.name == "ÜBER.txt")
         #expect(try await server.api().lookup(hash: "00") == nil)
     }

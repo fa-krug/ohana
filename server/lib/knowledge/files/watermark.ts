@@ -3,7 +3,7 @@
 // what they'd hear from then on would be wrong. The server notes the newest state in a small file
 // beside the database, every few seconds and as it stops, and compares at its start. Behind (or from
 // another epoch): every device reads its files anew (their anchors answer 410), and files added since
-// the copy, known by their contents only, go into the folder "Recovered" (recover.ts).
+// the copy, known by their contents only, come back tagged "Recovered" (recover.ts).
 //
 // No file yet (a first start, a database moved to another place) says nothing. After `restore-s3` on
 // the same machine it fires once more than needed, which does no harm.
@@ -70,7 +70,7 @@ export function checkFilesState(db: Db, file: string, now = new Date()): boolean
     const { recovered } = recoverContents(db, mediaRoot(), now);
     console.warn(
       `[files] this is an older database than the last one: the apps read the family's files anew${
-        recovered ? `, and ${recovered} added since are in the folder "Recovered"` : ""
+        recovered ? `, and ${recovered} added since are back, tagged "Recovered"` : ""
       }`,
     );
   }

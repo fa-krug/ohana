@@ -100,6 +100,8 @@ nonisolated struct FilesRulesTests {
         #expect(FilesProblem.from(refused).localizedDescription.hasPrefix("The server doesn’t take this name."))
         let refusal = FilesProblem.from(FilesRefusal.package("Buch.pages"))
         #expect(isProviderError(refusal, .cannotSynchronize) && refusal.localizedDescription.contains("Buch.pages"))
+        let folder = FilesProblem.from(FilesRefusal.folder("Auto"))
+        #expect(isProviderError(folder, .cannotSynchronize) && folder.localizedDescription.contains("“Auto”"))
         #expect(FilesProblem.from(CancellationError()).code == NSUserCancelledError)
         // Others come wrapped: the system takes two domains only.
         let other = FilesProblem.from(POSIXError(.EIO))
@@ -115,8 +117,8 @@ nonisolated struct FilesRulesTests {
 nonisolated struct FilesItemMappingTests {
     private let identity = FilesIdentity(rootID: "r")
 
-    private func map(_ item: FilesItem, parentTrashed: Bool = false) -> FilesProviderItem {
-        FilesProviderItem(item, identity: identity, parentTrashed: parentTrashed, rootName: "Krug")
+    private func map(_ item: FilesItem) -> FilesProviderItem {
+        FilesProviderItem(item, identity: identity, rootName: "Krug")
     }
 
     @Test func aFile() {
@@ -141,46 +143,34 @@ nonisolated struct FilesItemMappingTests {
         #expect(item.fileSystemFlags == [.userReadable, .userWritable])
     }
 
-    @Test func theRootAndFolders() {
+    @Test func theRootIsTheOnlyFolder() {
         let root = map(FilesItem(id: "r", parentId: nil, kind: .folder, name: ""))
         #expect(
             root.itemIdentifier == .rootContainer && root.parentItemIdentifier == .rootContainer
                 && root.filename == "Krug")
         #expect(!root.capabilities.contains(.allowsTrashing) && root.capabilities.contains(.allowsAddingSubItems))
-        let folder = map(FilesItem(id: "f", parentId: "g", kind: .folder, name: "Auto.pdf"))
         #expect(
-            folder.contentType == .folder && folder.parentItemIdentifier.rawValue == "g" && folder.documentSize == nil)
-        #expect(folder.fileSystemFlags.contains(.userExecutable) && FilesBase(folder.itemVersion).hash == nil)
+            root.contentType == .folder && root.documentSize == nil && root.fileSystemFlags.contains(.userExecutable))
+        #expect(FilesBase(root.itemVersion).hash == nil)
+        // Whatever parent an item names, it shows in the root.
+        let file = map(FilesItem(id: "n", parentId: "g", kind: .file, name: "Auto.pdf", hash: "abc"))
+        #expect(file.parentItemIdentifier == .rootContainer && file.contentType == .pdf)
+        #expect(!file.fileSystemFlags.contains(.userExecutable))
     }
 
     @Test func viewersOnlyRead() {
-        for kind in [FilesItem.Kind.file, .folder] {
-            let item = map(FilesItem(id: "n", parentId: "r", kind: kind, name: "a", canEdit: false))
-            #expect(item.capabilities == [.allowsReading] && !item.fileSystemFlags.contains(.userWritable))
-        }
+        let item = map(FilesItem(id: "n", parentId: "r", kind: .file, name: "a", canEdit: false))
+        #expect(item.capabilities == [.allowsReading] && !item.fileSystemFlags.contains(.userWritable))
+        let root = map(FilesItem(id: "r", parentId: nil, kind: .folder, name: "", canEdit: false))
+        #expect(root.capabilities == [.allowsReading])
     }
 
     @Test func whereTrashedItemsShow() {
-        var item = FilesItem(id: "n", parentId: "f", kind: .file, name: "a", trashed: true, trashedWith: "n")
-        #expect(map(item, parentTrashed: true).parentItemIdentifier == .trashContainer)
+        var item = FilesItem(id: "n", parentId: "r", kind: .file, name: "a", trashed: true)
+        #expect(map(item).parentItemIdentifier == .trashContainer)
         // Files offers to restore only what can be changed.
         #expect(map(item).capabilities.contains([.allowsReparenting, .allowsWriting, .allowsDeleting]))
-        item.trashedWith = "f"
-        #expect(map(item).parentItemIdentifier.rawValue == "f")
-        // A server that doesn't say.
-        item.trashedWith = nil
-        #expect(map(item).parentItemIdentifier == .trashContainer)
-        #expect(map(item, parentTrashed: true).parentItemIdentifier.rawValue == "f")
-    }
-
-    @Test func asksForTheParentOfATrashedItem() async throws {
-        let server = FakeFiles()
-        server.saysWhere = false
-        let folder = server.add("Auto")
-        let inside = server.add("a.txt", "x", in: folder)
-        server.trash(folder)
-        let provider = server.provider()
-        #expect(try await provider.item(for: itemID(inside)).parentItemIdentifier.rawValue == folder)
-        #expect(try await provider.item(for: itemID(folder)).parentItemIdentifier == .trashContainer)
+        item.trashed = false
+        #expect(map(item).parentItemIdentifier == .rootContainer)
     }
 }

@@ -382,12 +382,13 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `POST /ai/chats/{id}/calendar`; the waiting-item code (`openEdit`, `waitingFor`) is shared by
   all of them. **Files and notes on the server** (`tools/knowledge-files.ts`, phase 14; offered with
   `ToolContext.filesOnServer`: the family has files there (`hasFiles`), or the app says `knowledgeFiles:
-  true` in the context and has no folder linked): `list_knowledge_files` (a folder, by name, *New*, the trash, with `versions` a file's history;
-  always as a viewer sees them, so left-out ones never), `change_knowledge_files` (create_folder,
-  rename, move, tag, trash, restore, reviewed, restore_version; ≤ 50 ops, all or none in one immediate transaction,
+  true` in the context and has no folder linked): `list_knowledge_files` (all files, by name, by `tag`, *New*, the trash, with `versions` a file's history;
+  always as a viewer sees them, so left-out ones never), `change_knowledge_files` (no folders:
+  rename, tag, trash, restore, reviewed, restore_version; ≤ 50 ops, all or none in one immediate transaction,
   undo steps on the files API in reverse order; `needConfirm` from 11 files to the trash),
-  `write_knowledge_notes` (the ops of `resolveNoteOps`, text read from the blob, written at once with its
-  text stored; undo: trash / the earlier version restored); the writing ones check the role again and
+  `write_knowledge_notes` (the ops of `resolveNoteOps`, a note named by its name, a path's folders its tags
+  after the given ones, text read from the blob, written at once with its text stored; undo: trash / the
+  earlier version restored); the writing ones check the role again and
   refuse agents. `search_knowledge` takes `new`. **Notes in a linked folder** (`tools/notes.ts`; only while the files aren't
   on the server) like the calendar: the app sends `knowledgeFolder` (the
   family's folder id, when linked on the device) in the context; with it, the knowledge tools and
@@ -564,9 +565,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   search kind `chore`.
 - **The family's files (`lib/knowledge/files/`, phase 14):** the documents themselves are on the server
   (`GET /api/v1/server` `files`: the app's switch between its two modes). Tables (migration `0042_files`):
-  `kb_nodes` (folders and files; the root row has no parent, is made on first use by `rootOf`; `name_key`
-  unique among a parent's untrashed children, `names.ts`; `trashed_with` = the node whose trashing took
-  it there, `trashed_at` only on that one; *New* = `imported_at` without `reviewed_at`),
+  `kb_nodes` (files, every one directly in the family's root row, which has no parent, is kind `folder`
+  and is made on first use by `rootOf`: **no other folders**, tags sort the files; `name_key` unique among
+  the untrashed files, `names.ts`; `trashed_with` = the file's own id in the trash; *New* = `imported_at`
+  without `reviewed_at`),
   `kb_versions` (earlier contents; both tables with who wrote the contents and when, `written_by_id` /
   `written_at`, migration `0046_files_author`: null for older ones; `set null` with the account),
   `kb_node_tombstones`, `kb_files_state` (`epoch`, `change`,
@@ -577,18 +579,28 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   true: contents sent again always replace those there, `lookup` / `hasBlob` want the whole
   size, the database is `synchronous = FULL`, orphans wait 30 days, folders of unknown families are left alone.
   **Changes** (`changes.ts`): every write gives each node it touched the next number (`bumpNodes`, a
-  moved folder's whole subtree, a document left out or back in too), in the same transaction; a new
+  document left out or back in too), in the same transaction; a new
   write path must do so, or Finder and the pushes never hear of it. `GET …/changes?since=` continues an opaque
   anchor (epoch, change, role); 410 (read everything anew) for another epoch or role, or one older than the
   tombstones left. `renewFilesEpochs` after a restore; `watermark.ts` notes the state in
   `files-state.json` beside the database and notices at the server's start that an older database was put in
-  place: new epochs, and contents it doesn't know become *New* files in "Recovered" (`recover.ts`).
+  place: new epochs, and contents it doesn't know become *New* files tagged "Recovered" (`recover.ts`).
+  **Folders from before** (`flatten.ts`): `flattenFolders` at the server's start (`http/index.ts`, after
+  `checkFilesState`, whose epoch comparison the new epochs would trip, then the state noted at once): per
+  family with folders, one immediate transaction: files below a folder go to the root, the folders' names
+  (top first) after their tags (`withFolderTags`: case ignored, the tags' spelling first), a taken name
+  numbered in path order (root files keep theirs; trashed ones keep theirs), one trashed with its folder
+  trashed on its own since the folder's `trashed_at`, documents follow, folders deleted, the family's
+  epoch renewed (`renewFilesEpoch`: every device reads anew); a no-op once there are none. Routes make no
+  folders: `POST …/folders` is 400, upload's `parentId` is ignored (400 for a file's id) and its
+  `folder` (older apps' inbox, the linked folder moving) becomes tags, PATCH / the trash's undo body take
+  only the root as `parentId`.
   **Writes** (`store.ts`): immediate transactions (or inside the one given: the assistant's), `addFile`
   (`ifNew`, `rename`, `source` inbox | folder), `replaceContents` (409 `FileConflict` with the item unless
   `base` is the current hash; the old contents become a version), `restoreVersion` (the restored ones are
-  the newest, written by who restored; those before become a version, so it undoes itself), `patchNode` (a rename or move counts as
-  reviewed), `trashNode` / `restoreNode` (nearest untrashed folder, a number for a taken name) /
-  `purgeNode` (only from the trash; what was trashed on its own before stays). `cleanup.ts`: trash and
+  the newest, written by who restored; those before become a version, so it undoes itself), `patchNode` (a rename counts as
+  reviewed), `trashNode` / `restoreNode` (back to the root, a number for a taken name) /
+  `purgeNode` (only from the trash). `cleanup.ts`: trash and
   versions 30 days, tombstones 90. **Documents** (`entries.ts`): each file has one `kb_documents` row
   (`node_id`) whose path, name, tags, hash follow it; `reader` 0 (`UNREAD`) = no device has read it: pending, but not
   the worker's. `GET …/unread?reader=` is what an editor's app should read (also PDFs / images an older
@@ -619,7 +631,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `connectionProblem` adds `key_refused`, `no_bucket`, `wrong_region`); `status.ts` `backupStatus` (members'
   `/knowledge/status` and `GET /admin/backup`). `restore.ts` (`scripts/restore-s3.ts`: the storage from flags,
   `BACKUP_S3_*` (read only there) or questions, secrets without echo): only into a folder without a database, the
-  database gets its name last, hashes checked, epochs renewed, unknown contents into "Recovered". A new
+  database gets its name last, hashes checked, epochs renewed, unknown contents tagged "Recovered". A new
   folder under `MEDIA_ROOT` is backed up unless it's in `TEMPORARY_FOLDERS`; a new column with a path into it
   belongs in `missing.ts` `PHOTOS`. Tests: a fake bucket, `lib/test/s3.ts`; files: `lib/test/files.ts`.
 - **Knowledge base (`lib/knowledge/`, phase 12):** the index of the family's documents: their text,
@@ -1227,7 +1239,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   stopped or left goes on; kept in `move.json`, goes on after a relaunch): first the marker
   gets `moving: true` and the folder is `isMoved`, as a manifest of an emptying folder would
   report the family's documents missing; other devices ask `FolderMoved.check` before every manifest. Then the
-  importer with `source: .folder` (every file at any depth, its folders and Finder tags; the server's documents
+  importer with `source: .folder` (every file at any depth, flat, its folder names and Finder tags as tags; the server's documents
   keep text and card), `POST …/folder-moved`, and once nothing more can go (iCloud loaded everything) the folder
   is unlinked and becomes the inbox (`emptied` → `adoptInbox`, unless one is chosen): what stayed is the inbox's.
   `FilesReader` downloads and reads what `…/unread` lists (iOS: not on cellular), also *Read Again*; a file this
@@ -1237,7 +1249,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`kb_documents.by_name`, migration `0049`: such a text never replaces real text, real text always replaces it);
   `…/unread?reads=` (`readsBeyondOthers`, a Mac's `doc,docx,odt,rtf`) offers those files again to a device that reads
   them. Without the server's `byName` they're left to a Mac; the linked folder's indexer also leaves them; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
-  UI: `KnowledgeFileActions` (rename, move, tags, trash, show in Finder), `KnowledgeTrashView` (*Recently
+  UI: `KnowledgeFileActions` (rename, tags, trash, show in Finder; no moves: there are no folders), `KnowledgeTrashView` (*Recently
   Deleted*), the *New* chip and badge, `KnowledgeHistoryView` (*History*: the versions with when, who, size; open, share,
   editors restore). `ImportBackup`: the Trash is safe to empty once the status'
   `lastAt` and `databaseAt` are later than the last original trashed (server clock) and nothing is `pending`.
@@ -1247,7 +1259,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   is lost (changed on both sides: the server's stays, the device's becomes "Name (Conflict Device Date)"; an
   edit of a deleted file goes up as a new one; deleting outside the Trash trashes, emptying the Trash only hides
   it on that device: the extension never calls `DELETE`), and every call can be
-  repeated (the system replays them after a crash). `noSuchItem` takes the file off the device: only
+  repeated (the system replays them after a crash). No folders: making one is refused (`FilesRefusal.folder`, it stays on the device), a move into another folder isn't sent and the item is answered back at the root (`FilesAnchor.version` 2). `noSuchItem` takes the file off the device: only
   once `missing` has asked whether the family's files are there at all (a 404 may be the module off).
   Which error lets a change wait, retry or stay: `FilesProblem`, `FilesRecovery`. `FilesAnchor.version` up when an item's mapping
   changes. The app adds one domain per family (`Core/Files/`: `FilesDomains`, the rules in `FilesPlaces`,
@@ -1323,14 +1335,13 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   The knowledge base page (`Module.knowledge`, ⌘9; shown where `FamilyContext.isEnabled(.knowledge)` /
   `AppModel.isEnabled` say `knowledgeAvailable`, `ServerInfo.isEnabled` only says the server has it;
   the demo hides it for now): `Features/Knowledge/KnowledgeView.swift`, `GET /knowledge/documents`
-  (`KnowledgeDocumentQuery`: a tag (from `/knowledge/tags` with counts: a list in a column beside the documents from `tagColumnFrom`, narrower one menu chip), a folder (subfolders of the paths
-  seen), a person (`/household`'s members), *Show Left Out* = `status=excluded`, *New* (`new=1`, editors); `nextCursor` pages;
+  (`KnowledgeDocumentQuery`: a tag (from `/knowledge/tags` with counts: a list in a column beside the documents from `tagColumnFrom`, narrower one menu chip), a person (`/household`'s members), *Show Left Out* = `status=excluded`, *New* (`new=1`, editors); `nextCursor` pages;
   no search field of its own: documents are found by the search page), a list in a 680 pt column
   (`KnowledgeView.columnWidth`, the filter chips' bar as wide), rows made to be skimmed
   (`KnowledgeDocumentRow`): a title from the name (`KnowledgeWording.title`: no extension, no leading
   date or family member's name, `_` as spaces) with the date (`KnowledgeWording.date`: a date the
   name starts with, else `docDate`, else the file's; the list's order) beside it, one line of badges,
-  whose it is (`MemberIcon` and name), folder and tags (`context`: not the tag naming the person), then
+  whose it is (`MemberIcon` and name) and tags (`context`: not the tag naming the person), then
   three lines of the summary (an inline sparkle: the assistant's; the card prompt has its first
   sentence say what the document is); empty: no folder on this device nor on the server → Settings → Knowledge, else
   "Nothing read yet". Another query starts from `.idle` (never the last one's documents under it),

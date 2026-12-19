@@ -3,7 +3,8 @@ import Foundation
 @testable import Ohana
 
 /// The routes of the family's files as far as the inbox, the move, reading and scans need them, in
-/// memory, one per test (by host). Nothing leaves the test.
+/// memory, one per test (by host). Nothing leaves the test. No folders, as on the server: an upload's
+/// `folder` becomes tags.
 nonisolated final class ImportServer: @unchecked Sendable {
     struct Node {
         var id: String
@@ -99,8 +100,12 @@ nonisolated final class ImportServer: @unchecked Sendable {
     func knows(_ text: String) { _ = lock.withLock { readBefore.insert(Self.sha(Data(text.utf8))) } }
 
     @discardableResult
-    func add(_ path: String, _ text: String) -> String {
-        lock.withLock { insert(path, Data(text.utf8)).id }
+    func add(_ name: String, _ text: String, tags: [String] = []) -> String {
+        lock.withLock {
+            let id = insert(name, Data(text.utf8)).id
+            change(id) { $0.tags = tags }
+            return id
+        }
     }
 
     private func insert(_ path: String, _ data: Data) -> Node {
@@ -162,14 +167,19 @@ nonisolated final class ImportServer: @unchecked Sendable {
         if query["ifNew"] == "1", let same = nodes.first(where: { $0.data == body && !$0.trashed }) {
             return (200, encode(["item": json(same), "duplicate": true]))
         }
-        let folder = query["folder"].map { $0 + "/" } ?? ""
-        var path = folder + (query["name"] ?? "")
-        if nodes.contains(where: { $0.path == path && !$0.trashed }) { path += " 2" }
-        let id = insert(path, body).id
+        var name = query["name"] ?? ""
+        if nodes.contains(where: { $0.path == name && !$0.trashed }) { name += " 2" }
+        let id = insert(name, body).id
+        // The folders' names after the tags given, each once whatever its case.
+        var tags = (try? JSONDecoder().decode([String].self, from: Data((query["tags"] ?? "[]").utf8))) ?? []
+        for part in (query["folder"] ?? "").split(separator: "/").map(String.init)
+        where !tags.contains(where: { $0.lowercased() == part.lowercased() }) {
+            tags.append(part)
+        }
         change(id) { node in
             node.source = query["source"]
             node.isNew = query["source"] == "inbox"
-            node.tags = (try? JSONDecoder().decode([String].self, from: Data((query["tags"] ?? "[]").utf8))) ?? []
+            node.tags = tags
             node.adopted = readBefore.contains(node.hash)
         }
         return (201, encode(["item": json(nodes[nodes.count - 1]), "duplicate": false]))
@@ -211,7 +221,7 @@ nonisolated final class ImportServer: @unchecked Sendable {
     private func encode(_ object: Any) -> Data { (try? JSONSerialization.data(withJSONObject: object)) ?? Data() }
 
     private func json(_ node: Node) -> [String: Any] {
-        ["id": node.id, "parentId": "r0", "kind": "file", "name": node.name, "path": node.path, "hash": node.hash,
+        ["id": node.id, "parentId": "r0", "kind": "file", "name": node.name, "path": node.name, "hash": node.hash,
          "size": node.data.count, "mtime": 1, "tags": node.tags, "trashed": node.trashed, "isNew": node.isNew,
          "canEdit": true, "version": "1"]
     }

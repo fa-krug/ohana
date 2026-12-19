@@ -25,13 +25,13 @@ nonisolated extension FilesProvider {
             ? try edit.contents.map { try FilesLocal($0, template: edit.template) } : nil
         let found = try await findEdited(edit, local: local, progress: progress)
         var current = found
-        if let local, !current.isFolder { current = try await save(local, over: current, edit, progress: progress) }
+        if let local { current = try await save(local, over: current, edit, progress: progress) }
         current =
             edit.intoTrash
             ? try await putInTrash(current, edit, wasThere: found.trashed)
             : try await place(current, edit, local: local)
         // Whatever it took (someone saved again before the last step): the system loads what it doesn't have.
-        let fetch = local.map { !current.isFolder && current.hash != $0.hash } ?? false
+        let fetch = local.map { current.hash != $0.hash } ?? false
         return Outcome(item: try await wrap(current), pending: pending, fetch: fetch)
     }
 
@@ -85,9 +85,7 @@ nonisolated extension FilesProvider {
     ) async throws {
         if edit.options.contains(.failOnConflict) { throw FilesProblem.make(.localVersionConflictingWithServer) }
         let name = FilesConflictName.make(item.name, device: device, date: local.modified)
-        let parent = try await identity().parent(of: item, parentTrashed: false)
-        let spot = FilesSpot(name: name, parent: parent == .trashContainer ? .rootContainer : parent, tags: item.tags)
-        try await keepCopy(local, at: spot, progress: progress)
+        try await keepCopy(local, at: FilesSpot(name: name, tags: item.tags), progress: progress)
     }
 
     // MARK: Place and name
@@ -98,6 +96,9 @@ nonisolated extension FilesProvider {
         return try await api.trash(item.id)
     }
 
+    /// A new name, tags or date. Out of the trash (moved anywhere else) it comes back to the root. A
+    /// move into a folder (one made on this device: the server has none) isn't sent: the answer has it
+    /// in the root, and the system puts it back there.
     private func place(_ item: FilesItem, _ edit: Edit, local: FilesLocal?) async throws -> FilesItem {
         var current = item
         if current.trashed, edit.fields.contains(.parentItemIdentifier) { current = try await api.restore(current.id) }
@@ -106,7 +107,7 @@ nonisolated extension FilesProvider {
         var fields = edit.fields
         // The date is that of the contents the device has.
         if let local, local.hash != current.hash { fields.remove(.contentModificationDate) }
-        let patch = try await patch(for: current, edit.template, fields: fields)
+        let patch = patch(for: current, edit.template, fields: fields)
         guard !patch.isEmpty else { return current }
         do {
             return try await api.update(current.id, patch)
@@ -114,7 +115,6 @@ nonisolated extension FilesProvider {
             // A viewer's change from a Terminal: the device takes it back.
             return current
         } catch FilesError.notFound {
-            if patch.parentId != nil { _ = try await find(edit.template.parent) }
             throw await missing(edit.template.identifier)
         } catch let FilesError.conflict(message, other) {
             return try await settle(current, patch, message: message, other: other)
@@ -123,36 +123,30 @@ nonisolated extension FilesProvider {
 
     private func patch(
         for current: FilesItem, _ template: FilesTemplate, fields: NSFileProviderItemFields
-    ) async throws -> FilesPatch {
+    ) -> FilesPatch {
         var patch = FilesPatch()
         if fields.contains(.filename), template.name != current.name { patch.name = template.name }
-        if fields.contains(.parentItemIdentifier) {
-            let parent = template.parent == .rootContainer ? try await identity().rootID : template.parent.rawValue
-            if parent != current.parentId { patch.parentId = parent }
-        }
         if fields.contains(.tagData), template.tags != current.tags { patch.tags = template.tags }
-        if fields.contains(.contentModificationDate), !current.isFolder, let modified = template.modified {
+        if fields.contains(.contentModificationDate), let modified = template.modified {
             let mtime = FilesDate.milliseconds(modified)
             if mtime != current.mtime { patch.mtime = mtime }
         }
         return patch
     }
 
-    /// The server refused a new name or place.
+    /// The server refused a new name.
     private func settle(
         _ current: FilesItem, _ patch: FilesPatch, message: String?, other: FilesItem?
     ) async throws -> FilesItem {
-        let parent = patch.parentId ?? current.parentId ?? FilesAPI.root
         let name = patch.name ?? current.name
         var taker = other
-        if taker == nil || taker?.id == current.id { taker = try await api.child(named: name, in: parent) }
+        if taker == nil || taker?.id == current.id { taker = try await api.child(named: name) }
         if let taker, taker.id != current.id, FilesAPI.nameKey(taker.name) == FilesAPI.nameKey(name) {
             throw try await collision(with: taker)
         }
-        // Into itself (moved elsewhere at the same time), into a folder in the trash, or in the trash
-        // itself by now: where the server has it is where it is.
+        // In the trash by now: where the server has it is where it is.
         let latest = try await api.item(current.id)
-        guard patch.parentId != nil || latest.trashed else { throw FilesError.conflict(message, item: nil) }
+        guard latest.trashed else { throw FilesError.conflict(message, item: nil) }
         return latest
     }
 
@@ -162,7 +156,7 @@ nonisolated extension FilesProvider {
     /// out of the family's files, one that became a hidden file) puts a file there; emptying the
     /// device's Trash only takes it out of sight here (`FilesDismissed`). Asked again because an answer
     /// got lost, nothing more happens.
-    func delete(_ identifier: NSFileProviderItemIdentifier, base: FilesBase, recursive: Bool) async throws {
+    func delete(_ identifier: NSFileProviderItemIdentifier, base: FilesBase) async throws {
         let current: FilesItem
         do {
             current = try await find(identifier)
@@ -171,15 +165,12 @@ nonisolated extension FilesProvider {
         }
         // Restored by someone since: they keep it.
         if base.trashed, !current.trashed { throw try await rejection(of: current) }
-        if current.isFolder, !recursive, try await !api.children(of: current.id, limit: 1).items.isEmpty {
-            throw FilesProblem.make(.directoryNotEmpty)
-        }
         if current.trashed {
             if base.trashed { dismissed.add(current) }
             return
         }
         // Changed by someone since.
-        if !current.isFolder, let hash = base.hash, hash != current.hash { throw try await rejection(of: current) }
+        if let hash = base.hash, hash != current.hash { throw try await rejection(of: current) }
         do {
             try await api.trash(current.id)
             changed()

@@ -1,8 +1,8 @@
-// Names of the family's files and folders: what one may be, when two are the same, and the number
-// a taken one gets.
+// Names of the family's files: what one may be, when two are the same, and the number a taken one
+// gets. And the tags that stand for folders, which the files don't have (any more).
 
 import { HttpError } from "@/lib/api/http";
-import { MAX_PATH_LENGTH, normalizePath } from "../input";
+import { MAX_PATH_LENGTH, MAX_TAGS, MAX_TAG_LENGTH, normalizePath } from "../input";
 
 /** Bytes of a name (UTF-8), as file systems have it. */
 export const MAX_NAME_BYTES = 255;
@@ -44,15 +44,36 @@ function cutBytes(s: string, max: number): string {
   return out;
 }
 
-/** `name` itself when it is free, else the first free of "name 2", "name 3" … (before a file's
+/** `name` itself when it is free, else the first free of "name 2", "name 3" … (before the
  *  extension). */
-export function freeName(name: string, kind: "folder" | "file", taken: (key: string) => boolean): string {
+export function freeName(name: string, taken: (key: string) => boolean): string {
   if (!taken(nameKey(name))) return name;
-  const extension = kind === "file" ? (/(?<=.)\.[^.\s]{1,16}$/.exec(name)?.[0] ?? "") : "";
+  const extension = /(?<=.)\.[^.\s]{1,16}$/.exec(name)?.[0] ?? "";
   const stem = name.slice(0, name.length - extension.length);
   for (let n = 2; ; n++) {
     const tail = ` ${n}${extension}`;
     const candidate = `${cutBytes(stem, MAX_NAME_BYTES - bytes(tail)).trimEnd()}${tail}`;
     if (!taken(nameKey(candidate))) return candidate;
   }
+}
+
+/** `tags` and then the names of the folders a file was in (top first) as tags: a name the tags have
+ *  already (case ignored) isn't added again, the spelling there stays. A name longer than a tag may
+ *  be is cut; beyond MAX_TAGS the rest is left out. */
+export function withFolderTags(tags: readonly string[], folders: readonly string[]): string[] {
+  const out = [...tags];
+  const seen = new Set(out.map(nameKey));
+  for (const raw of folders) {
+    let tag = "";
+    for (const c of raw.normalize("NFC").trim()) {
+      if (tag.length + c.length > MAX_TAG_LENGTH) break;
+      tag += c;
+    }
+    tag = tag.trim();
+    if (!tag || seen.has(nameKey(tag))) continue;
+    if (out.length >= MAX_TAGS) break;
+    seen.add(nameKey(tag));
+    out.push(tag);
+  }
+  return out;
 }

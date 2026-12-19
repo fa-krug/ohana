@@ -20,11 +20,11 @@ nonisolated extension FakeFiles {
         case ("GET", "anchor"): return (200, encode(["anchor": "a\(state.change)"]))
         case ("GET", "changes"): return changes(call)
         case ("GET", "lookup"):
-            let found = state.nodes.values.filter { $0.hash == call.query["hash"] && $0.trashedWith == nil }
+            let found = state.nodes.values.filter { $0.hash == call.query["hash"] && !$0.trashed }
             return found.min { $0.id < $1.id }.map { item($0) } ?? error(404, "File not found")
         case ("GET", "trash"):
-            return page(state.nodes.values.filter { $0.trashedWith == $0.id }.sorted { $0.id < $1.id }, call)
-        case ("POST", "folders"): return folder(call)
+            return page(state.nodes.values.filter(\.trashed).sorted { $0.id < $1.id }, call)
+        case ("POST", "folders"): return error(400, "The family's files have no folders")
         case ("PUT", "upload"): return upload(call)
         case (_, "items"):
             guard call.parts.count > 1, let node = find(call.parts[1]) else { return error(404, "File not found") }
@@ -59,28 +59,23 @@ nonisolated extension FakeFiles {
         )
     }
 
-    private func folder(_ call: Call) -> (Int, Data) {
-        let name = call.input["name"] as? String ?? ""
-        guard let parent = find(call.input["parentId"] as? String ?? "") else { return error(404, "Folder not found") }
-        if parent.trashedWith != nil { return error(409, "The folder is in the trash") }
-        if let other = taken(name, in: parent.id) { return error(409, "taken", other) }
-        return item(state.nodes[add(name, in: parent.id)]!, 201)
-    }
-
+    /// Into the root, whatever `parentId` says; `folder`'s names after the tags, each once whatever its case.
     private func upload(_ call: Call) -> (Int, Data) {
         let query = call.query
-        guard let parent = find(query["parentId"] ?? "") else { return error(404, "Folder not found") }
-        if parent.trashedWith != nil { return error(409, "The folder is in the trash") }
         guard Self.sha(call.body) == query["hash"] else { return error(422, "wrong hash") }
         var name = query["name"] ?? ""
-        if let other = taken(name, in: parent.id) {
+        if let other = taken(name) {
             guard query["rename"] == "1" else { return error(409, "taken", other) }
             name += " 2"
         }
-        let id = add(name, String(bytes: call.body, encoding: .utf8) ?? "", in: parent.id)
+        let id = add(name, String(bytes: call.body, encoding: .utf8) ?? "")
+        var tags = query["tags"].flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) } ?? []
+        for part in (query["folder"] ?? "").split(separator: "/").map(String.init)
+        where !tags.contains(where: { $0.lowercased() == part.lowercased() }) {
+            tags.append(part)
+        }
         state.nodes[id]?.mtime = Int64(query["mtime"] ?? "") ?? 0
-        state.nodes[id]?.tags =
-            query["tags"].flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) } ?? []
+        state.nodes[id]?.tags = tags
         return (201, encode(["item": json(state.nodes[id]!), "duplicate": false]))
     }
 
@@ -88,8 +83,8 @@ nonisolated extension FakeFiles {
         switch call.parts.count > 2 ? call.parts[2] : "" {
         case "": return item(node)
         case "children":
-            guard node.folder else { return error(400, "Not a folder") }
-            let children = state.nodes.values.filter { $0.parent == node.id && $0.trashedWith == node.trashedWith }
+            guard node.isRoot else { return error(400, "Not a folder") }
+            let children = state.nodes.values.filter { !$0.isRoot && !$0.trashed }
             return page(children.sorted { $0.name < $1.name }, call)
         case "content":
             let data = state.contents[call.query["version"] ?? node.hash ?? ""]
@@ -106,11 +101,12 @@ nonisolated extension FakeFiles {
             trash(node.id)
             return item(state.nodes[node.id]!)
         case ("POST", "restore"):
+            // A taken name gets a number.
+            if node.trashed, taken(node.name, but: node.id) != nil { state.nodes[node.id]?.name += " 2" }
             restore(node.id)
-            if let parent = node.parent, state.nodes[parent]?.trashedWith != nil { state.nodes[node.id]?.parent = "r0" }
             return item(state.nodes[node.id]!)
         case ("DELETE", ""):
-            guard node.trashedWith != nil else { return error(409, "Only what is in the trash") }
+            guard node.trashed else { return error(409, "Only what is in the trash") }
             purge(node.id)
             return (200, encode(["ok": true]))
         default: return error(404, "Not found")
@@ -127,7 +123,7 @@ nonisolated extension FakeFiles {
     private func replace(_ node: Node, _ call: Call) -> (Int, Data) {
         let query = call.query
         var node = node
-        if node.trashedWith != nil { return error(409, "This is in the trash") }
+        if node.trashed { return error(409, "This is in the trash") }
         guard Self.sha(call.body) == query["hash"] else { return error(422, "wrong hash") }
         guard node.hash == query["base"] || node.hash == query["hash"] else {
             return error(409, "The file changed meanwhile", node)
@@ -140,14 +136,12 @@ nonisolated extension FakeFiles {
     private func patch(_ node: Node, _ call: Call) -> (Int, Data) {
         let input = call.input
         var node = node
-        if node.trashedWith != nil { return error(409, "This is in the trash") }
-        guard let parent = find(input["parentId"] as? String ?? node.parent ?? "") else {
-            return error(404, "Folder not found")
+        if node.trashed { return error(409, "This is in the trash") }
+        if let parent = input["parentId"] as? String, parent != "root", parent != "r0" {
+            return error(400, "The family's files have no folders")
         }
-        if below(node.id).contains(parent.id) { return error(409, "A folder can't be moved into itself") }
         let name = input["name"] as? String ?? node.name
-        if let other = taken(name, in: parent.id, but: node.id) { return error(409, "taken", other) }
-        node.parent = parent.id
+        if let other = taken(name, but: node.id) { return error(409, "taken", other) }
         node.name = name
         node.tags = input["tags"] as? [String] ?? node.tags
         node.mtime = (input["mtime"] as? NSNumber)?.int64Value ?? node.mtime

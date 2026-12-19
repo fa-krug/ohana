@@ -1,5 +1,5 @@
 // The assistant and the family's files on the server (lib/assistant/tools/knowledge-files.ts):
-// listing, filing (folders, names, tags, the trash) and notes, each with undo steps that the family
+// listing, filing (names, tags, the trash; no folders) and notes, each with undo steps that the family
 // API takes, all or nothing; who gets the tools; and looking at pages without a linked folder.
 
 import { eq } from "drizzle-orm";
@@ -74,7 +74,7 @@ async function undo(res: Res) {
   }
 }
 
-/** Every file and folder as it stands, without what any change moves. */
+/** Every node as it stands, without what any change moves. */
 const tree = () =>
   t.db
     .select()
@@ -85,26 +85,27 @@ const tree = () =>
 const doc = (nodeId: string) => t.db.select().from(kbDocuments).where(eq(kbDocuments.nodeId, nodeId)).get()!;
 
 describe("list_knowledge_files", () => {
-  it("lists a folder, names everywhere, the new ones and the trash", async () => {
-    const a = await upload("Police.pdf", "a", { folder: "Versicherungen/Auto", tags: '["Auto"]', mtime: "1700000000000" });
-    const b = await upload("Brief.pdf", "b", { source: "inbox" });
-    const c = await upload("Alt.pdf", "c");
+  it("lists the files, by name, by tag, the new ones and the trash", async () => {
+    const a = await upload("Police.pdf", "a", { folder: "Versicherungen", tags: '["Auto"]', mtime: "1700000000000" });
+    const b = await upload("Brief.pdf", "b", { source: "inbox", tags: '["Ärzte"]' });
+    const c = await upload("Alt.pdf", "c", { tags: '["Auto"]' });
     await edit("POST", `${F}/items/${c.id}/trash`);
     const names = (r: Res) => r.result.files.map((f: { name: string }) => f.name);
 
     const top = await run("list_knowledge_files", {});
-    expect(names(top)).toEqual(["Brief.pdf", "Versicherungen"]);
+    expect(names(top)).toEqual(["Brief.pdf", "Police.pdf"]);
     expect(top.change).toBeUndefined();
-    const auto = await run("list_knowledge_files", { folder: "/versicherungen/Auto/" });
-    expect(auto.result.files).toEqual([
-      { id: a.id, kind: "file", name: "Police.pdf", path: "Versicherungen/Auto/Police.pdf", bytes: 1, modified: "2023-11-14", documentId: a.documentId, tags: ["Auto"] },
-    ]);
+    expect(top.result.files[1]).toEqual({ id: a.id, name: "Police.pdf", bytes: 1, modified: "2023-11-14", documentId: a.documentId, tags: ["Auto", "Versicherungen"] });
+    for (const tag of ["auto", "VERSICHERUNGEN", " Auto "]) expect([tag, names(await run("list_knowledge_files", { tag }))]).toEqual([tag, ["Police.pdf"]]);
+    expect(names(await run("list_knowledge_files", { tag: "Ärzte" }))).toEqual(["Brief.pdf"]);
+    expect(names(await run("list_knowledge_files", { tag: "Auto", name: "brief" }))).toEqual([]);
     expect(names(await run("list_knowledge_files", { name: "POLI" }))).toEqual(["Police.pdf"]);
     expect((await run("list_knowledge_files", { new: true })).result.files).toMatchObject([{ id: b.id, new: true }]);
     expect((await run("list_knowledge_files", { trash: true })).result.files).toMatchObject([{ id: c.id, trashedAt: "2026-11-01" }]);
-    expect((await run("list_knowledge_files", { folder: "Nope" })).result.error).toMatch(/No file or folder "Nope"/);
+    // No folders to list.
+    expect(TOOLS.list_knowledge_files.spec.parameters.properties).not.toHaveProperty("folder");
     const page = await run("list_knowledge_files", { limit: 1 });
-    expect(names(await run("list_knowledge_files", { limit: 1, cursor: page.result.nextCursor }))).toEqual(["Versicherungen"]);
+    expect(names(await run("list_knowledge_files", { limit: 1, cursor: page.result.nextCursor }))).toEqual(["Police.pdf"]);
     // search_knowledge knows the new ones too.
     await edit("PUT", `${F}/items/${b.id}/text`, { hash: b.hash, reader: 2, pages: ["deductible"] });
     await edit("PUT", `${F}/items/${a.id}/text`, { hash: a.hash, reader: 2, pages: ["deductible"] });
@@ -132,7 +133,7 @@ describe("list_knowledge_files", () => {
     expect((await run("list_knowledge_files", {})).result.files).toEqual([]);
     expect((await run("list_knowledge_files", { name: "secret" })).result.files).toEqual([]);
     for (const item of [a.id, a.documentId, "secret.txt"]) {
-      expect((await change([{ op: "trash", item }])).result.error).toMatch(/^ops\[0\]: No file or folder/);
+      expect((await change([{ op: "trash", item }])).result.error).toMatch(/^ops\[0\]: No file "/);
     }
     expect((await write([{ op: "update", path: "secret.txt", append: "x" }])).result.error).toMatch(/No note/);
   });
@@ -145,22 +146,26 @@ describe("change_knowledge_files", () => {
     const c = await upload("c.pdf", "c", { folder: "Sonstiges" });
     const before = tree();
     const res = await change([
-      { op: "create_folder", path: "Versicherungen/Auto" },
       { op: "rename", item: a.documentId, name: "Police Allianz.pdf" },
-      { op: "move", item: "Police Allianz.pdf", folder: "versicherungen/auto" },
+      { op: "tag", item: "Police Allianz.pdf", tags: ["Versicherungen", "Auto"] },
       { op: "tag", item: b.id, tags: ["Auto", "Versicherung"] },
-      { op: "trash", item: "Sonstiges" },
+      { op: "trash", item: "c.pdf" },
       { op: "reviewed", item: b.id },
     ]);
-    expect(res).toMatchObject({ ok: true, summary: "6 changes to the family's files", change: { kind: "knowledge", summary: "6 changes to the family's files" } });
-    expect(res.result.files[2]).toMatchObject({ id: a.id, path: "Versicherungen/Auto/Police Allianz.pdf" });
-    expect(doc(a.id).path).toBe("Versicherungen/Auto/Police Allianz.pdf");
+    expect(res).toMatchObject({ ok: true, summary: "5 changes to the family's files", change: { kind: "knowledge", summary: "5 changes to the family's files" } });
+    expect(res.result.files[1]).toMatchObject({ id: a.id, name: "Police Allianz.pdf", tags: ["Versicherungen", "Auto"] });
+    expect(doc(a.id)).toMatchObject({ path: "Police Allianz.pdf", tags: '["Versicherungen","Auto"]' });
     expect(doc(c.id).trashed).toBe(true);
     await undo(res);
-    // The folders it made are in the trash, the rest is as before (also *New*).
-    expect(tree().filter((n) => before.some((x) => x.id === n.id))).toEqual(before);
-    expect((await edit("GET", `${F}/items/root/children`)).data.items.map((i: { name: string }) => i.name)).toEqual(["b.pdf", "scan1.pdf", "Sonstiges"]);
+    // As before (also *New*).
+    expect(tree()).toEqual(before);
+    expect((await edit("GET", `${F}/items/root/children`)).data.items.map((i: { name: string }) => i.name)).toEqual(["b.pdf", "c.pdf", "scan1.pdf"]);
     expect((await edit("GET", `${F}/items/${a.id}`)).data.item).toEqual({ ...a, version: expect.any(String) });
+    // Folders aren't made, nor anything moved into one.
+    for (const op of [{ op: "create_folder", path: "Auto" }, { op: "move", item: "b.pdf", folder: "Auto" }]) {
+      expect((await change([op])).result.error).toBe("ops[0]: op must be rename, tag, trash, restore, reviewed or restore_version");
+    }
+    expect(JSON.stringify(TOOLS.change_knowledge_files.spec)).not.toMatch(/folder/i);
   });
 
   it("changes nothing when one op can't be done", async () => {
@@ -186,39 +191,28 @@ describe("change_knowledge_files", () => {
     expect(back.summary).toBe("„a.pdf“ wiederhergestellt");
     await undo(back);
     expect(doc(a.id).trashed).toBe(true);
-    for (let i = 0; i < 11; i++) await upload(`${i}.txt`, String(i), { folder: "Viel" });
-    expect((await change([{ op: "trash", item: "Viel" }])).result).toMatchObject({ needsConfirmation: true });
-    expect((await change([{ op: "trash", item: "Viel" }], { confirmed: true })).ok).toBe(true);
+    const many = [];
+    for (let i = 0; i < 11; i++) many.push({ op: "trash", item: (await upload(`${i}.txt`, String(i))).id });
+    expect((await change(many.slice(0, 10))).ok).toBe(true);
+    for (const op of many.slice(0, 10)) await edit("POST", `${F}/items/${op.item}/restore`);
+    expect((await change(many)).result).toMatchObject({ needsConfirmation: true });
+    expect((await change(many, { confirmed: true })).ok).toBe(true);
   });
 
-  it("undoes a restore to the very place in the trash", async () => {
-    const dir = (await edit("POST", `${F}/folders`, { parentId: "root", name: "Auto" })).data.item;
-    const a = await upload("a.pdf", "a", { folder: "Auto" });
-    const b = await upload("b.pdf", "b", { folder: "Auto" });
-    const c = await upload("c.pdf", "c", { folder: "Auto" });
-    await edit("POST", `${F}/items/${b.id}/trash`);
-    await edit("POST", `${F}/items/${dir.id}/trash`);
+  it("undoes a restore: back in the trash under the name it had there", async () => {
+    const a = await upload("a.pdf", "a");
+    const b = await upload("b.pdf", "b");
+    for (const item of [a, b]) await edit("POST", `${F}/items/${item.id}/trash`);
     await upload("a.pdf", "another");
     const before = tree();
-    // One that went with the folder, one that was there on its own: both come out beside it.
     for (const item of [a, b]) {
       const back = await change([{ op: "restore", item: item.id }]);
-      expect(back.result.files[0].path).toBe(item === a ? "a 2.pdf" : "b.pdf");
+      expect(back.result.files[0].name).toBe(item === a ? "a 2.pdf" : "b.pdf");
+      expect(back.change!.undo[0]).toEqual({ method: "POST", path: `${F}/items/${item.id}/trash`, ...(item === a ? { body: { parentId: "root", name: "a.pdf" } } : {}) });
       await undo(back);
       expect(tree()).toEqual(before);
-      expect(doc(item.id)).toMatchObject({ path: `Auto/${item.name}`, trashed: true });
+      expect(doc(item.id)).toMatchObject({ path: item.name, trashed: true });
     }
-    const folder = await change([{ op: "restore", item: dir.id }]);
-    expect((await edit("GET", `${F}/items/${c.id}`)).data.item).toMatchObject({ path: "Auto/c.pdf", trashed: false });
-    await undo(folder);
-    expect(tree()).toEqual(before);
-    // Only into a folder that is in the trash, never into itself.
-    await edit("POST", `${F}/items/${dir.id}/restore`);
-    const place = (id: string, body: object) => edit("POST", `${F}/items/${id}/trash`, { name: "x", withParent: true, ...body });
-    expect((await place(c.id, { parentId: dir.id })).status).toBe(409);
-    expect((await place(dir.id, { parentId: dir.id })).status).toBe(409);
-    expect((await place(c.id, { parentId: "nope" })).status).toBe(404);
-    expect((await place(c.id, { parentId: dir.id, name: "../x" })).status).toBe(400);
   });
 
   it("is an editor's, checked again as it runs", async () => {
@@ -248,22 +242,25 @@ describe("write_knowledge_notes", () => {
       { op: "create", path: "Notes/House.md", content: "Boiler serviced\n" },
     ]);
     expect(res).toMatchObject({ ok: true, summary: "Wrote 2 notes" });
-    const car = res.result.notes[0];
-    expect(car.path).toBe("Notes/Car.md");
+    // A path's folders are tags: there are no folders.
+    const [car, house] = res.result.notes;
+    expect([car.path, house.path]).toEqual(["Car.md", "House.md"]);
     expect(await read(car.id)).toBe("# Car\n\nOil: 5W-30\n");
-    expect(doc(car.id)).toMatchObject({ id: car.documentId, status: "pending", reader: 1, tags: '["Auto"]' });
+    expect(doc(car.id)).toMatchObject({ id: car.documentId, path: "Car.md", status: "pending", reader: 1, tags: '["Auto","Notes"]' });
+    expect(doc(house.id).tags).toBe('["Notes"]');
+    expect(t.db.select().from(kbNodes).where(eq(kbNodes.kind, "folder")).all()).toHaveLength(1);
     await index();
     expect(searchKnowledge(t.db, t.familyId, "boiler")).toHaveLength(1);
 
     const changed = await write([
       { op: "update", documentId: car.documentId, append: "Tyres: winter" },
-      { op: "update", path: "notes/car.md", replace: [{ find: "5W-30", with: "0W-20" }], tags: ["Kfz"] },
+      { op: "update", path: "car.md", replace: [{ find: "5W-30", with: "0W-20" }], tags: ["Kfz"] },
     ]);
     expect(changed.summary).toBe("Wrote the note “Car.md”");
     expect(await read(car.id)).toBe("# Car\n\nOil: 0W-20\n\nTyres: winter\n");
     await undo(changed);
     expect(await read(car.id)).toBe("# Car\n\nOil: 5W-30\n");
-    expect(doc(car.id).tags).toBe('["Auto"]');
+    expect(doc(car.id).tags).toBe('["Auto","Notes"]');
     await undo(res);
     expect((await edit("GET", `${F}/items/root/children`)).data.items).toEqual([]);
     expect(filesOnDisk(media.dir, t.familyId).temps).toBe(0);
@@ -282,9 +279,12 @@ describe("write_knowledge_notes", () => {
     }
     expect((await write([{ op: "create", path: "TODO.txt", content: "x" }])).ok).toBe(true); // "TODO.txt.md"
     expect((await write([{ op: "create", path: "todo.txt.MD", content: "x" }])).result.error).toMatch(/already exists/);
+    // A name is a name, whatever "folder" it says it's in.
+    expect((await write([{ op: "create", path: "Lists/todo.txt.md", content: "x" }])).result.error).toMatch(/already exists/);
     // One that fails takes the others along.
     const before = tree();
-    expect((await write([{ op: "create", path: "a.pdf/x", content: "x" }, { op: "create", path: "y", content: "y" }])).ok).toBe(false);
+    expect((await write([{ op: "create", path: "y", content: "y" }, { op: "create", path: "a/.x", content: "x" }])).ok).toBe(false);
+    expect((await write([{ op: "create", path: "y", content: "y" }, { op: "create", path: "Other/y.md", content: "x" }])).ok).toBe(false);
     expect(tree()).toEqual(before);
     expect(filesOnDisk(media.dir, t.familyId).temps).toBe(0);
   });

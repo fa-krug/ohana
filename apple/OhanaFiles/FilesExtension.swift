@@ -4,7 +4,7 @@ import os
 import UniformTypeIdentifiers
 
 /// The family's files in Finder and Files (docs/plan.md, phase 14). The system keeps a copy of the
-/// tree on the device, fills in contents when they're read, and calls this for everything else. One
+/// files on the device, fills in contents when they're read, and calls this for everything else. One
 /// instance per domain: which server's family that is, the app left in the Keychain
 /// (`FilesDomainMap`, `SharedConnection`). Only the adapter: what happens is in `FilesProvider`.
 final class FilesExtension: NSObject, NSFileProviderReplicatedExtension, @unchecked Sendable {
@@ -178,11 +178,11 @@ final class FilesExtension: NSObject, NSFileProviderReplicatedExtension, @unchec
         options: NSFileProviderDeleteItemOptions = [], request: NSFileProviderRequest,
         completionHandler: @escaping ((any Error)?) -> Void
     ) -> Progress {
-        let base = FilesBase(version), recursive = options.contains(.recursive)
+        let base = FilesBase(version)
         return run(
             "delete",
             { provider, _ in
-                try await provider.delete(identifier, base: base, recursive: recursive)
+                try await provider.delete(identifier, base: base)
             },
             done: {
                 if case let .failure(error) = $0 { completionHandler(error) } else { completionHandler(nil) }
