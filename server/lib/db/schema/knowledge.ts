@@ -210,12 +210,13 @@ export const kbFilesState = sqliteTable("kb_files_state", {
   prunedChange: integer("pruned_change").notNull().default(0),
 });
 
-/** A folder or file of the family. The contents are a blob by `hash` (MEDIA_ROOT/files/…,
- *  lib/knowledge/files/blobs.ts). `trashedAt`: when it was put in the trash itself;
- *  `trashedWith`: the node whose trashing took it there (its own id, or that of a folder above
- *  it), null outside the trash. `importedAt` without `reviewedAt`: *New* (the inbox brought it,
+/** A file of the family, or its root node (kind "folder", no parent), the parent of every file:
+ *  there are no other folders (lib/knowledge/files/flatten.ts made tags of those there were). The
+ *  contents are a blob by `hash` (MEDIA_ROOT/files/…, lib/knowledge/files/blobs.ts). `trashedAt`:
+ *  when it was put in the trash; `trashedWith`: its own id there (folders took files along once),
+ *  null outside the trash. `importedAt` without `reviewedAt`: *New* (the inbox brought it,
  *  no editor has looked yet). `writtenById` / `writtenAt`: who gave it the contents it has, and when
- *  (by an upload, new contents or a restore); null for a folder, and where it isn't known. */
+ *  (by an upload, new contents or a restore); null for the root, and where it isn't known. */
 export const kbNodes = sqliteTable(
   "kb_nodes",
   {
@@ -223,14 +224,14 @@ export const kbNodes = sqliteTable(
     familyId: text("family_id")
       .notNull()
       .references(() => families.id, { onDelete: "cascade" }),
-    /** Null only for the family's root folder. */
+    /** The root's id; null only for the family's root node. */
     parentId: text("parent_id").references((): AnySQLiteColumn => kbNodes.id, { onDelete: "cascade" }),
-    kind: text("kind").notNull(), // folder | file
+    kind: text("kind").notNull(), // file | folder (only the root)
     /** NFC; "" for the root. */
     name: text("name").notNull(),
     /** The name with its case folded (Macs ignore case). */
     nameKey: text("name_key").notNull(),
-    /** SHA-256 of the contents, lowercase hex; null for a folder. */
+    /** SHA-256 of the contents, lowercase hex; null for the root. */
     hash: text("hash"),
     size: integer("size").notNull().default(0),
     /** ms since 1970. */

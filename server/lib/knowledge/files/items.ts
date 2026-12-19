@@ -1,5 +1,5 @@
-// The family's files as the API gives them: items, a folder's children, the trash, what changed
-// since an anchor. Viewers don't see files an editor left out (their document is `excluded`): not
+// The family's files as the API gives them: items, the files (the root's children), the trash, what
+// changed since an anchor. Viewers don't see files an editor left out (their document is `excluded`): not
 // in any list, 404 by id, and in the changes as if deleted.
 
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, ne, notExists, or, sql, sum, type SQL } from "drizzle-orm";
@@ -11,30 +11,30 @@ import { parseJsonArray, UNREAD } from "../documents";
 import { hasBlob } from "./blobs";
 import { entriesOf, entryOf, unreadFiles } from "./entries";
 import { nameKey } from "./names";
-import { type NodeRow, pathsOf, requireNode, rootOf } from "./tree";
+import { type NodeRow, pathOf, requireNode, rootOf } from "./tree";
 
 export interface FileItem {
   id: string;
-  /** Null for the root folder only. */
+  /** The root's id (every file is in it); null for the root itself. */
   parentId: string | null;
+  /** "folder" only for the root: there are no other folders (any more). */
   kind: "folder" | "file";
-  /** "" for the root folder. */
+  /** "" for the root. */
   name: string;
-  /** From the root, "/" separated; for something in the trash where it was. */
+  /** The name ("" for the root): kept for older apps, which knew folders. */
   path: string;
-  /** SHA-256 of the contents; null for a folder. */
+  /** SHA-256 of the contents; null for the root. */
   hash: string | null;
   size: number;
   /** ms since 1970. */
   mtime: number;
   createdAt: string;
   tags: string[];
-  /** In the trash, itself or with a folder above it. */
+  /** In the trash. */
   trashed: boolean;
-  /** When it was put in the trash itself; null for what only lies in a trashed folder. */
+  /** When it was put in the trash. */
   trashedAt: string | null;
-  /** The node whose trashing took it there: its own id, or that of a folder above it; null outside
-   *  the trash. Restoring that node brings back what has its id here. */
+  /** Its own id in the trash, null outside it (older apps knew folders that took files along). */
   trashedWith: string | null;
   isNew: boolean;
   documentId: string | null;
@@ -55,9 +55,8 @@ export const MAX_PAGE = 1000;
 
 export const isNewNode = (n: Pick<NodeRow, "importedAt" | "reviewedAt">) => n.importedAt !== null && n.reviewedAt === null;
 
-export function itemsOf(db: Db, familyId: string, nodes: NodeRow[], viewer: Viewer): FileItem[] {
+export function itemsOf(db: Db, nodes: NodeRow[], viewer: Viewer): FileItem[] {
   const entries = entriesOf(db, nodes.filter((n) => n.kind === "file").map((n) => n.id));
-  const path = pathsOf(db, familyId);
   return nodes.map((n) => {
     const entry = entries.get(n.id);
     return {
@@ -65,7 +64,7 @@ export function itemsOf(db: Db, familyId: string, nodes: NodeRow[], viewer: View
       parentId: n.parentId,
       kind: n.kind as FileItem["kind"],
       name: n.name,
-      path: path(n),
+      path: pathOf(n),
       hash: n.hash,
       size: n.size,
       mtime: n.mtime,
@@ -83,7 +82,7 @@ export function itemsOf(db: Db, familyId: string, nodes: NodeRow[], viewer: View
   });
 }
 
-export const itemOf = (db: Db, node: NodeRow, viewer: Viewer): FileItem => itemsOf(db, node.familyId, [node], viewer)[0];
+export const itemOf = (db: Db, node: NodeRow, viewer: Viewer): FileItem => itemsOf(db, [node], viewer)[0];
 
 /** Nodes that aren't left out. */
 function notExcluded(db: Pick<Db, "select">): SQL {
@@ -126,26 +125,26 @@ export interface ItemPage {
   nextCursor: string | null;
 }
 
-function pageOf(db: Db, familyId: string, rows: NodeRow[], limit: number, viewer: Viewer, position: (n: NodeRow) => unknown): ItemPage {
+function pageOf(db: Db, rows: NodeRow[], limit: number, viewer: Viewer, position: (n: NodeRow) => unknown): ItemPage {
   const shown = rows.slice(0, limit);
   return {
-    items: itemsOf(db, familyId, shown, viewer),
+    items: itemsOf(db, shown, viewer),
     nextCursor: rows.length > limit ? encode([position(shown[shown.length - 1]), shown[shown.length - 1].id]) : null,
   };
 }
 
-/** What is in a folder, by name. Of a folder in the trash: what went there with it. */
+/** The files outside the trash (the root's children), by name. Of a file: 400. */
 export function childrenOf(db: Db, familyId: string, id: string, viewer: Viewer, page: Page): ItemPage {
-  const folder = visibleNode(db, familyId, id, viewer);
-  if (folder.kind !== "folder") throw new HttpError(400, "This isn't a folder");
+  const root = visibleNode(db, familyId, id, viewer);
+  if (root.kind !== "folder") throw new HttpError(400, "This isn't a folder");
   const after = decodeCursor(page.cursor, "string");
   const rows = db
     .select()
     .from(kbNodes)
     .where(
       and(
-        eq(kbNodes.parentId, folder.id),
-        folder.trashedWith ? eq(kbNodes.trashedWith, folder.trashedWith) : isNull(kbNodes.trashedWith),
+        eq(kbNodes.parentId, root.id),
+        isNull(kbNodes.trashedWith),
         visible(db, viewer),
         after ? or(gt(kbNodes.nameKey, after[0]), and(eq(kbNodes.nameKey, after[0]), gt(kbNodes.id, after[1]))) : undefined,
       ),
@@ -153,10 +152,10 @@ export function childrenOf(db: Db, familyId: string, id: string, viewer: Viewer,
     .orderBy(asc(kbNodes.nameKey), asc(kbNodes.id))
     .limit(page.limit + 1)
     .all();
-  return pageOf(db, familyId, rows, page.limit, viewer, (n) => n.nameKey);
+  return pageOf(db, rows, page.limit, viewer, (n) => n.nameKey);
 }
 
-/** What was put in the trash (a folder's contents not one by one), the latest first. */
+/** What was put in the trash, the latest first. */
 export function trashOf(db: Db, familyId: string, viewer: Viewer, page: Page): ItemPage {
   const after = decodeCursor(page.cursor, "number");
   const rows = db
@@ -178,7 +177,7 @@ export function trashOf(db: Db, familyId: string, viewer: Viewer, page: Page): I
     .orderBy(desc(kbNodes.trashedAt), desc(kbNodes.id))
     .limit(page.limit + 1)
     .all();
-  return pageOf(db, familyId, rows, page.limit, viewer, (n) => n.trashedAt!.getTime());
+  return pageOf(db, rows, page.limit, viewer, (n) => n.trashedAt!.getTime());
 }
 
 /** The files a device should read; never left out ones. */
@@ -190,7 +189,7 @@ export function unreadOf(db: Db, familyId: string, viewer: Viewer, page: Page & 
     limit: page.limit + 1,
     after: after ? { createdAt: after[0], id: after[1] } : null,
   });
-  return pageOf(db, familyId, rows, page.limit, viewer, (n) => n.createdAt.getTime());
+  return pageOf(db, rows, page.limit, viewer, (n) => n.createdAt.getTime());
 }
 
 /** An untrashed file with these contents (the oldest of several). */
@@ -206,12 +205,12 @@ export function fileWithHash(tx: Pick<Db, "select">, familyId: string, hash: str
   );
 }
 
-/** Files outside the trash and not left out whose name holds `name` (case ignored), in all
- *  folders, or only the *New* ones; by name, with how many there are. */
+/** Files outside the trash and not left out whose name holds `name` (case ignored), that have the
+ *  tag `tag` (case ignored for A–Z), or only the *New* ones; by name, with how many there are. */
 export function findFiles(
   db: Db,
   familyId: string,
-  opts: { name?: string | null; isNew?: boolean; limit: number },
+  opts: { name?: string | null; tag?: string | null; isNew?: boolean; limit: number },
   viewer: Viewer,
 ): { items: FileItem[]; total: number } {
   const where = and(
@@ -220,10 +219,13 @@ export function findFiles(
     isNull(kbNodes.trashedWith),
     notExcluded(db),
     opts.name ? sql`instr(${kbNodes.nameKey}, ${nameKey(opts.name)}) > 0` : undefined,
+    opts.tag
+      ? sql`exists (select 1 from json_each(${kbNodes.tags}) t where t.value = ${opts.tag} or lower(t.value) = lower(${opts.tag}))`
+      : undefined,
     opts.isNew ? and(isNotNull(kbNodes.importedAt), isNull(kbNodes.reviewedAt)) : undefined,
   );
   const rows = db.select().from(kbNodes).where(where).orderBy(asc(kbNodes.nameKey), asc(kbNodes.id)).limit(opts.limit).all();
-  return { items: itemsOf(db, familyId, rows, viewer), total: db.select({ n: count() }).from(kbNodes).where(where).get()?.n ?? 0 };
+  return { items: itemsOf(db, rows, viewer), total: db.select({ n: count() }).from(kbNodes).where(where).get()?.n ?? 0 };
 }
 
 /** The file with these contents; 404 also when they aren't whole on the disk (any more): then they
@@ -252,7 +254,7 @@ export interface FileVersion {
 /** The contents a file has, and those it had before, the latest first. */
 export function versionsOf(db: Db, familyId: string, id: string, viewer: Viewer): { current: FileVersion; versions: FileVersion[] } {
   const node = visibleNode(db, familyId, id, viewer);
-  if (node.kind !== "file") throw new HttpError(400, "A folder has no versions");
+  if (node.kind !== "file") throw new HttpError(400, "The top has no versions");
   const authors = new Map(familyNames(db, familyId).map(({ id, name }) => [id, { id, name }]));
   const out = (v: Pick<NodeRow, "size" | "mtime" | "writtenAt" | "writtenById">, hash: string, replacedAt: Date | null): FileVersion => ({
     hash,
@@ -347,7 +349,7 @@ export function changesSince(db: Db, familyId: string, since: string, viewer: Vi
     );
     const page = all.slice(0, limit);
     const more = all.length > limit;
-    const items = itemsOf(tx as unknown as Db, familyId, page.flatMap((p) => (p.node ? [p.node] : [])), viewer);
+    const items = itemsOf(tx as unknown as Db, page.flatMap((p) => (p.node ? [p.node] : [])), viewer);
     const hidden = new Set(viewer.canEdit ? [] : items.filter((i) => i.excluded).map((i) => i.id));
     return {
       items: items.filter((i) => !hidden.has(i.id)),
@@ -364,7 +366,7 @@ export interface FilesStatus {
   /** Files outside the trash, and their size together. */
   count: number;
   bytes: number;
-  /** What was put in the trash (a folder counts once). */
+  /** Files in the trash. */
   trashed: number;
   /** Files no device has read yet. */
   unread: number;

@@ -736,7 +736,7 @@ describe("a database copy between the nights", () => {
 });
 
 describe("contents the restored database doesn't know", () => {
-  it("become files in a folder of their own, none of those deleted on purpose", async () => {
+  it("become files tagged as recovered, none of those deleted on purpose", async () => {
     document("one", "1.pdf");
     const trashed = blob(Buffer.from("deleted for good"), family!);
     const r = runner();
@@ -769,7 +769,7 @@ describe("contents the restored database doesn't know", () => {
     expect(result).toMatchObject({ database: "ohana-2026-11-02.db", missing: [], recovered: late.length, unknown: [unknown] });
     const file = join(dir, "restored", "ohana.db");
     const copy = new Database(file);
-    const names = copy.prepare("select n.name from kb_nodes n join kb_nodes p on p.id = n.parent_id where p.name = 'Recovered' order by n.name").pluck().all();
+    const names = copy.prepare("select n.name from kb_nodes n, json_each(n.tags) t where t.value = 'Recovered' order by n.name").pluck().all();
     expect(names).toEqual(late.map(([, ext], i) => `${paths[i].slice(-64).slice(0, 12)}${ext}`).sort());
     expect(copy.prepare("select count(*) from kb_documents where node_id is not null").pluck().get()).toBe(late.length);
     expect(copy.prepare("select count(*) from kb_nodes where hash = ?").pluck().get(trashed.slice(-64))).toBe(0);

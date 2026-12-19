@@ -102,7 +102,7 @@ async function main(): Promise<void> {
   console.log(`Restored ${result.database} to ${databaseFile}`);
   console.log(`Restored ${result.files} files (${(result.bytes / 1e6).toFixed(1)} MB) to ${root}`);
   console.log(`The database refers to the contents of ${result.documents} documents and versions, ${result.missing.length} missing`);
-  if (result.recovered) console.log(`${result.recovered} files were added after that copy: their names are lost, they are in the folder "Recovered"`);
+  if (result.recovered) console.log(`${result.recovered} files were added after that copy: their names are lost, they are tagged "Recovered"`);
   if (result.unknown.length) console.log(`${result.unknown.length} files belong to families that copy doesn't know: ${result.unknown[0]}${result.unknown.length > 1 ? " …" : ""}`);
   console.log("The backup's settings came back with the database (Settings → Administration); check them before the server starts backing up again.");
   for (const path of result.missing) console.error(`missing: ${path}`);

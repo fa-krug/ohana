@@ -30,7 +30,7 @@ import { type NodeRow, requireNode } from "./tree";
  *  them better, and their pages can be pictures for the family's AI. Others are read as ever. */
 export const OCR_NAME = /\.(pdf|jpe?g|png|heic|heif|tiff?)$/i;
 
-/** A file's entry; null for a folder. */
+/** A file's entry; null for the root. */
 export function entryOf(tx: Pick<Db, "select">, nodeId: string): DocumentRow | null {
   return tx.select().from(kbDocuments).where(eq(kbDocuments.nodeId, nodeId)).get() ?? null;
 }
@@ -195,7 +195,7 @@ export function storeFileText(
     (tx) => {
       const node = requireNode(tx, familyId, nodeId);
       const doc = entryOf(tx, node.id);
-      if (!doc) throw new HttpError(400, "A folder has no text");
+      if (!doc) throw new HttpError(400, "The top has no text");
       if (node.trashedWith) throw new HttpError(409, "The file is in the trash");
       if (node.hash !== input.hash) throw new HttpError(409, "The file changed");
       const stored = storeText(

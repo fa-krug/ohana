@@ -220,8 +220,8 @@ number for the whole family in *Settings → Assistant → Chat history*. The pa
 with it.
 
 With the family's documents on the server, the assistant can also **file them**: ask it to sort what
-came in, make folders, rename, move or tag files, or put them in the trash. It can write **notes** too
-("write down how to bleed the radiators, in Notes/Home"), Markdown files among the documents. Both happen at
+came in, rename or tag files, or put them in the trash. It can write **notes** too
+("write down how to bleed the radiators, tagged Home"), Markdown files among the documents. Both happen at
 once, and you can undo them in the chat. For viewers, and with changes turned off, it only looks.
 
 ## Letters and scanning
@@ -256,7 +256,7 @@ it is imported**, without asking again:
 2. Once the server has confirmed it, the original goes to the **Trash**. Ohana never deletes it
    for good.
 
-Subfolders keep their names and become folders in Ohana. The same file twice is stored once. If
+Subfolders' names become tags in Ohana. The same file twice is stored once. If
 another file has the name already, the new one gets a number.
 
 **When it imports:** on the **Mac** as files arrive, as long as Ohana is running. On **iPhone and
@@ -282,8 +282,8 @@ Reviewed* (press and hold, or swipe right) takes the mark away without opening t
 ### Moving from a linked folder
 
 If your family used a shared iCloud folder for Knowledge before, an editor's device that has it
-linked **moves it to the server by itself**, once: every file, in subfolders too, with its folders
-and tags. The documents keep their text, summaries and tags (nothing is read again), and answers in
+linked **moves it to the server by itself**, once: every file, in subfolders too, with its tags
+(and its folders' names as tags). The documents keep their text, summaries and tags (nothing is read again), and answers in
 old chats still find them. Each original goes to the Trash after the server has confirmed it. While
 it runs, *Settings → Knowledge → Inbox* shows the folder with *Moving to the server*; it goes on by
 itself after a lost connection or a restart. If another device is already moving the folder, it is

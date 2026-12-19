@@ -5,7 +5,7 @@
 // The database gets its name last, so a restore that broke off (no connection) left none and can
 // simply be started again; files already there and whole aren't fetched twice. Every document's
 // SHA-256 is checked, and whether all contents the database refers to are there. Contents it doesn't
-// know (added after the copy) become files in a folder "Recovered" (lib/knowledge/files/recover.ts).
+// know (added after the copy) become files tagged "Recovered" (lib/knowledge/files/recover.ts).
 
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
@@ -48,7 +48,7 @@ export interface RestoreResult {
   damaged: string[];
   /** Documents the database refers to whose contents aren't there: files/<family>/<2>/<hash>. */
   missing: string[];
-  /** Files added after the copy was made: now in "Recovered", by number. */
+  /** Files added after the copy was made: now tagged "Recovered", by number. */
   recovered: number;
   /** Contents of families the copy doesn't know; on the disk, but nobody's. */
   unknown: string[];

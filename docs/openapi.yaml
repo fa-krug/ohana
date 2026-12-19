@@ -158,14 +158,16 @@ tags:
       documents (not listed, `status=excluded` 403, 404 by id).
   - name: Files
     description: >-
-      The family's files on the server (module `knowledge`): a tree of folders and files below one
-      top folder (`root` works as its id), read by members, changed by editors. Each file has a
-      document of the knowledge base (`documentId`), whose path, name and tags follow it. Names
-      are NFC, unique in their folder whatever their case, never hidden (no leading `.`). What an
-      editor left out of the knowledge base doesn't exist for viewers: not listed, 404 by id,
-      `deleted` in the changes. A client keeps its copy in step with `GET …/anchor` (first), the
-      folders' children and then `GET …/changes`. The trash and earlier contents are kept for 30
-      days. A 409 about another file carries it as `item`.
+      The family's files on the server (module `knowledge`): files, all of them directly in one top
+      node (`root` works as its id), sorted by their tags, read by members, changed by editors.
+      There are no folders: the server made tags of the ones there were (a file in
+      `Archiv/2024` got the tags `Archiv` and `2024`, after its own) and new ones aren't made.
+      Each file has a document of the knowledge base (`documentId`), whose path (its name), name
+      and tags follow it. Names are NFC, unique whatever their case (the trash aside), never
+      hidden (no leading `.`). What an editor left out of the knowledge base doesn't exist for
+      viewers: not listed, 404 by id, `deleted` in the changes. A client keeps its copy in step
+      with `GET …/anchor` (first), the top's children and then `GET …/changes`. The trash and
+      earlier contents are kept for 30 days. A 409 about another file carries it as `item`.
   - name: Health
     description: >-
       Check-ups and vaccinations of the family's members (module `health`), worked out from their
@@ -3582,7 +3584,7 @@ paths:
     get:
       tags: [Files]
       operationId: getFileItem
-      summary: A folder or file
+      summary: A file (or the top node)
       x-ohana-role: viewer
       responses:
         "200": {$ref: "#/components/responses/FileItemResult"}
@@ -3591,11 +3593,10 @@ paths:
     patch:
       tags: [Files]
       operationId: updateFileItem
-      summary: Rename, move, tag; whether an imported file was looked at
+      summary: Rename, tag; whether an imported file was looked at
       description: >-
-        Only the fields given change. With another name or folder the paths of everything below change
-        too. 409 when the name is taken there (`item` has it), a folder would go into itself, or it is in
-        the trash; 400 for the top folder.
+        Only the fields given change; the document follows. 409 when the name is taken (`item` has it)
+        or the file is in the trash; 400 for the top, and for a `parentId` other than the top's.
       x-ohana-role: editor
       requestBody:
         required: true
@@ -3605,10 +3606,10 @@ paths:
               type: object
               properties:
                 name: {type: string, maxLength: 255}
-                parentId: {type: string, description: "A folder's id, or `root`."}
+                parentId: {type: string, deprecated: true, description: "Only the top's id or `root` (no change): there are no folders. Older apps still send it."}
                 tags: {type: array, maxItems: 50, items: {type: string, maxLength: 100}}
                 mtime: {type: integer, description: "ms since 1970."}
-                reviewed: {type: boolean, description: "true: an imported file isn't *New* any more (also without it once it is renamed or moved); false: it is again."}
+                reviewed: {type: boolean, description: "true: an imported file isn't *New* any more (also without it once it is renamed); false: it is again."}
       responses:
         "200": {$ref: "#/components/responses/FileItemResult"}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -3621,8 +3622,7 @@ paths:
       operationId: purgeFileItem
       summary: Delete for good, only from the trash
       description: >-
-        With what went there with it (earlier contents and the documents too); what was put in the trash on
-        its own before stays there. 409 outside the trash.
+        With its earlier contents and its document. 409 outside the trash.
       x-ohana-role: editor
       responses:
         "200": {$ref: "#/components/responses/Ok"}
@@ -3637,9 +3637,9 @@ paths:
     get:
       tags: [Files]
       operationId: listFileChildren
-      summary: A folder's contents, by name
+      summary: The files, by name
       description: >-
-        Of a folder in the trash: what went there with it.
+        Of the top (`root`): every file outside the trash. 400 for a file.
       x-ohana-role: viewer
       parameters:
         - $ref: "#/components/parameters/FilePageCursor"
@@ -3762,7 +3762,7 @@ paths:
                   type: boolean
                   default: false
                   description: >-
-                    The pages are only the file's name, folders and tags, from a device that can't read its
+                    The pages are only the file's name and tags, from a device that can't read its
                     format while another can (an iPhone and a Word file). Such a text never replaces real
                     text, any real text replaces it, and `…/unread` offers the file to devices that name its
                     extension in `reads`.
@@ -3790,12 +3790,11 @@ paths:
     post:
       tags: [Files]
       operationId: trashFileItem
-      summary: Put in the trash, a folder with what is in it
+      summary: Put a file in the trash
       description: >-
-        Kept for 30 days. Its documents are neither listed nor found meanwhile. In the trash already:
-        unchanged. With a body it is the undo of a restore: back into the folder it was in, under the
-        name it had, `withParent` as part of that folder's trashing (409 when the folder isn't in the
-        trash any more).
+        Kept for 30 days. Its document is neither listed nor found meanwhile. In the trash already:
+        unchanged. With a body it is the undo of a restore: back in the trash under the name it had
+        there (400 when `parentId` isn't the top).
       x-ohana-role: editor
       requestBody:
         required: false
@@ -3804,9 +3803,9 @@ paths:
             schema:
               type: object
               properties:
-                parentId: {type: string}
+                parentId: {type: string, description: "The top's id or `root`."}
                 name: {type: string, description: Required with `parentId`.}
-                withParent: {type: boolean, default: false}
+                withParent: {type: boolean, default: false, deprecated: true, description: "Ignored: there are no folders to be in the trash with."}
       responses:
         "200": {$ref: "#/components/responses/FileItemResult"}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -3820,11 +3819,10 @@ paths:
     post:
       tags: [Files]
       operationId: restoreFileItem
-      summary: Take out of the trash, with what went there with it
+      summary: Take a file out of the trash
       description: >-
-        Back where it was, or, when that folder is in the trash, into the nearest one above that isn't. A
-        name taken meanwhile gets a number, so this never conflicts. What was put in the trash on its own
-        before stays there. Outside the trash: unchanged.
+        Back among the others. A name taken meanwhile gets a number, so this never conflicts. Outside
+        the trash: unchanged.
       x-ohana-role: editor
       responses:
         "200": {$ref: "#/components/responses/FileItemResult"}
@@ -3887,25 +3885,21 @@ paths:
     post:
       tags: [Files]
       operationId: createFolder
-      summary: A new folder
+      summary: No folders any more (always 400)
+      deprecated: true
+      description: >-
+        Folders aren't used any more: tags sort the files. Older apps still ask; the answer is always
+        400 `{"error": "Folders aren't used any more: use tags"}`.
       x-ohana-role: editor
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
-            schema:
-              type: object
-              required: [parentId, name]
-              properties:
-                parentId: {type: string, description: "A folder's id, or `root`."}
-                name: {type: string, maxLength: 255}
+            schema: {type: object}
       responses:
-        "201": {$ref: "#/components/responses/FileItemResult"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/FileConflict"}
   /api/v1/families/{familyId}/knowledge/files/upload:
     parameters:
       - $ref: "#/components/parameters/FamilyId"
@@ -3914,9 +3908,9 @@ paths:
       operationId: uploadFile
       summary: A new file
       description: >-
-        A document of a linked folder with the same contents becomes the file's (it keeps its id, text,
-        card and tags, and the file isn't *New*); else a device has to read it. 409 when the name is taken
-        without `rename`, or a part of `folder` is a file; 422 when the bytes don't have `hash`.
+        Always at the top. A document of a linked folder with the same contents becomes the file's (it
+        keeps its id, text, card and tags, and the file isn't *New*); else a device has to read it. 409
+        when the name is taken without `rename`; 422 when the bytes don't have `hash`.
       x-ohana-role: editor
       parameters:
         - name: name
@@ -3926,11 +3920,15 @@ paths:
           schema: {type: string, maxLength: 255}
         - name: parentId
           in: query
-          description: The folder's id.
+          deprecated: true
+          description: "Ignored (there are no folders: every file is at the top); 400 when it is a file's id."
           schema: {type: string, default: root}
         - name: folder
           in: query
-          description: "A path below that folder, made as needed, e.g. `Versicherungen/Auto`."
+          description: >-
+            The folders the file was in, e.g. `Versicherungen/Auto` (an older app's inbox, a linked
+            folder moving here): no folders are made, their names become tags after `tags` (or the
+            linked document's), one the file has already (case ignored) not twice.
           schema: {type: string}
         - name: hash
           in: query
@@ -3957,7 +3955,7 @@ paths:
           description: >-
             `inbox`: the file is *New* until an editor has looked at it. `folder`: it comes from the
             family's linked folder, which moves to the server: never *New*; without a document
-            with its contents, the folder's document at exactly `folder` + `name` becomes the
+            with its contents, the linked folder's document at exactly `folder` + `name` becomes the
             file's (keeping its id, whose it is and whether it is left out, its text and card gone
             until a device has read the file); and with `ifNew`, when the family has the contents
             already, the folder's document at that path with the same contents is deleted.
@@ -4126,8 +4124,6 @@ paths:
       tags: [Files]
       operationId: listFileTrash
       summary: What was put in the trash, the latest first
-      description: >-
-        A folder's contents not one by one (its children list them).
       x-ohana-role: viewer
       parameters:
         - $ref: "#/components/parameters/FilePageCursor"
@@ -7385,7 +7381,7 @@ components:
       name: itemId
       in: path
       required: true
-      description: A folder's or file's id; `root` is the top folder.
+      description: A file's id; `root` is the top (the parent of every file).
       schema: {type: string}
     FilePageCursor:
       name: cursor
@@ -8890,20 +8886,20 @@ components:
       required: [id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedAt, trashedWith, isNew, documentId, excluded, canEdit, version]
       properties:
         id: {type: string}
-        parentId: {type: [string, "null"], description: "null for the top folder only."}
-        kind: {type: string, enum: [folder, file]}
-        name: {type: string, description: "NFC; empty for the top folder."}
-        path: {type: string, description: "From the top folder, \"/\"-separated; in the trash where it was."}
-        hash: {type: [string, "null"], description: "SHA-256 of the contents (their version); null for a folder."}
-        size: {type: integer, description: "0 for a folder."}
+        parentId: {type: [string, "null"], description: "The top's id; null for the top itself."}
+        kind: {type: string, enum: [folder, file], description: "`folder` only for the top: there are no other folders."}
+        name: {type: string, description: "NFC; empty for the top."}
+        path: {type: string, description: "The name (empty for the top): every file is at the top."}
+        hash: {type: [string, "null"], description: "SHA-256 of the contents (their version); null for the top."}
+        size: {type: integer, description: "0 for the top."}
         mtime: {type: integer, description: "ms since 1970."}
         createdAt: {type: string, format: date-time}
         tags: {type: array, items: {type: string}}
-        trashed: {type: boolean, description: "In the trash, itself or with a folder above it."}
-        trashedAt: {type: [string, "null"], format: date-time, description: "When it was put there itself; null for what only lies in a trashed folder."}
-        trashedWith: {type: [string, "null"], description: "The item whose trashing put it there: its own id, or a folder's above it; null outside the trash. Restoring that item brings back everything with its id here."}
+        trashed: {type: boolean, description: "In the trash."}
+        trashedAt: {type: [string, "null"], format: date-time, description: "When it was put there."}
+        trashedWith: {type: [string, "null"], description: "Its own id in the trash, null outside it."}
         isNew: {type: boolean, description: "The inbox brought it and no editor has looked at it yet."}
-        documentId: {type: [string, "null"], description: "Its document in the knowledge base; null for a folder."}
+        documentId: {type: [string, "null"], description: "Its document in the knowledge base; null for the top."}
         excluded: {type: boolean, description: "Left out of the knowledge base (viewers don't get such files)."}
         canEdit: {type: boolean, description: "The caller is an editor."}
         version: {type: string, description: "Changes with anything else here."}
