@@ -43,9 +43,7 @@ struct KnowledgeDocumentView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .toolbar {
-            if let document = state.value?.document { toolbar(document) }
-        }
+        .toolbar { toolbar(state.value?.document) }
         .task(id: family.revision(.knowledge)) { await load() }
         .onAppear { if let page = target.page { expanded.insert(page) } }
         .knowledgeOriginal(opener)
@@ -471,26 +469,37 @@ struct KnowledgeDocumentView: View {
 
     // MARK: Toolbar
 
+    /// The items are there from the start, disabled until the document is loaded: they don't wait
+    /// for the server's answer to appear, nor shift the toolbar when it comes.
     @ToolbarContentBuilder
-    private func toolbar(_ document: KnowledgeDocumentSummary) -> some ToolbarContent {
+    private func toolbar(_ document: KnowledgeDocumentSummary?) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button("Open Original", systemImage: "arrow.up.forward.square") {
+                guard let document else { return }
                 opener.open(family.original(of: document), name: document.name, page: target.page, quote: target.quote)
             }
-            .disabled(opener.loading)
+            .disabled(document == nil || opener.loading)
         }
         #if os(macOS)
         if family.knowledgeEditable {
             ToolbarItem(placement: .primaryAction) {
-                KnowledgeEditButton(document: document, actions: fileActions)
-                    .disabled(state.isSaved)
+                if let document {
+                    KnowledgeEditButton(document: document, actions: fileActions)
+                        .disabled(state.isSaved)
+                } else {
+                    Button("Edit", systemImage: "pencil") {}
+                        .disabled(true)
+                }
             }
         }
         #endif
         ToolbarItem(placement: .primaryAction) {
-            Menu { moreItems(document) } label: {
+            Menu {
+                if let document { moreItems(document) }
+            } label: {
                 Label("More", systemImage: "ellipsis")
             }
+            .disabled(document == nil)
         }
     }
 
