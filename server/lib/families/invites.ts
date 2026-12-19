@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt, isNull, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { calEntryTypes, chores, families, familyMembers, familyPeople, healthNotified, healthRecords, invites, kbDocuments, users } from "@/lib/db/schema";
+import { calEntryTypes, chores, families, familyMembers, familyPeople, healthNotified, healthRecords, invites, kbDocumentPeople, kbDocuments, users } from "@/lib/db/schema";
 import { AuthError } from "@/lib/auth/errors";
 import { nextMemberColor } from "./member-colors";
 import { type Actor, type Role, getRole, isRole, requireRole } from "./roles";
@@ -124,6 +124,16 @@ export function acceptInvite(db: Db, userId: string, code: string, now: Date): {
       .set({ memberUserId: userId, memberPersonId: null })
       .where(and(eq(calEntryTypes.familyId, inv.familyId), eq(calEntryTypes.memberPersonId, person.id)))
       .run();
+    // The documents they are among the people of: the account's now (once, where it is already).
+    db.delete(kbDocumentPeople)
+      .where(
+        and(
+          eq(kbDocumentPeople.personId, person.id),
+          inArray(kbDocumentPeople.documentId, db.select({ id: kbDocumentPeople.documentId }).from(kbDocumentPeople).where(eq(kbDocumentPeople.userId, userId))),
+        ),
+      )
+      .run();
+    db.update(kbDocumentPeople).set({ userId, personId: null }).where(eq(kbDocumentPeople.personId, person.id)).run();
     db.update(kbDocuments)
       .set({ personUserId: userId, personPersonId: null })
       .where(and(eq(kbDocuments.familyId, inv.familyId), eq(kbDocuments.personPersonId, person.id)))

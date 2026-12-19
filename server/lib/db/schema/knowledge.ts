@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnySQLiteColumn, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { families, familyPeople, users } from "../schema";
 
 // ---- the knowledge base (phase 12; the files themselves: phase 14, kb_nodes below) ----
@@ -38,7 +38,10 @@ export const kbFolders = sqliteTable(
  *  missing (the path is no longer in the folder, since `missingSince`; deleted after 30 days) |
  *  excluded (kept out of the index; `missingSince` set while its file is gone). `text` is the
  *  uploaded text, a JSON array of pages, kept so the worker can chunk it again. The card
- *  (`summary`, `facts`, `docDate`, whose it is; `cardStatus`) comes from the worker. `runToken` /
+ *  (`summary`, `facts`, `docDate`, whose it is; `cardStatus`) comes from the worker. Whose it is
+ *  shown, filtered and searched by are its people (`kbDocumentPeople`); `personUserId` /
+ *  `personPersonId` are only the card's (the AI's) guess, which the people follow until an editor
+ *  sets them (`peopleEdited`). `runToken` /
  *  `runUntil` are the worker's lease (lib/knowledge/runner.ts): every change of the text or the
  *  status clears it, so a run that lost it writes nothing. */
 export const kbDocuments = sqliteTable(
@@ -97,8 +100,13 @@ export const kbDocuments = sqliteTable(
      *  before them. (`values` is an SQL keyword.) */
     values: text("card_values"),
     docDate: text("doc_date"), // YYYY-MM-DD
+    /** Whose it is by the card (the AI's guess): an account or a person of the family. While
+     *  `peopleEdited` is false the document's people follow it (a trigger, migration 0050). */
     personUserId: text("person_user_id").references(() => users.id, { onDelete: "set null" }),
     personPersonId: text("person_person_id").references(() => familyPeople.id, { onDelete: "set null" }),
+    /** An editor set the document's people (PATCH /knowledge/documents/{id}): the card's person no
+     *  longer changes them. */
+    peopleEdited: integer("people_edited", { mode: "boolean" }).notNull().default(false),
     /** When the current text was chunked; null while it waits (or failed). */
     indexedAt: integer("indexed_at", { mode: "timestamp" }),
     missingSince: integer("missing_since", { mode: "timestamp" }),
@@ -134,6 +142,30 @@ export const kbDocuments = sqliteTable(
     kbDocumentsQueueIdx: index("kb_documents_queue_idx").on(t.status, t.runUntil),
     /** The card runner's queue: ready documents waiting for a card. */
     kbDocumentsCardQueueIdx: index("kb_documents_card_queue_idx").on(t.cardStatus, t.status, t.cardRunUntil),
+  }),
+);
+
+/** Whose a document is: its people in order (`position`), each an account (`userId`) or a person
+ *  without one (`personId`) of the family. The card's person (`kbDocuments.personUserId` /
+ *  `personPersonId`) while nobody edited them: the trigger `kb_documents_card_person` (hand-written
+ *  SQL in migration 0050) puts it here whenever the card's columns are written and
+ *  `people_edited` is false. */
+export const kbDocumentPeople = sqliteTable(
+  "kb_document_people",
+  {
+    documentId: text("document_id")
+      .notNull()
+      .references(() => kbDocuments.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    personId: text("person_id").references(() => familyPeople.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => ({
+    kbDocumentPeopleUserUniq: uniqueIndex("kb_document_people_user_uniq").on(t.documentId, t.userId),
+    kbDocumentPeoplePersonUniq: uniqueIndex("kb_document_people_person_uniq").on(t.documentId, t.personId),
+    kbDocumentPeopleUserIdx: index("kb_document_people_user_idx").on(t.userId),
+    kbDocumentPeoplePersonIdx: index("kb_document_people_person_idx").on(t.personId),
+    oneOf: check("kb_document_people_one_of", sql`(${t.userId} is null) <> (${t.personId} is null)`),
   }),
 );
 
@@ -299,4 +331,22 @@ export const kbVersions = sqliteTable(
     kbVersionsHashIdx: index("kb_versions_hash_idx").on(t.familyId, t.hash),
     kbVersionsReplacedIdx: index("kb_versions_replaced_idx").on(t.replacedAt),
   }),
+);
+
+/** The family's tag list beyond the tags its files carry: a tag added before any file has it
+ *  (Settings → Knowledge's tags, the assistant's add_tag). `name` as given (NFC, trimmed, as a file's
+ *  tags); `nameKey` its lowercase, unique per family: one entry per tag, case ignored. A rename or
+ *  removal of the tag on every file takes its entry along (lib/knowledge/tags.ts). */
+export const kbTags = sqliteTable(
+  "kb_tags",
+  {
+    id: text("id").primaryKey(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => ({ kbTagsFamilyNameUniq: uniqueIndex("kb_tags_family_name_uniq").on(t.familyId, t.nameKey) }),
 );

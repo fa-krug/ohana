@@ -107,6 +107,9 @@ private struct SettingsSplitView: View {
         case .data:
             selection = .page(.general)
             path = [page]
+        case .knowledgeTags:
+            selection = .page(.knowledge)
+            path = [page]
         default:
             selection = .page(page)
             path = []

@@ -1,9 +1,11 @@
 // The assistant's tools for the family's files on the server (lib/knowledge/files/): listing the
-// files (by name, by tag), the trash, the *New* files and a file's earlier versions (every member),
-// and with changes allowed filing them (names, tags, the trash), bringing an earlier version back and
-// writing notes. There are no folders: tags sort the files. Everything happens at once, all of a
-// call's changes or none, with undo steps on the family API. What an editor left out of the
-// knowledge base isn't there for the assistant, whoever asks.
+// files (by name, by tag), the family's tags, the trash, the *New* files and a file's earlier
+// versions (every member), and with changes allowed filing them (names, tags, the trash), the
+// family's tags as a whole (added, renamed or removed on every file: lib/knowledge/tags.ts, as the
+// settings do), bringing an earlier version back and writing notes. There are no folders: tags
+// sort the files. Everything happens at once, all of a call's changes or none, with undo steps on
+// the family API. What an editor left out of the knowledge base isn't there for the assistant,
+// whoever asks.
 // Offered only when the files are on the server (ToolContext.filesOnServer); with a folder linked
 // on the device instead, notes are the app's to write (notes.ts, edit_knowledge_notes).
 
@@ -21,8 +23,9 @@ import { addReceived, patchNode, replaceReceived, restoreNode, restoreVersion, t
 import { type NodeRow, ROOT, findNode, nodeAtPath } from "@/lib/knowledge/files/tree";
 import { cleanHash, cleanTags, nameOf } from "@/lib/knowledge/input";
 import { getRole } from "@/lib/families/roles";
-import { parseJsonArray } from "@/lib/knowledge/documents";
-import { fitting, needConfirm, opsSchema, type Tool, type ToolContext, type ToolResult, type UndoStep } from "./common";
+import { listTags, parseJsonArray } from "@/lib/knowledge/documents";
+import { addFamilyTag, existingTag, newTag, retagFamily } from "@/lib/knowledge/tags";
+import { fitting, MAX_TOOL_RESULT, needConfirm, opsSchema, type Tool, type ToolContext, type ToolResult, type UndoStep } from "./common";
 import { requireKnowledge } from "./knowledge";
 import { MAX_NOTE_BYTES, type NoteDocument, type NoteIndex, NOTE_OPS_SCHEMA, resolveNoteOps } from "./notes";
 
@@ -31,7 +34,8 @@ const DEFAULT_LIST = 100;
 const MAX_LIST = 500;
 /** Characters of a list's cursor at most (it holds a name). */
 const MAX_CURSOR = 600;
-/** Files that go to the trash in one call before the user is asked. */
+/** Files that go to the trash, or whose tags a rename or removal of a tag changes, in one call
+ *  before the user is asked. */
 const CONFIRM_TRASH = 10;
 
 /** The assistant sees what a viewer sees. */
@@ -46,6 +50,9 @@ const PHRASES = {
       restore: (n: string) => `Restored “${n}”`,
       reviewed: (n: string) => `Marked “${n}” as looked at`,
       restore_version: (n: string) => `Brought an earlier version of “${n}” back`,
+      add_tag: (t: string) => `Added the tag “${t}”`,
+      rename_tag: (t: string, n: string) => `Renamed the tag “${t}” to “${n}”`,
+      remove_tag: (t: string) => `Removed the tag “${t}”`,
     },
     several: (n: number) => `${n} changes to the family's files`,
     note: (n: string) => `Wrote the note “${n}”`,
@@ -59,6 +66,9 @@ const PHRASES = {
       restore: (n: string) => `„${n}“ wiederhergestellt`,
       reviewed: (n: string) => `„${n}“ als angesehen markiert`,
       restore_version: (n: string) => `Frühere Version von „${n}“ wiederhergestellt`,
+      add_tag: (t: string) => `Tag „${t}“ hinzugefügt`,
+      rename_tag: (t: string, n: string) => `Tag „${t}“ in „${n}“ umbenannt`,
+      remove_tag: (t: string) => `Tag „${t}“ entfernt`,
     },
     several: (n: number) => `${n} Änderungen an den Dateien der Familie`,
     note: (n: string) => `Notiz „${n}“ geschrieben`,
@@ -133,11 +143,42 @@ function listVersions(db: Db, familyId: string, node: NodeRow): ToolResult {
   return { result: { file, versions: fitting({ file }, all) }, summary: `${all.length} ${all.length === 1 ? "version" : "versions"}` };
 }
 
-/** One op done: what it changed, and the step that undoes it (null: nothing changed). */
+/** One op on a file done: what it changed, and the step that undoes it (null: nothing changed). */
 interface Done {
   node: NodeRow;
   undo: UndoStep | null;
 }
+
+/** One op on the family's tags done: the steps that undo it (in the order done), the files it
+ *  changed and the linked folders' documents that keep the tag. */
+interface TagsDone {
+  undo: UndoStep[];
+  files: string[];
+  kept: number;
+}
+
+const TAGS = "/knowledge/tags";
+
+/** add_tag, rename_tag, remove_tag (as POST /knowledge/tags, …/rename, …/remove). Undone by giving
+ *  each changed file its tags back, the family's list its entry back, and a new tag taken off again. */
+function applyTagOp(db: Db, familyId: string, o: Record<string, unknown>, now: Date): TagsDone & { words: [string, string] } {
+  if (o.op === "add_tag") {
+    const tag = newTag(o.tag, "tag");
+    const { added } = addFamilyTag(db, familyId, tag, now);
+    return { words: [tag, ""], undo: added ? [{ method: "POST", path: `${TAGS}/remove`, body: { tag } }] : [], files: [], kept: 0 };
+  }
+  const from = existingTag(o.tag, "tag");
+  const to = o.op === "rename_tag" ? newTag(o.name, "name") : null;
+  const done = retagFamily(db, familyId, from, to, now);
+  if (!done.files.length && !done.unlisted && !done.kept && to !== from) {
+    throw new HttpError(404, `No file has the tag "${from}" (list_knowledge_files with tags lists them, exactly as written)`);
+  }
+  const undo: UndoStep[] = done.files.map((f) => ({ method: "PATCH", path: itemPath(f.id), body: { tags: f.tags } }));
+  if (done.unlisted) undo.push({ method: "POST", path: TAGS, body: { tag: done.unlisted } });
+  return { words: [from, to ?? ""], undo, files: done.files.map((f) => f.id), kept: done.kept };
+}
+
+const TAG_OPS = new Set(["add_tag", "rename_tag", "remove_tag"]);
 
 /** Renames or tags a file; the undo puts the fields back, and *New* when that went. */
 function patched(db: Db, familyId: string, node: NodeRow, patch: Parameters<typeof patchNode>[3], now: Date): Done {
@@ -181,7 +222,7 @@ function applyOp(db: Db, familyId: string, o: Record<string, unknown>, userId: s
       return { node: after, undo: after.hash === node.hash ? null : versionBack(node.id, node.hash!) };
     }
     default:
-      throw new HttpError(400, "op must be rename, tag, trash, restore, reviewed or restore_version");
+      throw new HttpError(400, "op must be rename, tag, trash, restore, reviewed, restore_version, add_tag, rename_tag or remove_tag");
   }
 }
 
@@ -237,7 +278,7 @@ export const knowledgeFileTools: Record<string, Tool> = {
     spec: {
       name: "list_knowledge_files",
       description:
-        "Lists the family's document files, sorted by tags: all of them by name, or with name those whose name holds it, with tag those that have the tag, with new the files imported from the inbox that nobody has looked at yet, with trash what is in the trash, or with versions the contents a file has had in the last 30 days. Each file with its id, name, tags, date and the documentId for read_knowledge (its text may not be read yet). To find something by what it says use search_knowledge.",
+        "Lists the family's document files, sorted by tags: all of them by name, or with name those whose name holds it, with tag those that have the tag, with new the files imported from the inbox that nobody has looked at yet, with trash what is in the trash, or with versions the contents a file has had in the last 30 days. Each file with its id, name, tags, date and the documentId for read_knowledge (its text may not be read yet). With tags: the family's tags instead, each with how many documents have it (0: added to the family's list, no file has it yet), most used first. To find something by what it says use search_knowledge.",
       parameters: {
         type: "object",
         properties: {
@@ -246,6 +287,7 @@ export const knowledgeFileTools: Record<string, Tool> = {
           new: { type: "boolean", description: "true: only new files" },
           trash: { type: "boolean", description: "true: what is in the trash" },
           versions: { type: "string", description: "A file (id, path or documentId): its current and earlier versions, the latest first, each with when and by whom it was written" },
+          tags: { type: "boolean", description: "true: the family's tags (not files)" },
           cursor: { type: "string", description: "The nextCursor of the list before, for the rest of it" },
           limit: { type: "integer", minimum: 1, maximum: MAX_LIST, description: `At most (default ${DEFAULT_LIST})` },
         },
@@ -256,6 +298,11 @@ export const knowledgeFileTools: Record<string, Tool> = {
       const limit = Number(args.limit ?? DEFAULT_LIST);
       if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIST) throw new HttpError(400, `limit must be 1–${MAX_LIST}`);
       if (args.versions) return listVersions(ctx.db, ctx.familyId, nodeOf(ctx.db, ctx.familyId, args.versions, "versions"));
+      if (args.tags === true) {
+        const all = listTags(ctx.db, ctx.familyId);
+        const tags = fitting({}, all);
+        return { result: { tags, ...(tags.length < all.length ? { more: all.length - tags.length } : {}) }, summary: `${all.length} ${all.length === 1 ? "tag" : "tags"}` };
+      }
       const name = trimmed(args.name);
       const tag = typeof args.tag === "string" ? args.tag.normalize("NFC").trim() : "";
       const page = { cursor: typeof args.cursor === "string" && args.cursor ? args.cursor : null, limit };
@@ -290,13 +337,14 @@ export const knowledgeFileTools: Record<string, Tool> = {
     spec: {
       name: "change_knowledge_files",
       description:
-        'Files the family\'s documents: renames and tags files (tags sort them), puts them in the trash (kept for 30 days) or back, marks new ones as looked at, brings an earlier version of a file back. ops, in order: {"op": "rename", "item", "name": with the extension}, {"op": "tag", "item", "tags": all tags it has then}, {"op": "trash", "item"}, {"op": "restore", "item"}, {"op": "reviewed", "item"}, {"op": "restore_version", "item", "version": from list_knowledge_files with versions; the current one is kept as an earlier version}. item is an id or name from list_knowledge_files, or a documentId. All of them happen or, when one can\'t, none. The user can undo it.',
+        'Files the family\'s documents: renames and tags files (tags sort them), puts them in the trash (kept for 30 days) or back, marks new ones as looked at, brings an earlier version of a file back, and changes the family\'s tags as a whole. ops, in order: {"op": "rename", "item", "name": with the extension}, {"op": "tag", "item", "tags": all tags it has then}, {"op": "trash", "item"}, {"op": "restore", "item"}, {"op": "reviewed", "item"}, {"op": "restore_version", "item", "version": from list_knowledge_files with versions; the current one is kept as an earlier version}; the family\'s tags: {"op": "add_tag", "tag"} adds a tag to the family\'s list before any file has it, {"op": "rename_tag", "tag", "name"} renames it on every file (the trash too) and the list, a file that has name already just loses tag, {"op": "remove_tag", "tag"} takes it off every file and the list; tag exactly as list_knowledge_files with tags gives it (documents read only from a device keep theirs: kept). item is an id or name from list_knowledge_files, or a documentId. All of them happen or, when one can\'t, none. The user can undo it.',
       parameters: opsSchema({
         type: "object",
         properties: {
-          op: { type: "string", enum: ["rename", "tag", "trash", "restore", "reviewed", "restore_version"] },
+          op: { type: "string", enum: ["rename", "tag", "trash", "restore", "reviewed", "restore_version", "add_tag", "rename_tag", "remove_tag"] },
           item: { type: "string", description: "The file: its id, name or documentId" },
-          name: { type: "string", description: "rename: the new name" },
+          name: { type: "string", description: "rename: the file's new name; rename_tag: the tag's new name" },
+          tag: { type: "string", description: "add_tag, rename_tag, remove_tag: the tag" },
           tags: { type: "array", items: { type: "string" }, description: "tag: replaces its tags" },
           version: { type: "string", description: "restore_version: which one" },
         },
@@ -310,32 +358,47 @@ export const knowledgeFileTools: Record<string, Tool> = {
         throw new HttpError(400, `ops must be a list of 1 to ${MAX_FILE_OPS} changes`);
       }
       const now = ctx.now?.() ?? new Date();
-      const { done, items } = ctx.db.transaction(
+      const { done, items, tags } = ctx.db.transaction(
         (tx) => {
           const db = tx as unknown as Db;
           let trashing = 0;
+          let retagged = 0;
           const done = ops.map((raw, i) => {
             const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
             try {
+              if (TAG_OPS.has(o.op as string)) {
+                const { words, ...tagsDone } = applyTagOp(db, ctx.familyId, o, now);
+                retagged += tagsDone.files.length;
+                if (retagged > CONFIRM_TRASH) needConfirm(args, `This changes the tags of more than ${CONFIRM_TRASH} files.`);
+                return { op: o.op as FileOp, words, ...tagsDone };
+              }
               if (o.op === "trash") {
                 if (!nodeOf(db, ctx.familyId, o.item).trashedWith) trashing++;
                 if (trashing > CONFIRM_TRASH) needConfirm(args, `This puts more than ${CONFIRM_TRASH} files in the trash.`);
               }
-              return { op: o.op as FileOp, ...applyOp(db, ctx.familyId, o, ctx.userId ?? null, now) };
+              const { node, undo } = applyOp(db, ctx.familyId, o, ctx.userId ?? null, now);
+              return { op: o.op as FileOp, words: [node.name, ""] as [string, string], undo: undo ? [undo] : [], files: [node.id], kept: 0 };
             } catch (err) {
               if (err instanceof HttpError) throw new HttpError(err.status, `ops[${i}]: ${err.message}`);
               throw err;
             }
           });
-          return { done, items: done.map((d) => out(itemOf(db, findNode(db, ctx.familyId, d.node.id)!, AS_VIEWER))) };
+          // Each op's files as the assistant sees them: left-out ones aren't there for it.
+          const items = done.flatMap((d) => d.files).flatMap((id) => {
+            const node = findNode(db, ctx.familyId, id)!;
+            return leftOut(db, node) ? [] : [out(itemOf(db, node, AS_VIEWER))];
+          });
+          return { done, items, tags: done.some((d) => TAG_OPS.has(d.op)) ? listTags(db, ctx.familyId) : null };
         },
         { behavior: "immediate" },
       );
       const phrases = PHRASES[ctx.lang];
-      const summary = done.length === 1 ? phrases.changes[done[0].op](done[0].node.name) : phrases.several(done.length);
-      const undo = done.flatMap((d) => (d.undo ? [d.undo] : [])).reverse();
+      const summary = done.length === 1 ? phrases.changes[done[0].op](...done[0].words) : phrases.several(done.length);
+      const undo = done.flatMap((d) => d.undo).reverse();
+      const kept = done.reduce((n, d) => n + d.kept, 0);
+      const head = tags ? { tags: fitting({}, tags, MAX_TOOL_RESULT / 2), ...(kept ? { kept } : {}) } : {};
       return {
-        result: { files: fitting({}, items) },
+        result: { files: fitting(head, items), ...head },
         summary,
         ...(undo.length ? { change: { kind: "knowledge", summary, undo } } : {}),
       };

@@ -36,10 +36,10 @@ export class FileConflict extends HttpError {
 const reload = (tx: Pick<Db, "select">, id: string) => tx.select().from(kbNodes).where(eq(kbNodes.id, id)).get()!;
 
 /** A file that can be changed: 404 unknown, 400 the root, 409 in the trash. */
-function editable(tx: FilesTx, familyId: string, id: string): NodeRow {
+function editable(tx: FilesTx, familyId: string, id: string, inTrash = false): NodeRow {
   const node = requireNode(tx, familyId, id);
   if (node.parentId === null) throw new HttpError(400, "The top can't be changed");
-  if (node.trashedWith) throw new HttpError(409, "This is in the trash");
+  if (node.trashedWith && !inTrash) throw new HttpError(409, "This is in the trash");
   return node;
 }
 
@@ -286,11 +286,13 @@ function otherChanges(node: NodeRow, patch: NodePatch, renamed: boolean, now: Da
   return set;
 }
 
-/** Renames, tags. A file renamed counts as looked at. */
+/** Renames, tags. A file renamed counts as looked at. A file in the trash takes only its tags
+ *  (the family's tags are renamed there too, and that is undone this way). */
 export function patchNode(db: Db, familyId: string, id: string, patch: NodePatch, now: Date): NodeRow {
+  const onlyTags = patch.tags !== undefined && Object.entries(patch).every(([key, value]) => key === "tags" || value === undefined);
   return db.transaction(
     (tx) => {
-      const node = editable(tx, familyId, id);
+      const node = editable(tx, familyId, id, onlyTags);
       const name = renaming(tx, familyId, node, patch);
       const set = { ...name, ...otherChanges(node, patch, name !== null, now) };
       if (!Object.keys(set).length) return node;
@@ -303,6 +305,44 @@ export function patchNode(db: Db, familyId: string, id: string, patch: NodePatch
     },
     { behavior: "immediate" },
   );
+}
+
+// ---- the family's tags ----
+
+/** A tag renamed (`to`) or removed (null) on every file of the family carrying exactly `from`, in
+ *  the trash too, in one transaction: each changed file's document follows and the file is
+ *  changed for the devices. Renamed in place; a file that has `to` already (case ignored) just
+ *  loses `from`. The files changed, each with its tags before. */
+export function retagNodes(db: Db, familyId: string, from: string, to: string | null, now: Date): { id: string; tags: string[] }[] {
+  return db.transaction(
+    (tx) => {
+      const rows = tx
+        .select({ id: kbNodes.id, tags: kbNodes.tags })
+        .from(kbNodes)
+        .where(and(eq(kbNodes.familyId, familyId), sql`exists (select 1 from json_each(${kbNodes.tags}) where json_each.value = ${from})`))
+        .orderBy(kbNodes.id)
+        .all();
+      const changed: { id: string; tags: string[] }[] = [];
+      for (const row of rows) {
+        const tags = parseJsonArray<string>(row.tags) ?? [];
+        const next = swapTag(tags, from, to);
+        if (JSON.stringify(next) === JSON.stringify(tags)) continue;
+        tx.update(kbNodes).set({ tags: JSON.stringify(next) }).where(eq(kbNodes.id, row.id)).run();
+        updateEntry(tx, row.id, { tags: next }, now);
+        changed.push({ id: row.id, tags });
+      }
+      bumpNodes(tx, familyId, changed.map((c) => c.id), now);
+      return changed;
+    },
+    { behavior: "immediate" },
+  );
+}
+
+/** `tags` with `from` replaced by `to` where it was (dropped when `to` is null or among the others,
+ *  case ignored). */
+export function swapTag(tags: string[], from: string, to: string | null): string[] {
+  const merge = to === null || tags.some((t) => t !== from && t.toLowerCase() === to.toLowerCase());
+  return tags.flatMap((t) => (t !== from ? [t] : merge ? [] : [to!]));
 }
 
 // ---- the trash ----

@@ -877,6 +877,46 @@
         }
       }
     },
+    "%lld files in linked folders keep the tag.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei in einem verknüpften Ordner behält den Tag: Ohana kann ihre Finder-Tags nicht ändern."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien in verknüpften Ordnern behalten den Tag: Ohana kann ihre Finder-Tags nicht ändern."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file in a linked folder keeps the tag: Ohana can’t change its Finder tags."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files in linked folders keep the tag: Ohana can’t change their Finder tags."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files wait to be loaded from iCloud.": {
       "localizations": {
         "de": {
@@ -2491,6 +2531,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unterkategorie hinzufügen"
+          }
+        }
+      }
+    },
+    "Add tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag hinzufügen"
+          }
+        }
+      }
+    },
+    "Add the tags the family’s files are sorted by.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge die Tags hinzu, nach denen die Dateien der Familie sortiert werden."
           }
         }
       }
@@ -4665,6 +4725,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ändert Arten"
+          }
+        }
+      }
+    },
+    "Changing the family’s tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Tags der Familie ändern"
           }
         }
       }
@@ -7581,6 +7651,16 @@
         }
       }
     },
+    "Edit Document": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokument bearbeiten"
+          }
+        }
+      }
+    },
     "Edit Memory": {
       "localizations": {
         "de": {
@@ -8257,6 +8337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jede Untersuchung und Impfung, deren Zeitraum vorbei ist, wird ohne Datum als erledigt eingetragen."
+          }
+        }
+      }
+    },
+    "Every file with this tag gets the new name. Renamed to a tag there is, the two become one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Datei mit diesem Tag bekommt den neuen Namen. Gibt es den Tag schon, werden beide zu einem."
           }
         }
       }
@@ -10445,12 +10535,62 @@
         }
       }
     },
+    "It’s offered when files are tagged, before any file has it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er wird beim Taggen von Dateien angeboten, schon bevor eine Datei ihn hat."
+          }
+        }
+      }
+    },
     "It’s on the R2 page of the Cloudflare dashboard.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Sie steht auf der R2-Seite im Cloudflare-Dashboard."
+          }
+        }
+      }
+    },
+    "It’s taken off %lld files. The files stay.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Er wird von %lld Datei entfernt. Die Datei bleibt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Er wird von %lld Dateien entfernt. Die Dateien bleiben."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It’s taken off %lld file. The file stays."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It’s taken off %lld files. The files stay."
+                }
+              }
+            }
           }
         }
       }
@@ -12765,6 +12905,26 @@
         }
       }
     },
+    "No file has it: it only leaves the list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Datei hat ihn: Er verschwindet nur aus der Liste."
+          }
+        }
+      }
+    },
+    "No files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Dateien"
+          }
+        }
+      }
+    },
     "No files yet": {
       "localizations": {
         "de": {
@@ -12991,6 +13151,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Es konnte keine Zusammenfassung geschrieben werden."
+          }
+        }
+      }
+    },
+    "No tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Tags"
           }
         }
       }
@@ -16613,6 +16783,16 @@
         }
       }
     },
+    "Remove the tag “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Tag „%@“ entfernen?"
+          }
+        }
+      }
+    },
     "Remove this appointment from Ohana? This doesn’t cancel it with the practice.": {
       "localizations": {
         "de": {
@@ -16659,6 +16839,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Umbenennen"
+          }
+        }
+      }
+    },
+    "Rename Tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag umbenennen"
           }
         }
       }

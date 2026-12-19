@@ -9,13 +9,13 @@ import type { Db } from "@/lib/db";
 import { kbDocuments } from "@/lib/db/schema";
 import { familyNames } from "@/lib/families/people";
 import { normalizeForSearch } from "@/lib/meals/domain/recipes/search";
-import { type KnowledgeValue, parseJsonArray } from "./documents";
+import { type KnowledgeValue, documentPeopleIds, hasPerson, parseJsonArray } from "./documents";
 
 export interface ValueQuery {
   /** Words each of which begins a word of the value's name or group (case and accents ignored). */
   query?: string | null;
   documentId?: string | null;
-  /** A member's id (account or person): only their documents. */
+  /** A member's id (account or person): only documents they are among the people of. */
   personId?: string | null;
   /** The values' days (YYYY-MM-DD), inclusive; values without a day are left out then. */
   from?: string | null;
@@ -28,6 +28,7 @@ export interface ValueHit extends KnowledgeValue {
   path: string;
   /** The value's own date, else its document's. */
   day: string | null;
+  /** The document's people's names, joined with ", "; null when it has none. */
   person: string | null;
 }
 
@@ -43,25 +44,24 @@ export function findKnowledgeValues(db: Db, familyId: string, q: ValueQuery): Va
     isNotNull(kbDocuments.values),
   ];
   if (q.documentId) filters.push(eq(kbDocuments.id, q.documentId));
+  if (q.personId) filters.push(hasPerson(q.personId));
   const docs = db
     .select({
       id: kbDocuments.id,
       name: kbDocuments.name,
       path: kbDocuments.path,
       docDate: kbDocuments.docDate,
-      personUserId: kbDocuments.personUserId,
-      personPersonId: kbDocuments.personPersonId,
       values: kbDocuments.values,
     })
     .from(kbDocuments)
     .where(and(...filters))
     .all();
   const names = new Map(familyNames(db, familyId).map((p) => [p.id, p.name]));
+  const owners = documentPeopleIds(db, docs.map((d) => d.id));
   const wanted = words(q.query ?? "");
   const out: (ValueHit & { order: number })[] = [];
   for (const d of docs) {
-    const personId = d.personUserId ?? d.personPersonId;
-    if (q.personId && personId !== q.personId) continue;
+    const person = (owners.get(d.id) ?? []).flatMap((id) => names.get(id) ?? []).join(", ") || null;
     for (const [order, v] of (parseJsonArray<KnowledgeValue>(d.values) ?? []).entries()) {
       if (wanted.length) {
         const have = words(`${v.name} ${v.group ?? ""}`);
@@ -77,7 +77,7 @@ export function findKnowledgeValues(db: Db, familyId: string, q: ValueQuery): Va
         documentName: d.name,
         path: d.path,
         day,
-        person: personId ? (names.get(personId) ?? null) : null,
+        person,
         order,
       });
     }

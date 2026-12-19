@@ -331,6 +331,9 @@ describe("knowledge tools", () => {
       { group: "Blutbild", name: "Hämoglobin", value: "13,5", unit: "g/dl", ref: `k:${newer.chunks[0]}` },
       { name: "Leukozyten", value: "11,2", unit: "/nl", note: "H", date: "2026-02-27", ref: `k:${newer.chunks[0]}` },
     ]);
+    expect(read.result.document.people).toBeUndefined();
+    // Whose it is: its people, by name.
+    expect((await tool(toolCtx(t), "read_knowledge", { documentId: older.id })).result.document.people).toEqual([anna.name]);
   });
 
   it("read_knowledge gives as many values as fit, and says how to get the rest", async () => {

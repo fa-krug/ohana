@@ -79,6 +79,8 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case general, members, home, notifications, calendar, finance, shopping, chores, assistant, knowledge, data, device
     /// The assistant's memory (Settings → Assistant → Memory).
     case assistantMemory
+    /// The family's tags (Settings → Knowledge → Tags).
+    case knowledgeTags
 
     /// The module whose settings the page holds; nil for the family's own pages.
     var module: Module? {
@@ -88,7 +90,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .shopping: .meals
         case .chores: .chores
         case .assistant, .assistantMemory: .assistant
-        case .knowledge: .knowledge
+        case .knowledge, .knowledgeTags: .knowledge
         case .general, .members, .home, .notifications, .data, .device: nil
         }
     }

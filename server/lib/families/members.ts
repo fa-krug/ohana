@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { calEntryTypes, choreSubscribers, chores, familyMembers, healthNotified, healthRecords, kbDocuments, users } from "@/lib/db/schema";
+import { calEntryTypes, choreSubscribers, chores, familyMembers, healthNotified, healthRecords, kbDocumentPeople, kbDocuments, users } from "@/lib/db/schema";
 import { AuthError } from "@/lib/auth/errors";
 import { assertMemberColor, nextMemberColor } from "./member-colors";
 import { assertBirthday } from "./people";
@@ -144,8 +144,8 @@ export function setRole(db: Db, actor: Actor, familyId: string, userId: string, 
     .run();
 }
 
-/** Removes a member (their chores, entry types and knowledge documents in the family become
- *  nobody's, their subscriptions to its chores end, their check-ups and vaccinations and their
+/** Removes a member (their chores and entry types in the family become nobody's, they leave
+ *  the people of its knowledge documents, their subscriptions to its chores end, their check-ups and vaccinations and their
  *  photo are deleted); everyone may remove
  *  themselves (leave), editors anyone. */
 export function removeMember(db: Db, actor: Actor, familyId: string, userId: string): void {
@@ -175,6 +175,14 @@ export function removeMember(db: Db, actor: Actor, familyId: string, userId: str
   db.update(kbDocuments)
     .set({ personUserId: null })
     .where(and(eq(kbDocuments.familyId, familyId), eq(kbDocuments.personUserId, userId)))
+    .run();
+  db.delete(kbDocumentPeople)
+    .where(
+      and(
+        eq(kbDocumentPeople.userId, userId),
+        inArray(kbDocumentPeople.documentId, db.select({ id: kbDocuments.id }).from(kbDocuments).where(eq(kbDocuments.familyId, familyId))),
+      ),
+    )
     .run();
   db.delete(choreSubscribers)
     .where(

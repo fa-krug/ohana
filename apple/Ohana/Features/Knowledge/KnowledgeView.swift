@@ -6,8 +6,9 @@ import SwiftUI
 /// the navigation bar, as wide as the list) and tag (a list beside it on a wide page,
 /// `tagColumnFrom`, else a menu in the bar), the left-out ones on request. (Searching them is
 /// the search page's: its `knowledge` hits.) A row opens the document
-/// (`KnowledgeDocumentView`); its menu shares the file, a drag takes the file into another app, and
-/// *Select* shares several at once. Every member, not the demo (`FamilyContext.knowledgeAvailable`);
+/// (`KnowledgeDocumentView`); its menu shares the file (editors also edit it), a drag takes the file
+/// into another app, and *Select* shares several at once. Every member, not the demo
+/// (`FamilyContext.knowledgeAvailable`);
 /// viewers read only (no left-out ones, no *Read Now*); inside the shell's navigation stack. With the
 /// family's files on the server: what the inbox brought (*New*, a badge and a filter) and *Recently
 /// Deleted*.
@@ -79,6 +80,8 @@ private struct KnowledgeList: View {
     @State private var batch = KnowledgeShareBatch()
     /// *Select*: the documents picked to be shared, by id; nil while none are picked.
     @State private var selection: Set<String>?
+    /// A row's *Edit*.
+    @State private var editing: KnowledgeDocumentSummary?
 
     private var documents: [KnowledgeDocumentSummary] { state.value?.documents ?? [] }
 
@@ -190,6 +193,7 @@ private struct KnowledgeList: View {
         // `.id`: another route replaces the pushed page with a fresh one.
         .navigationDestination(item: $pushed) { KnowledgeDocumentView(target: $0).id($0).shellPageItems() }
         .navigationDestination(isPresented: $showsTrash) { KnowledgeTrashView().shellPageItems() }
+        .sheet(item: $editing) { KnowledgeDocumentEditor(document: $0) }
     }
 
     // MARK: Loading
@@ -348,6 +352,10 @@ private struct KnowledgeList: View {
         reviewedButton(document)
         Button("Share", systemImage: "square.and.arrow.up") {
             opener.share(family.original(of: document), name: document.name)
+        }
+        if family.knowledgeEditable {
+            Button("Edit", systemImage: "pencil") { editing = document }
+                .disabled(state.isSaved)
         }
     }
 
@@ -712,17 +720,16 @@ struct KnowledgeDocumentRow: View {
                     .monospacedDigit()
                     .fixedSize()
             }
-            if document.person != nil || !context.isEmpty || isNew || status != .ready {
+            if !document.people.isEmpty || !context.isEmpty || isNew || status != .ready {
                 HStack(alignment: .center, spacing: 5) {
                     if isNew { KnowledgeNewBadge() }
                     KnowledgeStatusBadge(status: status)
-                    if let person = document.person {
-                        KnowledgePersonIcon(person: person, members: members, size: 16)
-                        Text(verbatim: KnowledgeWording.personName(person, members: members))
-                            .fixedSize()
+                    if !document.people.isEmpty {
+                        KnowledgePeopleLabel(people: document.people, members: members, size: 16)
+                            .layoutPriority(1)
                     }
                     if !context.isEmpty {
-                        if document.person != nil { Text(verbatim: "·") }
+                        if !document.people.isEmpty { Text(verbatim: "·") }
                         Text(verbatim: context)
                             .lineLimit(1)
                     }
@@ -755,6 +762,26 @@ struct KnowledgePersonIcon: View {
     var body: some View {
         let member = members.first { $0.id == person.id }
         MemberIcon(name: member?.name ?? person.name, color: member?.color, photo: member?.photo, size: size)
+    }
+}
+
+/// Whose a document is: their avatars side by side, then their names ("Anna, Ben").
+struct KnowledgePeopleLabel: View {
+    let people: [KnowledgePerson]
+    let members: [KnowledgeMember]
+    var size: CGFloat = 18
+
+    var body: some View {
+        let names = KnowledgeWording.peopleNames(people, members: members)
+        HStack(spacing: 6) {
+            HStack(spacing: 2) {
+                ForEach(people, id: \.id) { KnowledgePersonIcon(person: $0, members: members, size: size) }
+            }
+            Text(verbatim: names)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: names))
     }
 }
 
@@ -848,8 +875,8 @@ enum KnowledgeWording {
         var rest = Substring(name)
         if nameDay(full) != nil {
             rest = rest.dropFirst(10).drop { $0.unicodeScalars.allSatisfy(separators.contains) }
-            let family = NameMatch.firstNames([document.person.map { personName($0, members: members) }]
-                .compactMap { $0 } + members.map(\.name))
+            let family = NameMatch.firstNames(document.people.map { personName($0, members: members) }
+                + members.map(\.name))
             if let end = rest.firstIndex(where: { $0 == "_" || $0 == " " }),
                family.contains(where: { NameMatch.isVariant(String(rest[..<end]), of: $0, family: family) }) {
                 let after = rest[end...].drop { $0.unicodeScalars.allSatisfy(separators.contains) }
@@ -866,12 +893,17 @@ enum KnowledgeWording {
         members.first { $0.id == person.id }?.name ?? person.name
     }
 
+    /// "Anna, Ben".
+    static func peopleNames(_ people: [KnowledgePerson], members: [KnowledgeMember]) -> String {
+        people.map { personName($0, members: members) }.formatted(.list(type: .and, width: .narrow))
+    }
+
     /// How it is tagged, as one line (not the tag naming whose it is: the row shows them).
     static func context(_ document: KnowledgeDocumentSummary, members: [KnowledgeMember]) -> String {
         let family = NameMatch.firstNames(members.map(\.name))
-        let person = document.person.flatMap { NameMatch.firstNames([personName($0, members: members)]).first }
+        let people = NameMatch.firstNames(document.people.map { personName($0, members: members) })
         let tags = document.tags.filter { tag in
-            person.map { !NameMatch.isVariant(tag, of: $0, family: family) } ?? true
+            !people.contains { NameMatch.isVariant(tag, of: $0, family: family) }
         }
         return tags.joined(separator: " · ")
     }

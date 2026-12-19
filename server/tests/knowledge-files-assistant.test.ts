@@ -1,5 +1,5 @@
 // The assistant and the family's files on the server (lib/assistant/tools/knowledge-files.ts):
-// listing, filing (names, tags, the trash; no folders) and notes, each with undo steps that the family
+// listing, filing (names, tags, the trash; no folders), the family's tags as a whole and notes, each with undo steps that the family
 // API takes, all or nothing; who gets the tools; and looking at pages without a linked folder.
 
 import { eq } from "drizzle-orm";
@@ -8,7 +8,7 @@ import { cleanContext } from "@/lib/assistant/chat";
 import type { NetOptions } from "@/lib/assistant/net";
 import { runTool, type ToolContext, TOOLS, toolsFor, type UndoStep } from "@/lib/assistant/tools";
 import { DrizzleCalendarStore } from "@/lib/calendar/store";
-import { kbDocuments, kbNodes } from "@/lib/db/schema";
+import { kbDocuments, kbNodes, kbTags } from "@/lib/db/schema";
 import { DrizzleFinanceStore } from "@/lib/finance/store";
 import { ensureFolder } from "@/lib/knowledge/folders";
 import { KnowledgeRunner } from "@/lib/knowledge/runner";
@@ -163,7 +163,7 @@ describe("change_knowledge_files", () => {
     expect((await edit("GET", `${F}/items/${a.id}`)).data.item).toEqual({ ...a, version: expect.any(String) });
     // Folders aren't made, nor anything moved into one.
     for (const op of [{ op: "create_folder", path: "Auto" }, { op: "move", item: "b.pdf", folder: "Auto" }]) {
-      expect((await change([op])).result.error).toBe("ops[0]: op must be rename, tag, trash, restore, reviewed or restore_version");
+      expect((await change([op])).result.error).toBe("ops[0]: op must be rename, tag, trash, restore, reviewed, restore_version, add_tag, rename_tag or remove_tag");
     }
     expect(JSON.stringify(TOOLS.change_knowledge_files.spec)).not.toMatch(/folder/i);
   });
@@ -222,6 +222,153 @@ describe("change_knowledge_files", () => {
     expect((await run("change_knowledge_files", { ops: [{ op: "trash", item: "a.pdf" }] }, viewer)).result.error).toMatch(/only view/);
     expect((await write([{ op: "create", path: "x", content: "x" }], viewer)).result.error).toMatch(/only view/);
     expect((await run("list_knowledge_files", {}, ctx({ filesOnServer: false }))).ok).toBe(false);
+  });
+});
+
+describe("change_knowledge_files: the family's tags", () => {
+  const tags = async () => (await edit("GET", "/knowledge/tags")).data.tags;
+  const entries = () => t.db.select({ name: kbTags.name }).from(kbTags).orderBy(kbTags.name).all().map((e) => e.name);
+  /** The app's Undo, where adding a tag back answers 201 (200: a file has it). */
+  async function undoAll(res: Res) {
+    for (const step of res.change!.undo) {
+      const { status } = await edit(step.method, step.path, step.body);
+      expect([step, status === 201 && step.path === "/knowledge/tags" ? 200 : status]).toEqual([step, 200]);
+    }
+  }
+
+  it("lists the family's tags, those no file has yet too", async () => {
+    await upload("a.pdf", "a", { tags: '["Auto"]' });
+    await edit("POST", "/knowledge/tags", { tag: "Steuern" });
+    const res = await run("list_knowledge_files", { tags: true });
+    expect(res).toMatchObject({ ok: true, summary: "2 tags", result: { tags: [{ tag: "Auto", count: 1 }, { tag: "Steuern", count: 0 }] } });
+    expect(res.result).not.toHaveProperty("files");
+    expect((await run("list_knowledge_files", { tags: true }, ctx({ userId: t.viewer.id }))).ok).toBe(true);
+  });
+
+  it("adds a tag; undone by taking it off again; one there already changes nothing", async () => {
+    await upload("a.pdf", "a", { tags: '["Auto"]' });
+    const res = await change([{ op: "add_tag", tag: " Steuern " }]);
+    expect(res).toMatchObject({ ok: true, summary: "Added the tag “Steuern”", result: { files: [], tags: [{ tag: "Auto", count: 1 }, { tag: "Steuern", count: 0 }] } });
+    expect(res.change!.undo).toEqual([{ method: "POST", path: "/knowledge/tags/remove", body: { tag: "Steuern" } }]);
+    expect(entries()).toEqual(["Steuern"]);
+    for (const tag of ["steuern", "auto"]) {
+      const again = await run("change_knowledge_files", { ops: [{ op: "add_tag", tag }] }, ctx({ lang: "de" }));
+      expect(again).toMatchObject({ ok: true, summary: `Tag „${tag}“ hinzugefügt` });
+      expect(again.change).toBeUndefined();
+    }
+    await undo(res);
+    expect(entries()).toEqual([]);
+    expect(await tags()).toEqual([{ tag: "Auto", count: 1 }]);
+    for (const tag of [undefined, "", "  ", "x".repeat(101)]) expect((await change([{ op: "add_tag", tag }])).result.error).toMatch(/^ops\[0\]: tag/);
+  });
+
+  it("renames a tag on every file, the trash too, merging into one there; undone exactly", async () => {
+    const a = await upload("a.pdf", "a", { tags: '["Steuer","2025"]' });
+    const b = await upload("b.pdf", "b", { tags: '["2025","Steuern","Steuer"]' });
+    const c = await upload("c.pdf", "c", { tags: '["Steuer"]' });
+    await edit("POST", `${F}/items/${c.id}/trash`);
+    await upload("d.pdf", "d", { tags: '["steuer"]' });
+    t.db.insert(kbTags).values({ id: "t1", familyId: t.familyId, name: "steuer", nameKey: "steuer", createdAt: NOW }).run();
+    await edit("POST", "/knowledge/tags", { tag: "Bank" });
+    const before = tree();
+    const beforeTags = await tags();
+
+    const res = await change([{ op: "rename_tag", tag: "Steuer", name: "Steuern" }]);
+    expect(res).toMatchObject({ ok: true, summary: "Renamed the tag “Steuer” to “Steuern”" });
+    expect(res.result.tags).toEqual([
+      { tag: "2025", count: 2 },
+      { tag: "Steuern", count: 2 },
+      { tag: "steuer", count: 1 },
+      { tag: "Bank", count: 0 },
+    ]);
+    expect(res.result.files.map((f: { id: string }) => f.id).sort()).toEqual([a.id, b.id, c.id].sort());
+    expect(doc(a.id).tags).toBe('["Steuern","2025"]');
+    expect(doc(b.id).tags).toBe('["2025","Steuern"]');
+    expect(doc(c.id).tags).toBe('["Steuern"]');
+    // The list's entry ("steuer", case ignored) was renamed with it.
+    expect(entries()).toEqual(["Bank", "Steuern"]);
+    const old = { a: '["Steuer","2025"]', b: '["2025","Steuern","Steuer"]', c: '["Steuer"]' };
+    const patches = [a, b, c]
+      .sort((x, y) => (x.id < y.id ? -1 : 1))
+      .map((f) => ({ method: "PATCH", path: `${F}/items/${f.id}`, body: { tags: JSON.parse(old[f.name[0] as "a" | "b" | "c"]) } }));
+    expect(res.change!.undo).toEqual([{ method: "POST", path: "/knowledge/tags", body: { tag: "steuer" } }, ...patches.reverse()]);
+    await undoAll(res);
+    expect(tree()).toEqual(before);
+    expect(await tags()).toEqual(beforeTags);
+    // d.pdf has "steuer", so the list needs no entry for it; "Steuern" keeps the renamed one.
+    expect(entries()).toEqual(["Bank", "Steuern"]);
+  });
+
+  it("merges a tag into one on the list already: its entry goes, and comes back with the undo", async () => {
+    const a = await upload("a.pdf", "a", { tags: '["Alt"]' });
+    await edit("POST", "/knowledge/tags", { tag: "Alt" }); // used: not added
+    t.db.insert(kbTags).values({ id: "t1", familyId: t.familyId, name: "Alt", nameKey: "alt", createdAt: NOW }).run();
+    await edit("POST", "/knowledge/tags", { tag: "Neu" });
+    const res = await change([{ op: "rename_tag", tag: "Alt", name: "neu" }]);
+    expect(entries()).toEqual(["Neu"]);
+    expect(doc(a.id).tags).toBe('["neu"]');
+    expect(res.change!.undo).toEqual([
+      { method: "POST", path: "/knowledge/tags", body: { tag: "Alt" } },
+      { method: "PATCH", path: `${F}/items/${a.id}`, body: { tags: ["Alt"] } },
+    ]);
+    await undoAll(res);
+    expect(entries()).toEqual(["Alt", "Neu"]);
+    expect(doc(a.id).tags).toBe('["Alt"]');
+  });
+
+  it("removes a tag from every file and the list; one nobody has is an error", async () => {
+    const a = await upload("a.pdf", "a", { tags: '["Alt","Neu"]' });
+    await upload("b.pdf", "b", { tags: '["Neu"]' });
+    await edit("POST", "/knowledge/tags", { tag: "Leer" });
+    const res = await run("change_knowledge_files", { ops: [{ op: "remove_tag", tag: "Alt" }, { op: "remove_tag", tag: "Leer" }] }, ctx({ lang: "de" }));
+    expect(res).toMatchObject({ ok: true, summary: "2 Änderungen an den Dateien der Familie", result: { tags: [{ tag: "Neu", count: 2 }] } });
+    expect(res.result.files).toMatchObject([{ id: a.id, tags: ["Neu"] }]);
+    expect(res.change!.undo).toEqual([
+      { method: "POST", path: "/knowledge/tags", body: { tag: "Leer" } },
+      { method: "PATCH", path: `${F}/items/${a.id}`, body: { tags: ["Alt", "Neu"] } },
+    ]);
+    expect((await run("change_knowledge_files", { ops: [{ op: "remove_tag", tag: "Neu" }] }, ctx({ lang: "de" }))).summary).toBe("Tag „Neu“ entfernt");
+    expect((await change([{ op: "remove_tag", tag: "Nirgends" }])).result.error).toMatch(/^ops\[0\]: No file has the tag "Nirgends"/);
+    expect((await change([{ op: "remove_tag", tag: "" }])).result.error).toBe("ops[0]: tag must be a tag");
+    expect((await change([{ op: "rename_tag", tag: "Neu" }])).result.error).toBe("ops[0]: name must be a tag");
+  });
+
+  it("all ops of a call or none", async () => {
+    const a = await upload("a.pdf", "a", { tags: '["Alt"]' });
+    const before = tree();
+    const res = await change([
+      { op: "add_tag", tag: "Neu" },
+      { op: "rename_tag", tag: "Alt", name: "Neu" },
+      { op: "rename", item: a.id, name: "b.pdf" },
+      { op: "rename_tag", tag: "Neu", name: "  " },
+    ]);
+    expect(res).toMatchObject({ ok: false, result: { error: "ops[3]: name must be a tag" } });
+    expect(tree()).toEqual(before);
+    expect(entries()).toEqual([]);
+    expect(await tags()).toEqual([{ tag: "Alt", count: 1 }]);
+  });
+
+  it("asks before more than 10 files change", async () => {
+    for (let i = 0; i < 11; i++) await upload(`${i}.txt`, String(i), { tags: i < 6 ? '["A"]' : '["B"]' });
+    expect((await change([{ op: "rename_tag", tag: "A", name: "X" }])).ok).toBe(true);
+    const before = tree();
+    const many = [{ op: "rename_tag", tag: "X", name: "Y" }, { op: "remove_tag", tag: "B" }];
+    expect((await change(many)).result).toMatchObject({ needsConfirmation: true });
+    expect(tree()).toEqual(before);
+    const done = await change(many, { confirmed: true });
+    expect(done.ok).toBe(true);
+    expect(done.change!.undo).toHaveLength(11);
+    expect(await tags()).toEqual([{ tag: "Y", count: 6 }]);
+  });
+
+  it("is an editor's, never an agent's", async () => {
+    await upload("a.pdf", "a", { tags: '["Alt"]' });
+    for (const op of [{ op: "add_tag", tag: "Neu" }, { op: "rename_tag", tag: "Alt", name: "Neu" }, { op: "remove_tag", tag: "Alt" }]) {
+      expect((await run("change_knowledge_files", { ops: [op] }, ctx({ userId: t.viewer.id }))).result.error).toMatch(/only view/);
+      expect((await run("change_knowledge_files", { ops: [op] }, ctx({ agent: true }))).ok).toBe(false);
+    }
+    expect(entries()).toEqual([]);
+    expect(await tags()).toEqual([{ tag: "Alt", count: 1 }]);
   });
 });
 

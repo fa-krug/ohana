@@ -272,5 +272,36 @@
   "Size": "Größe",
   "Being read": "Wird gelesen",
   "Everything in this folder is imported into the family’s files, then put in the Trash. The names of its subfolders become tags.": "Alles in diesem Ordner kommt zu den Dateien der Familie, danach in den Papierkorb. Die Namen seiner Unterordner werden zu Tags.",
-  "The folder chosen before goes to the server: its files with their tags, the names of its subfolders becoming tags too, and what Ohana knows of them stays. Then it is the inbox.": "Der bisher gewählte Ordner kommt auf den Server: seine Dateien mit ihren Tags, auch die Namen seiner Unterordner werden zu Tags, und was Ohana über sie weiß, bleibt erhalten. Danach ist er der Eingang."
+  "The folder chosen before goes to the server: its files with their tags, the names of its subfolders becoming tags too, and what Ohana knows of them stays. Then it is the inbox.": "Der bisher gewählte Ordner kommt auf den Server: seine Dateien mit ihren Tags, auch die Namen seiner Unterordner werden zu Tags, und was Ohana über sie weiß, bleibt erhalten. Danach ist er der Eingang.",
+  "Edit Document": "Dokument bearbeiten",
+  "Rename Tag": "Tag umbenennen",
+  "No tags": "Keine Tags",
+  "Every file with this tag gets the new name. Renamed to a tag there is, the two become one.": "Jede Datei mit diesem Tag bekommt den neuen Namen. Gibt es den Tag schon, werden beide zu einem.",
+  "Remove the tag “%@”?": "Den Tag „%@“ entfernen?",
+  "It’s taken off %lld files. The files stay.": {
+    "en": {
+      "one": "It’s taken off %lld file. The file stays.",
+      "other": "It’s taken off %lld files. The files stay."
+    },
+    "de": {
+      "one": "Er wird von %lld Datei entfernt. Die Datei bleibt.",
+      "other": "Er wird von %lld Dateien entfernt. Die Dateien bleiben."
+    }
+  },
+  "%lld files in linked folders keep the tag.": {
+    "en": {
+      "one": "%lld file in a linked folder keeps the tag: Ohana can’t change its Finder tags.",
+      "other": "%lld files in linked folders keep the tag: Ohana can’t change their Finder tags."
+    },
+    "de": {
+      "one": "%lld Datei in einem verknüpften Ordner behält den Tag: Ohana kann ihre Finder-Tags nicht ändern.",
+      "other": "%lld Dateien in verknüpften Ordnern behalten den Tag: Ohana kann ihre Finder-Tags nicht ändern."
+    }
+  },
+  "Add tag": "Tag hinzufügen",
+  "Add the tags the family’s files are sorted by.": "Füge die Tags hinzu, nach denen die Dateien der Familie sortiert werden.",
+  "It’s offered when files are tagged, before any file has it.": "Er wird beim Taggen von Dateien angeboten, schon bevor eine Datei ihn hat.",
+  "No files": "Keine Dateien",
+  "No file has it: it only leaves the list.": "Keine Datei hat ihn: Er verschwindet nur aus der Liste.",
+  "Changing the family’s tags": "Die Tags der Familie ändern"
 }
