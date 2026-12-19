@@ -200,11 +200,16 @@ private struct KnowledgeList: View {
 
     /// Loads the documents again (as many as are loaded); `full`: with the folder's state, the
     /// status, the tags and the members (not when polling).
+    ///
+    /// The side loads run in a task of their own: the page's task is cancelled when the page goes
+    /// away (the launch builds it behind the loading screen; the revision changes at start), and
+    /// cancelled they found nothing, so the chips' bar stayed without people and tags until the
+    /// page appeared again.
     private func refresh(full: Bool) async {
         guard full else { return await loadDocuments() }
-        async let side: Void = loadSide()
+        let side = Task { await loadSide() }
         await loadDocuments()
-        await side
+        await side.value
     }
 
     private func loadDocuments() async {
@@ -289,35 +294,22 @@ private struct KnowledgeList: View {
 
     // MARK: Content
 
-    /// The documents with the person (/ tag) chips above them.
+    /// The documents with the person (/ tag) chips above them. The bar is plain layout above the
+    /// list, not a `safeAreaBar`: one whose content came after the page's first layout (the
+    /// documents, people and tags load then) stayed hidden until a pushed page went back.
     private var listColumn: some View {
-        LoadStateView(state: state, retry: { await refresh(full: true) }) { _ in
-            content
-        }
-    }
-
-    /// The chips' bar over `view`, only once it has chips, never empty at first: a `safeAreaBar`
-    /// whose content was empty when the page was built stayed empty once the documents (or the
-    /// members and tags) came in, until a pushed page went back.
-    @ViewBuilder
-    private func withFilterBar(_ view: some View) -> some View {
-        if hasChips {
-            view.safeAreaBar(edge: .top) { filterBar }
-        } else {
-            view
+        VStack(spacing: 0) {
+            if showsFilters, hasChips { filterBar }
+            LoadStateView(state: state, retry: { await refresh(full: true) }, content: { _ in content })
         }
     }
 
     @ViewBuilder
     private var content: some View {
         if documents.isEmpty {
-            if query.isFiltered {
-                withFilterBar(emptyState)
-            } else {
-                emptyState
-            }
+            emptyState
         } else {
-            withFilterBar(documentList)
+            documentList
         }
     }
 
@@ -453,6 +445,8 @@ private struct KnowledgeList: View {
         }
         // Never a scroll bar under the chips (the Mac's "always show" setting too).
         .scrollIndicators(.never)
+        // Its chips' height: a horizontal scroll view takes any height, half the page's beside the list.
+        .fixedSize(horizontal: false, vertical: true)
         // As wide as the list below, not the window.
         .frame(maxWidth: Self.columnWidth)
         .frame(maxWidth: .infinity)
