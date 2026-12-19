@@ -20,7 +20,7 @@
 // counted, found or worked on, and is back with its status, text and card when it is restored.
 
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { kbChunks, kbDocuments, kbNodes, kbPageScans } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
@@ -317,22 +317,34 @@ export function hasTag(tag: string): SQL {
   return sql`exists (select 1 from json_each(${kbDocuments.tags}) where json_each.value = ${tag})`;
 }
 
-/** The position after a list's last document: its mtime and id. */
-function encodeCursor(row: Pick<DocumentRow, "mtime" | "id">): string {
-  return Buffer.from(JSON.stringify([row.mtime, row.id])).toString("base64url");
+/**
+ * The day a document is listed under, as the app shows it: a date the file's name starts with
+ * ("2026-03-12_Anna_Befund.pdf": the day it was filed under), else the card's date, else the day
+ * the file was last changed (the server's time zone).
+ */
+const LISTED_DAY = sql<string>`coalesce(
+  case when date(substr(${kbDocuments.name}, 1, 10)) = substr(${kbDocuments.name}, 1, 10) then substr(${kbDocuments.name}, 1, 10) end,
+  ${kbDocuments.docDate},
+  date(${kbDocuments.mtime} / 1000, 'unixepoch', 'localtime'))`;
+
+type Cursor = { day: string; mtime: number; id: string };
+
+/** The position after a list's last document: its day, mtime and id. */
+function encodeCursor(c: Cursor): string {
+  return Buffer.from(JSON.stringify([c.day, c.mtime, c.id])).toString("base64url");
 }
 
-function decodeCursor(raw: string): { mtime: number; id: string } {
+function decodeCursor(raw: string): Cursor {
   try {
-    const [mtime, id] = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
-    if (Number.isSafeInteger(mtime) && typeof id === "string") return { mtime, id };
+    const [day, mtime, id] = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    if (typeof day === "string" && Number.isSafeInteger(mtime) && typeof id === "string") return { day, mtime, id };
   } catch {
     // fall through
   }
   throw new HttpError(400, "cursor is not valid");
 }
 
-/** Newest first (the file's modification time, then id), `limit` at a time. */
+/** Newest first (the day it is listed under, then the file's modification time, then id), `limit` at a time. */
 export function listDocuments(
   db: Db,
   familyId: string,
@@ -357,21 +369,30 @@ export function listDocuments(
   if (opts.isNew) where.push(isNewDocument());
   if (opts.cursor) {
     const c = decodeCursor(opts.cursor);
-    where.push(or(lt(kbDocuments.mtime, c.mtime), and(eq(kbDocuments.mtime, c.mtime), lt(kbDocuments.id, c.id))));
+    where.push(
+      or(
+        sql`${LISTED_DAY} < ${c.day}`,
+        and(
+          sql`${LISTED_DAY} = ${c.day}`,
+          or(lt(kbDocuments.mtime, c.mtime), and(eq(kbDocuments.mtime, c.mtime), lt(kbDocuments.id, c.id))),
+        ),
+      ),
+    );
   }
   const rows = db
-    .select()
+    .select({ ...getTableColumns(kbDocuments), listedDay: LISTED_DAY })
     .from(kbDocuments)
     .where(and(...where))
-    .orderBy(desc(kbDocuments.mtime), desc(kbDocuments.id))
+    .orderBy(desc(LISTED_DAY), desc(kbDocuments.mtime), desc(kbDocuments.id))
     .limit(limit + 1)
     .all();
   const page = rows.slice(0, limit);
   const people = peopleOf(db, familyId);
   const fresh = newNodes(db, page);
+  const last = page[page.length - 1];
   return {
     documents: page.map((r) => summaryDto(r, people, fresh)),
-    nextCursor: rows.length > limit ? encodeCursor(page[page.length - 1]) : null,
+    nextCursor: rows.length > limit ? encodeCursor({ day: last.listedDay, mtime: last.mtime, id: last.id }) : null,
   };
 }
 

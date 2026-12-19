@@ -160,7 +160,7 @@ export function cardPrompt({ lang, people }: { lang: Locale; people: { name: str
     "",
     "Answer only with JSON, no other text:",
     '{"summary": "…", "date": "YYYY-MM-DD", "person": "…", "keywords": ["…"], "facts": [{"text": "…", "quote": "…"}], "values": [{"name": "…", "value": "…", "unit": "…", "range": "…", "group": "…", "date": "YYYY-MM-DD", "note": "…"}]}',
-    '- "summary": 2 to 4 sentences: what the document is, from whom, about what, and what follows from it (an amount, a deadline, what is covered …).',
+    '- "summary": 2 to 4 short sentences. The first (it is what a list shows) says in a few words what the document is and what it is about, starting with the thing itself (e.g. "Stromrechnung der Stadtwerke für November 2026."), never with "The document is", "This file is" or the like; the others: from whom, and what follows from it (an amount, a deadline, what is covered …).',
     '- "date": the document\'s own date (the day it was written, issued or signed), YYYY-MM-DD; null when it shows none. Not a deadline or a period it mentions.',
     '- "person": whose document it is (the policyholder, the patient, the pupil, the addressee), written exactly as one of the members listed above; null when it concerns the whole family, someone else, or it is unclear.',
     `- "keywords": 5 to 10 words or short phrases someone would search for to find this document: what kind of document it is and its synonyms (e.g. "Stundenplan", "Unterrichtszeiten", "Schulschluss" for a timetable), who sent it, its subject, the period it is for (e.g. "2026/27"); in ${language}, and also in the document's language when that differs. Not the people's names, not the facts' numbers.`,
