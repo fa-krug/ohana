@@ -519,9 +519,9 @@ struct KnowledgeTextTests {
     @Test func formatsThisDeviceCantRead() async throws {
         let root = try folder()
         defer { try? FileManager.default.removeItem(at: root) }
-        let pages = try write("x", "Brief.pages", in: root)
-        #expect(await KnowledgeText.pages(of: pages) == nil)
-        #expect(!KnowledgeText.canRead(pages))
+        let sheet = try write("x", "Liste.xlsx", in: root)
+        #expect(await KnowledgeText.pages(of: sheet) == nil)
+        #expect(!KnowledgeText.canRead(sheet))
         let broken = try write("not a pdf", "broken.pdf", in: root)
         #expect(await KnowledgeText.pages(of: broken) == nil)
         #expect(KnowledgeText.canRead(URL(filePath: "/x/Scan.HEIC")))
@@ -793,8 +793,8 @@ struct KnowledgeIndexerTests {
         defer { try? FileManager.default.removeItem(at: s.root); try? FileManager.default.removeItem(at: s.data) }
         _ = try write("Kündigung zum 31. März", "Verträge/Ku\u{0308}ndigung.txt", in: s.root)
         _ = try write("Rechnung", "rechnung.txt", in: s.root)
-        _ = try write("x", "Brief.pages", in: s.root)
-        KnowledgeStubProtocol.set { $0.upload = ["Verträge/Kündigung.txt", "Brief.pages"] }
+        _ = try write("x", "Liste.xlsx", in: s.root)
+        KnowledgeStubProtocol.set { $0.upload = ["Verträge/Kündigung.txt", "Liste.xlsx"] }
         await s.indexer.run()
 
         #expect(KnowledgeStubProtocol.requests == ["POST /api/v1/families/f1/knowledge/manifest",
@@ -803,7 +803,8 @@ struct KnowledgeIndexerTests {
         let manifest = try #require(KnowledgeStubProtocol.bodies("POST").first)
         #expect(manifest["folderId"] as? String == "k1" && manifest["device"] as? String == "Test Mac")
         let files = try #require(manifest["files"] as? [[String: Any]])
-        #expect(files.compactMap { $0["path"] as? String } == ["Brief.pages", "Verträge/Kündigung.txt", "rechnung.txt"])
+        let paths = files.compactMap { $0["path"] as? String }
+        #expect(paths == ["Liste.xlsx", "Verträge/Kündigung.txt", "rechnung.txt"])
         #expect(files.allSatisfy { ($0["hash"] as? String)?.count == 64 })
         #expect(files.allSatisfy { $0["reader"] as? Int == 1 })
         let puts = KnowledgeStubProtocol.bodies("PUT")
@@ -811,9 +812,9 @@ struct KnowledgeIndexerTests {
         #expect(put["reader"] as? Int == 1 && put["reread"] == nil && put["scansChecked"] == nil)
         #expect(put["pages"] as? [String] == ["Kündigung zum 31. März"])
         // No device reads it: its name stands for its text.
-        let named = try #require(puts.first { $0["path"] as? String == "Brief.pages" })
-        #expect(named["pages"] as? [String] == ["Brief.pages\nBrief"] && named["scansChecked"] as? Bool == true)
-        #expect(s.indexer.unreadable == ["Brief.pages": .format])
+        let named = try #require(puts.first { $0["path"] as? String == "Liste.xlsx" })
+        #expect(named["pages"] as? [String] == ["Liste.xlsx\nListe"] && named["scansChecked"] as? Bool == true)
+        #expect(s.indexer.unreadable == ["Liste.xlsx": .format])
         #expect(s.indexer.lastRun?.files == 3 && s.indexer.lastRun?.uploaded == 2 && s.indexer.phase == .idle)
         #expect(s.indexer.waiting == 0)
 
@@ -1037,7 +1038,7 @@ struct KnowledgeIndexerTests {
         defer { try? FileManager.default.removeItem(at: s.root); try? FileManager.default.removeItem(at: s.data) }
         _ = try write("Kündigung zum 31. März", "Verträge/Ku\u{0308}ndigung.txt", in: s.root)
         _ = try write("Rechnung", "rechnung.txt", in: s.root)
-        _ = try write("x", "Brief.pages", in: s.root)
+        _ = try write("x", "Liste.xlsx", in: s.root)
         await s.indexer.run()
         #expect(KnowledgeStubProtocol.requests == [Self.manifestPath])
 
@@ -1046,10 +1047,10 @@ struct KnowledgeIndexerTests {
         await s.indexer.readAll(summaries: false)
         let puts = KnowledgeStubProtocol.bodies("PUT")
         #expect(Set(puts.compactMap { $0["path"] as? String })
-            == ["Verträge/Kündigung.txt", "rechnung.txt", "Brief.pages"])
+            == ["Verträge/Kündigung.txt", "rechnung.txt", "Liste.xlsx"])
         #expect(puts.allSatisfy { $0["reread"] as? Bool == true })
         #expect(!KnowledgeStubProtocol.requests.contains(Self.cardsPath))
-        #expect(s.indexer.unreadable == ["Brief.pages": .format])
+        #expect(s.indexer.unreadable == ["Liste.xlsx": .format])
         #expect(s.indexer.lastRun?.uploaded == 3 && s.indexer.phase == .idle)
         #expect(s.indexer.readingAll == nil)
         #expect(await until { !FileManager.default.fileExists(atPath: s.data.appending(path: "read-all.json").path) })
@@ -1118,13 +1119,13 @@ struct KnowledgeIndexerTests {
         let s = try setup()
         defer { try? FileManager.default.removeItem(at: s.root); try? FileManager.default.removeItem(at: s.data) }
         _ = try write("not a pdf", "broken.pdf", in: s.root)
-        _ = try write("x", "Brief.pages", in: s.root)
+        _ = try write("x", "Liste.xlsx", in: s.root)
         KnowledgeStubProtocol.set { $0.upload = ["broken.pdf"] }
         await s.indexer.run()
         #expect(s.indexer.unreadable == ["broken.pdf": .failed])
         // Asked for: read again (not skipped as failed), and why it still can't be.
         #expect(try await s.indexer.reread(path: "broken.pdf", assistant: false) == .unreadable(.failed))
-        #expect(try await s.indexer.reread(path: "Brief.pages", assistant: false) == .unreadable(.format))
+        #expect(try await s.indexer.reread(path: "Liste.xlsx", assistant: false) == .unreadable(.format))
         // Only its name goes, as its text.
         #expect(KnowledgeStubProtocol.bodies("PUT").allSatisfy { $0["pages"] as? [String] == ["broken.pdf\nbroken"] })
     }
@@ -1212,16 +1213,16 @@ struct KnowledgeIndexerTests {
             try? FileManager.default.removeItem(at: first.root)
             try? FileManager.default.removeItem(at: first.data)
         }
-        let file = try write("PK", "Steuer/2026/Einkommen_Anna.numbers", in: first.root)
+        let file = try write("PK", "Steuer/2026/Einkommen_Anna.xlsx", in: first.root)
         try FinderTags.write(["Steuer"], to: file)
-        KnowledgeStubProtocol.set { $0.upload = ["Steuer/2026/Einkommen_Anna.numbers"] }
+        KnowledgeStubProtocol.set { $0.upload = ["Steuer/2026/Einkommen_Anna.xlsx"] }
         await first.indexer.run()
         #expect(await until { first.indexer.waiting == 0 })
         let body = try #require(KnowledgeStubProtocol.bodies("PUT").first)
-        #expect(body["pages"] as? [String] == ["Einkommen_Anna.numbers\nEinkommen Anna\nSteuer / 2026\nSteuer"])
+        #expect(body["pages"] as? [String] == ["Einkommen_Anna.xlsx\nEinkommen Anna\nSteuer / 2026\nSteuer"])
         #expect(body["scansChecked"] as? Bool == true)
         // Still listed as one this device can't read.
-        #expect(first.indexer.unreadable["Steuer/2026/Einkommen_Anna.numbers"] == .format)
+        #expect(first.indexer.unreadable["Steuer/2026/Einkommen_Anna.xlsx"] == .format)
     }
 
     @Test func aPageScanOutageWaitsWithTheUpload() async throws {

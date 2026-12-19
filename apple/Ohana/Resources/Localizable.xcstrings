@@ -11995,16 +11995,6 @@
         }
       }
     },
-    "Name of the passkeys": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name der Passkeys"
-          }
-        }
-      }
-    },
     "Names and folders": {
       "localizations": {
         "de": {
@@ -13687,6 +13677,16 @@
         }
       }
     },
+    "Notifications reach the app through this relay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigungen erreichen die App über dieses Relay."
+          }
+        }
+      }
+    },
     "Notifies you": {
       "localizations": {
         "de": {
@@ -14923,6 +14923,16 @@
         }
       }
     },
+    "Passkey name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkey-Name"
+          }
+        }
+      }
+    },
     "Passkeys": {
       "localizations": {
         "de": {
@@ -15689,6 +15699,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gesetzlich"
+          }
+        }
+      }
+    },
+    "Public and school holidays for the families’ calendars.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feiertage und Schulferien für die Kalender der Familien."
           }
         }
       }
@@ -16869,6 +16889,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurücksetzen"
+          }
+        }
+      }
+    },
+    "Reset to Default": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Standard zurücksetzen"
           }
         }
       }

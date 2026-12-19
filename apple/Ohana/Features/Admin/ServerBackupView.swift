@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Administration → Server → Backup: how it's doing, the S3-compatible storage it goes to, its
+/// Administration → Backup: how it's doing, the S3-compatible storage it goes to, its
 /// encryption key and when it runs.
 struct ServerBackupView: View {
     let store: ServerSettingsStore
@@ -90,7 +90,6 @@ private struct ServerBackupStatusSection: View {
 private struct ServerStorageSection: View {
     let store: ServerSettingsStore
     @Binding var secret: String
-    @State private var more = false
     @State private var preset: BackupStoragePreset?
     @State private var account = ""
     @State private var saving = false
@@ -108,9 +107,7 @@ private struct ServerStorageSection: View {
             ServerTextField(title: "Access Key ID", path: .accessKeyId, store: store, nullable: true)
             ServerSecretRow(store: store, secret: $secret)
             if store.draft.bool(.pathStyle) != nil {
-                DisclosureGroup("More", isExpanded: $more) {
-                    Toggle("Path-style addresses", isOn: store.boolBinding(.pathStyle))
-                }
+                Toggle("Path-style addresses", isOn: store.boolBinding(.pathStyle))
             }
             ServerFieldError(store: store, path: .storageGroup)
             if store.storageChanged || !secret.isEmpty {

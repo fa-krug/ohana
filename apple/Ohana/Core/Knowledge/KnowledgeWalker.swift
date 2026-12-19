@@ -14,6 +14,9 @@ nonisolated struct KnowledgeLocalFile: Equatable, Sendable {
     var tags: [String]
     /// Its content is on the device; else iCloud loads it when it's read (coordinated).
     var downloaded: Bool = true
+    /// A Pages, Numbers or Keynote package (`IWorkDocument`): a folder, its size and date the
+    /// package's `print`. Only an import lists them (`KnowledgeWalker.walk`'s `iWorkPackages`).
+    var package: Bool = false
 }
 
 /// What the walk found.
@@ -42,10 +45,12 @@ nonisolated struct KnowledgeSkipped: Equatable, Sendable {
 }
 
 /// Lists the knowledge folder: every file in it and its subfolders, except hidden ones (a name
-/// starting with "."; the marker too), packages (an app, a Pages or RTFD document: folders, not
-/// files), symbolic links (files and folders: a link could loop or lead out of the folder), files
-/// over `KnowledgeLimits.maxFileSize` and names the server doesn't take. An iCloud file that isn't on the device shows under its real name (iOS keeps a
-/// hidden ".Name.icloud" in its place), marked not downloaded.
+/// starting with "."; the marker too), packages (an app, an RTFD document: folders, not files; with
+/// `iWorkPackages` Pages, Numbers and Keynote packages are listed, as a file each), symbolic links
+/// (files and folders: a link could loop or lead out of the folder), files over
+/// `KnowledgeLimits.maxFileSize` and names the server doesn't take. An iCloud file that isn't on
+/// the device shows under its real name (iOS keeps a hidden ".Name.icloud" in its place), marked not
+/// downloaded.
 nonisolated enum KnowledgeWalker {
     private static let keys: [URLResourceKey] = [
         .isDirectoryKey, .isRegularFileKey, .isPackageKey, .isSymbolicLinkKey, .fileSizeKey,
@@ -55,15 +60,17 @@ nonisolated enum KnowledgeWalker {
     static let maxDepth = 32
 
     static func walk(_ root: URL, maxFiles: Int = KnowledgeLimits.maxFiles,
-                     maxFileSize: Int64 = KnowledgeLimits.maxFileSize) -> KnowledgeListing {
+                     maxFileSize: Int64 = KnowledgeLimits.maxFileSize,
+                     iWorkPackages: Bool = false) -> KnowledgeListing {
         var listing = KnowledgeListing()
-        visit(root, parts: [], maxFiles: maxFiles, maxFileSize: maxFileSize, into: &listing)
+        visit(root, parts: [], maxFiles: maxFiles, maxFileSize: maxFileSize, iWorkPackages: iWorkPackages,
+              into: &listing)
         listing.files.sort { $0.path < $1.path }
         return listing
     }
 
     private static func visit(_ folder: URL, parts: [String], maxFiles: Int, maxFileSize: Int64,
-                              into listing: inout KnowledgeListing) {
+                              iWorkPackages: Bool, into listing: inout KnowledgeListing) {
         guard parts.count < maxDepth, !listing.truncated else { return }
         let items: [URL]
         do {
@@ -74,12 +81,12 @@ nonisolated enum KnowledgeWalker {
         }
         for item in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             guard !listing.truncated else { return }
-            switch look(at: item, in: folder, parts: parts) {
+            switch look(at: item, in: folder, parts: parts, iWorkPackages: iWorkPackages) {
             case let .file(file):
                 add(file, maxFiles: maxFiles, maxFileSize: maxFileSize, to: &listing)
             case .folder:
                 visit(item, parts: parts + [item.lastPathComponent], maxFiles: maxFiles, maxFileSize: maxFileSize,
-                      into: &listing)
+                      iWorkPackages: iWorkPackages, into: &listing)
             case let .skipped(reason):
                 listing.skipped.append(KnowledgeSkipped(path: path(parts + [item.lastPathComponent]), reason: reason))
             case .ignored:
@@ -97,19 +104,25 @@ nonisolated enum KnowledgeWalker {
         case ignored
     }
 
-    private static func look(at item: URL, in folder: URL, parts: [String]) -> Item {
+    private static func look(at item: URL, in folder: URL, parts: [String], iWorkPackages: Bool) -> Item {
         let name = item.lastPathComponent
         if name.hasPrefix(".") {
             // Hidden, unless it's the placeholder of an iCloud file not on the device.
-            guard let placeholder = placeholder(item) else { return .ignored }
+            guard let placeholder = placeholder(item, iWorkPackages: iWorkPackages) else { return .ignored }
             return .file(KnowledgeLocalFile(
                 path: path(parts + [placeholder.name]),
-                url: folder.appending(path: placeholder.name, directoryHint: .notDirectory),
-                size: placeholder.size, mtime: placeholder.mtime, tags: [], downloaded: false))
+                url: folder.appending(path: placeholder.name,
+                                      directoryHint: placeholder.isPackage ? .isDirectory : .notDirectory),
+                size: placeholder.size, mtime: placeholder.mtime, tags: [], downloaded: false,
+                package: placeholder.isPackage))
         }
         guard let values = try? item.resourceValues(forKeys: Set(keys)) else { return .ignored }
         if values.isSymbolicLink == true { return .skipped(.link) }
-        if values.isDirectory == true { return values.isPackage == true ? .skipped(.package) : .folder }
+        if values.isDirectory == true {
+            guard values.isPackage == true else { return .folder }
+            guard iWorkPackages, IWorkDocument.isIWork(name) else { return .skipped(.package) }
+            return iWorkPackage(item, values: values, parts: parts)
+        }
         guard values.isRegularFile == true else { return .ignored }
         let status = values.ubiquitousItemDownloadingStatus
         let downloaded = values.isUbiquitousItem != true || status == nil || status != .notDownloaded
@@ -117,6 +130,17 @@ nonisolated enum KnowledgeWalker {
             path: path(parts + [name]), url: item, size: Int64(values.fileSize ?? 0),
             mtime: milliseconds(values.contentModificationDate),
             tags: downloaded ? KnowledgeTags.cleaned(FinderTags.read(item)) : [], downloaded: downloaded))
+    }
+
+    /// A Pages, Numbers or Keynote package as one file: its size and date the package's.
+    private static func iWorkPackage(_ item: URL, values: URLResourceValues, parts: [String]) -> Item {
+        let status = values.ubiquitousItemDownloadingStatus
+        let downloaded = values.isUbiquitousItem != true || status == nil || status != .notDownloaded
+        guard let print = IWorkDocument.print(of: item) else { return .ignored }
+        return .file(KnowledgeLocalFile(
+            path: path(parts + [item.lastPathComponent]), url: item, size: print.size, mtime: print.mtime,
+            tags: downloaded ? KnowledgeTags.cleaned(FinderTags.read(item)) : [], downloaded: downloaded,
+            package: true))
     }
 
     /// Lists `file`, unless its name or size leaves it out or the listing is full.
@@ -165,20 +189,29 @@ nonisolated enum KnowledgeWalker {
         var name: String
         var size: Int64
         var mtime: Int64
+        /// A Pages, Numbers or Keynote package's (only with `iWorkPackages`).
+        var isPackage = false
     }
 
-    static func placeholder(_ item: URL) -> Placeholder? {
+    static func placeholder(_ item: URL, iWorkPackages: Bool = false) -> Placeholder? {
         let name = item.lastPathComponent
         guard name.hasPrefix("."), name.hasSuffix(".icloud"), name.count > ".icloud".count + 1 else { return nil }
         let values = try? item.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey])
         guard values?.isRegularFile == true else { return nil }
         let info = (try? Data(contentsOf: item))
             .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? [String: Any]
-        if let type = info?["NSURLFileResourceTypeKey"] as? String, type != "NSURLFileResourceTypeRegular" { return nil }
         let real = (info?["NSURLNameKey"] as? String) ?? String(name.dropFirst().dropLast(".icloud".count))
+        var isPackage = false
+        if let type = info?["NSURLFileResourceTypeKey"] as? String, type != "NSURLFileResourceTypeRegular" {
+            guard iWorkPackages, type == "NSURLFileResourceTypeDirectory", IWorkDocument.isIWork(real) else {
+                return nil
+            }
+            isPackage = true
+        }
         guard !real.isEmpty, !real.hasPrefix("."), !real.contains("/") else { return nil }
         let size = (info?["NSURLFileSizeKey"] as? NSNumber)?.int64Value ?? 0
-        return Placeholder(name: real, size: size, mtime: milliseconds(values?.contentModificationDate))
+        return Placeholder(name: real, size: size, mtime: milliseconds(values?.contentModificationDate),
+                           isPackage: isPackage)
     }
 }
 

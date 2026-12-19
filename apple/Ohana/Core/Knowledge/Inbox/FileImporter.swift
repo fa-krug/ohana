@@ -4,7 +4,9 @@ import os
 /// Takes one file over to the server and puts the original in the Trash, in that order and never the
 /// other way round: hash it, ask whether the family has it, else upload it, check that the server
 /// confirmed these very contents, check that the file is still the one that was hashed, then the
-/// Trash. Anything else leaves the file where it is. Nothing here deletes.
+/// Trash. Anything else leaves the file where it is. Nothing here deletes. A Pages, Numbers or
+/// Keynote package goes as its single file (`IWorkDocument.singleFile`, made in a temporary folder):
+/// that file is what's hashed, sent and confirmed, the package's size and date what's checked.
 nonisolated struct FileImporter: Sendable {
     /// Where the files come from.
     enum Source: Sendable {
@@ -49,6 +51,8 @@ nonisolated struct FileImporter: Sendable {
         var hash: String
         var size: Int64
         var mtime: Int64
+        /// What is sent, when it isn't the file itself: a package's single file.
+        var upload: URL?
     }
 
     /// The server's file with a local file's contents.
@@ -67,8 +71,13 @@ nonisolated struct FileImporter: Sendable {
     @concurrent
     func take(_ file: KnowledgeLocalFile) async -> Outcome {
         var print: Print?
+        defer {
+            if let upload = print?.upload {
+                try? FileManager.default.removeItem(at: upload.deletingLastPathComponent())
+            }
+        }
         do {
-            let hashed = try Self.hash(file)
+            let hashed = try file.package ? Self.packaged(file) : Self.hash(file)
             print = hashed
             let stored = try await store(file, hashed)
             let item = stored.item
@@ -85,6 +94,35 @@ nonisolated struct FileImporter: Sendable {
         let (hash, size, mtime) = try KnowledgeHasher.sha256(file.url)
         guard size == file.size, mtime == file.mtime else { throw Halt.changed }
         return Print(hash: hash, size: size, mtime: mtime)
+    }
+
+    /// A package's single file, made while nobody writes to the package, from the package as it was
+    /// listed; its hash.
+    private static func packaged(_ file: KnowledgeLocalFile) throws -> Print {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "OhanaImport/\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let single = folder.appending(path: file.url.lastPathComponent, directoryHint: .notDirectory)
+        do {
+            let listed = IWorkDocument.Print(size: file.size, mtime: file.mtime)
+            var failure: (any Error)?
+            var coordination: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: file.url, options: [], error: &coordination) { url in
+                do {
+                    guard IWorkDocument.print(of: url) == listed else { throw Halt.changed }
+                    try IWorkDocument.singleFile(from: url, to: single)
+                    guard IWorkDocument.print(of: url) == listed else { throw Halt.changed }
+                } catch {
+                    failure = error
+                }
+            }
+            if let error = coordination ?? failure { throw error }
+            let (hash, _, _) = try KnowledgeHasher.sha256(single)
+            return Print(hash: hash, size: file.size, mtime: file.mtime, upload: single)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
     }
 
     /// The server's file with these contents: there already, or uploaded. The server keeps no folders:
@@ -104,7 +142,7 @@ nonisolated struct FileImporter: Sendable {
         upload.ifNew = true
         upload.rename = true
         upload.source = source == .inbox ? .inbox : .folder
-        let result = try await api.upload(file.url, as: upload)
+        let result = try await api.upload(print.upload ?? file.url, as: upload)
         return Stored(item: result.item, duplicate: result.duplicate, text: reading.text)
     }
 
@@ -128,11 +166,17 @@ nonisolated struct FileImporter: Sendable {
         NSFileCoordinator().coordinate(writingItemAt: file.url, options: .forDeleting, error: &coordination) { url in
             do {
                 guard isCurrent() else { throw CancellationError() }
-                // Asked anew: a URL remembers what it said before.
-                let now = try URL(filePath: url.path(percentEncoded: false))
-                    .resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                let mtime = KnowledgeWalker.milliseconds(now.contentModificationDate)
-                guard Int64(now.fileSize ?? -1) == print.size, mtime == print.mtime else { throw Halt.changed }
+                if file.package {
+                    let package = URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory)
+                    let now = IWorkDocument.print(of: package)
+                    guard now == IWorkDocument.Print(size: print.size, mtime: print.mtime) else { throw Halt.changed }
+                } else {
+                    // Asked anew: a URL remembers what it said before.
+                    let now = try URL(filePath: url.path(percentEncoded: false))
+                        .resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                    let mtime = KnowledgeWalker.milliseconds(now.contentModificationDate)
+                    guard Int64(now.fileSize ?? -1) == print.size, mtime == print.mtime else { throw Halt.changed }
+                }
                 do { try trash(url) } catch { throw Halt.trash(error) }
             } catch {
                 failure = error
