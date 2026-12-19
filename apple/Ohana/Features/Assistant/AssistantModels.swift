@@ -496,7 +496,7 @@ nonisolated struct AssistantNoteOp: Decodable, Equatable, Sendable {
 /// Pages of a knowledge document the assistant wants to look at (`kind: "pages"`, server
 /// lib/assistant/tools/knowledge-pages.ts): the server never holds the file, so a device with the
 /// family's knowledge folder renders the pages and uploads them (`AssistantPagesSend`), at once
-/// when `auto` (the family's *Read with the assistant*), else once the user says so.
+/// when `auto` (the family's AI reads the knowledge base: always, but on an older server), else once the user says so.
 nonisolated struct AssistantPagesRequest: Decodable, Equatable, Sendable {
     var id: String
     /// What it asks, e.g. "Look at pages 1–3 of “Befund.pdf”".

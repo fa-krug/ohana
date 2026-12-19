@@ -381,18 +381,18 @@ struct KnowledgeSettingsTests {
         """#.utf8))
         #expect(none.folder == nil && none.counts == KnowledgeStatusInfo.Counts())
         // Before page scans: neither offered.
-        #expect(!status.readsScans && !status.sendsScans && status.folder?.aiScans == nil)
+        #expect(!status.readsScans && status.folder?.aiScans == nil)
         let scans = try APIClient.decoder.decode(KnowledgeStatusInfo.self, from: Data(#"""
         {"folder": {"id": "k1", "createdAt": "2026-11-01T00:00:00.000Z", "aiScans": true},
          "counts": {"pending": 0, "ready": 1, "failed": 0, "missing": 0, "excluded": 0}, "chunks": 3,
          "cards": true, "scans": true, "aiScans": true}
         """#.utf8))
-        #expect(scans.readsScans && scans.sendsScans && scans.folder?.aiScans == true)
+        #expect(scans.readsScans && scans.folder?.aiScans == true)
         let off = try APIClient.decoder.decode(KnowledgeStatusInfo.self, from: Data(#"""
         {"folder": null, "counts": {"pending": 0, "ready": 0, "failed": 0, "missing": 0, "excluded": 0}, "chunks": 0,
          "scans": true, "aiScans": false}
         """#.utf8))
-        #expect(off.readsScans && !off.sendsScans)
+        #expect(off.readsScans)
     }
 
     @Test func documentsSayWhatTheAssistantRead() throws {
@@ -798,6 +798,7 @@ struct KnowledgeIndexerTests {
         await s.indexer.run()
 
         #expect(KnowledgeStubProtocol.requests == ["POST /api/v1/families/f1/knowledge/manifest",
+                                                   "PUT /api/v1/families/f1/knowledge/documents",
                                                    "PUT /api/v1/families/f1/knowledge/documents"])
         let manifest = try #require(KnowledgeStubProtocol.bodies("POST").first)
         #expect(manifest["folderId"] as? String == "k1" && manifest["device"] as? String == "Test Mac")
@@ -805,12 +806,15 @@ struct KnowledgeIndexerTests {
         #expect(files.compactMap { $0["path"] as? String } == ["Brief.pages", "Verträge/Kündigung.txt", "rechnung.txt"])
         #expect(files.allSatisfy { ($0["hash"] as? String)?.count == 64 })
         #expect(files.allSatisfy { $0["reader"] as? Int == 1 })
-        let put = try #require(KnowledgeStubProtocol.bodies("PUT").first)
-        #expect(put["path"] as? String == "Verträge/Kündigung.txt")
+        let puts = KnowledgeStubProtocol.bodies("PUT")
+        let put = try #require(puts.first { $0["path"] as? String == "Verträge/Kündigung.txt" })
         #expect(put["reader"] as? Int == 1 && put["reread"] == nil && put["scansChecked"] == nil)
         #expect(put["pages"] as? [String] == ["Kündigung zum 31. März"])
+        // No device reads it: its name stands for its text.
+        let named = try #require(puts.first { $0["path"] as? String == "Brief.pages" })
+        #expect(named["pages"] as? [String] == ["Brief.pages\nBrief"] && named["scansChecked"] as? Bool == true)
         #expect(s.indexer.unreadable == ["Brief.pages": .format])
-        #expect(s.indexer.lastRun?.files == 3 && s.indexer.lastRun?.uploaded == 1 && s.indexer.phase == .idle)
+        #expect(s.indexer.lastRun?.files == 3 && s.indexer.lastRun?.uploaded == 2 && s.indexer.phase == .idle)
         #expect(s.indexer.waiting == 0)
 
         // Nothing changed: hashed from the cache, the server asks for nothing.
@@ -912,10 +916,12 @@ struct KnowledgeIndexerTests {
         #expect(s.indexer.unreadable == ["broken.pdf": .failed])
         let cache = KnowledgeHashCache.load(s.data.appending(path: "hashes.json"))
         #expect(cache.entries["broken.pdf"]?.readFailed == true)
-        #expect(!KnowledgeStubProtocol.requests.contains { $0.hasPrefix("PUT") })
-        // Asked again: still not sent, still named.
+        // Its name stands for its text.
+        #expect(KnowledgeStubProtocol.bodies("PUT").map { $0["pages"] as? [String] } == [["broken.pdf\nbroken"]])
+        // Asked again: not read again (the name only), still named.
         await s.indexer.run()
         #expect(s.indexer.unreadable == ["broken.pdf": .failed] && s.indexer.waiting == 0)
+        #expect(KnowledgeStubProtocol.bodies("PUT").allSatisfy { $0["pages"] as? [String] == ["broken.pdf\nbroken"] })
     }
 
     @Test func aFolderReplacedByAnotherDeviceStopsTheIndexing() async throws {
@@ -1039,11 +1045,12 @@ struct KnowledgeIndexerTests {
         KnowledgeStubProtocol.reset()
         await s.indexer.readAll(summaries: false)
         let puts = KnowledgeStubProtocol.bodies("PUT")
-        #expect(Set(puts.compactMap { $0["path"] as? String }) == ["Verträge/Kündigung.txt", "rechnung.txt"])
+        #expect(Set(puts.compactMap { $0["path"] as? String })
+            == ["Verträge/Kündigung.txt", "rechnung.txt", "Brief.pages"])
         #expect(puts.allSatisfy { $0["reread"] as? Bool == true })
         #expect(!KnowledgeStubProtocol.requests.contains(Self.cardsPath))
         #expect(s.indexer.unreadable == ["Brief.pages": .format])
-        #expect(s.indexer.lastRun?.uploaded == 2 && s.indexer.phase == .idle)
+        #expect(s.indexer.lastRun?.uploaded == 3 && s.indexer.phase == .idle)
         #expect(s.indexer.readingAll == nil)
         #expect(await until { !FileManager.default.fileExists(atPath: s.data.appending(path: "read-all.json").path) })
 
@@ -1118,17 +1125,18 @@ struct KnowledgeIndexerTests {
         // Asked for: read again (not skipped as failed), and why it still can't be.
         #expect(try await s.indexer.reread(path: "broken.pdf", assistant: false) == .unreadable(.failed))
         #expect(try await s.indexer.reread(path: "Brief.pages", assistant: false) == .unreadable(.format))
-        #expect(!KnowledgeStubProtocol.requests.contains(Self.putPath))
+        // Only its name goes, as its text.
+        #expect(KnowledgeStubProtocol.bodies("PUT").allSatisfy { $0["pages"] as? [String] == ["broken.pdf\nbroken"] })
     }
 
     @Test func readAgainWithTheAssistantSendsEveryPage() async throws {
         let s = try setup()
         defer { try? FileManager.default.removeItem(at: s.root); try? FileManager.default.removeItem(at: s.data) }
         try scannedPDF(twoPages: false).write(to: s.root.appending(path: "Brief.pdf"))
-        // The family's setting off: an editor's explicit request sends the pages anyway.
+        // An older server's setting off: turned on, and the request sends the pages anyway.
         KnowledgeStubProtocol.set { $0.status = #"{"scans": true, "aiScans": false}"# }
         #expect(try await s.indexer.reread(path: "Brief.pdf", assistant: true) == .sent)
-        #expect(KnowledgeStubProtocol.requests == [Self.statusPath, Self.putPath,
+        #expect(KnowledgeStubProtocol.requests == [Self.statusPath, Self.folderPatch, Self.putPath,
                                                    "PUT /api/v1/families/f1/knowledge/documents/d1/pages/1/scan"])
         let put = try #require(KnowledgeStubProtocol.bodies("PUT").first)
         #expect(put["reread"] as? Bool == true && put["reader"] as? Int == 2)
@@ -1165,27 +1173,55 @@ struct KnowledgeIndexerTests {
         #expect(s.indexer.waiting == 0)
     }
 
-    @Test func noPageScansWhileTheSettingIsOffOrRefused() async throws {
-        let s = try setup()
-        defer { try? FileManager.default.removeItem(at: s.root); try? FileManager.default.removeItem(at: s.data) }
-        try scannedPDF(twoPages: true).write(to: s.root.appending(path: "Brief.pdf"))
+    @Test func anOlderServersSwitchIsTurnedOnAndRefusedPagesAreDropped() async throws {
+        let first = try setup()
+        defer {
+            try? FileManager.default.removeItem(at: first.root)
+            try? FileManager.default.removeItem(at: first.data)
+        }
+        try scannedPDF(twoPages: true).write(to: first.root.appending(path: "Brief.pdf"))
         KnowledgeStubProtocol.set {
             $0.upload = ["Brief.pdf"]
             $0.status = #"{"scans": true, "aiScans": false}"#
+            $0.folder = #"{"id": "k1", "createdAt": "2026-11-01T00:00:00.000Z", "aiScans": true}"#
         }
-        await s.indexer.run()
-        #expect(KnowledgeStubProtocol.requests == [Self.manifestPath, Self.statusPath, Self.putPath])
-        #expect(try #require(KnowledgeStubProtocol.bodies("PUT").first)["scansChecked"] == nil)
+        await first.indexer.run()
+        // Every page goes to the family's AI: the switch of an older server is turned on first.
+        #expect(KnowledgeStubProtocol.requests.prefix(4)
+            == [Self.manifestPath, Self.statusPath, Self.folderPatch, Self.putPath])
+        #expect(KnowledgeStubProtocol.scans.count == 2)
 
-        // On, but the server refuses the page (an older server): dropped quietly.
-        KnowledgeStubProtocol.reset()
+        // The server refuses the page (an older server): dropped quietly.
+        let again = try setup()
+        defer {
+            try? FileManager.default.removeItem(at: again.root)
+            try? FileManager.default.removeItem(at: again.data)
+        }
+        try scannedPDF(twoPages: true).write(to: again.root.appending(path: "Brief.pdf"))
         KnowledgeStubProtocol.set {
             $0.status = #"{"scans": true, "aiScans": true}"#
             $0.scan = 404
         }
-        s.indexer.scanSettingChanged()
-        #expect(try await s.indexer.reread(path: "Brief.pdf", assistant: false) == .sent)
-        #expect(KnowledgeStubProtocol.scans.count == 1 && s.indexer.waiting == 0)
+        #expect(try await again.indexer.reread(path: "Brief.pdf", assistant: false) == .sent)
+        #expect(KnowledgeStubProtocol.scans.count == 1 && again.indexer.waiting == 0)
+    }
+
+    @Test func aFileNoDeviceReadsIsIndexedByItsName() async throws {
+        let first = try setup()
+        defer {
+            try? FileManager.default.removeItem(at: first.root)
+            try? FileManager.default.removeItem(at: first.data)
+        }
+        let file = try write("PK", "Steuer/2026/Einkommen_Anna.numbers", in: first.root)
+        try FinderTags.write(["Steuer"], to: file)
+        KnowledgeStubProtocol.set { $0.upload = ["Steuer/2026/Einkommen_Anna.numbers"] }
+        await first.indexer.run()
+        #expect(await until { first.indexer.waiting == 0 })
+        let body = try #require(KnowledgeStubProtocol.bodies("PUT").first)
+        #expect(body["pages"] as? [String] == ["Einkommen_Anna.numbers\nEinkommen Anna\nSteuer / 2026\nSteuer"])
+        #expect(body["scansChecked"] as? Bool == true)
+        // Still listed as one this device can't read.
+        #expect(first.indexer.unreadable["Steuer/2026/Einkommen_Anna.numbers"] == .format)
     }
 
     @Test func aPageScanOutageWaitsWithTheUpload() async throws {
@@ -1314,6 +1350,7 @@ struct KnowledgeIndexerTests {
     }
 
     private static let putPath = "PUT /api/v1/families/f1/knowledge/documents"
+    private static let folderPatch = "PATCH /api/v1/families/f1/knowledge/folder"
 
     @Test func aRunKeepsAScansTextWhenTheServerAsksForIt() async throws {
         let s = try setup()

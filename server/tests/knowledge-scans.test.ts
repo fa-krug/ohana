@@ -1,7 +1,8 @@
 // Better scan reading in the knowledge base: the app's reader version (the manifest asks again for
 // documents an older reader read; an upload with the very text keeps the card, other text from a
-// newer reader or read again on request replaces it), the family's setting `aiScans` (PATCH
-// /knowledge/folder, the status's `scans` / `aiScans`, never by an agent token), the page scans
+// newer reader or read again on request replaces it), the family's setting `aiScans` (always on since
+// migration 0048; an older app's PATCH /knowledge/folder leaves it on, never by an agent token; the
+// status's `scans` / `aiScans`), the page scans
 // (PUT …/pages/{page}/scan: checks, limits, replacing), the worker's KnowledgeScanRunner with the
 // mock AI (the transcription replaces the page's text, the document is chunked and summarised
 // anew; temporary failures wait, others keep the device's text), the card runner waiting for
@@ -283,22 +284,23 @@ describe("scans: the reader version", () => {
 // ---- the family's setting ----
 
 describe("scans: the family's setting", () => {
-  it("is off until an editor turns it on; the status says whether scans can be read at all", async () => {
+  it("is always on: a new folder has it, an older app's switch can't turn it off; the status says whether scans can be read at all", async () => {
     const { call } = api();
     expect((await call("PATCH", "/knowledge/folder", { aiScans: true })).status).toBe(404);
     const { folderId } = await setup();
-    expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: false, aiScans: false, folder: { id: folderId, aiScans: false } });
+    expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: false, aiScans: true, folder: { id: folderId, aiScans: true } });
     expect((await call("PATCH", "/knowledge/folder", { aiScans: "on" })).status).toBe(400);
     expect((await call("PATCH", "/knowledge/folder", {})).status).toBe(400);
-    expect(await call("PATCH", "/knowledge/folder", { aiScans: true })).toMatchObject({ status: 200, data: { folder: { id: folderId, aiScans: true } } });
+    expect(await call("PATCH", "/knowledge/folder", { aiScans: false })).toMatchObject({ status: 200, data: { folder: { id: folderId, aiScans: true } } });
     expect((await call("GET", "/knowledge/folder")).data.folder.aiScans).toBe(true);
-    expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: false, aiScans: true });
+    // A folder from before migration 0048 with it off is turned on by the older app's PATCH either way.
+    t.db.update(kbFolders).set({ aiScans: false }).run();
+    expect((await call("PATCH", "/knowledge/folder", { aiScans: false })).data.folder.aiScans).toBe(true);
     await configure(t);
     expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: true, aiScans: true, cards: true });
     overrideSettings({ modules: { disabled: ["assistant"] } });
     expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: false, cards: false });
     resetSettings();
-    // A new folder keeps the family's setting.
     const replaced = await call("POST", "/knowledge/folder", { replace: true });
     expect(replaced.data.folder).toMatchObject({ aiScans: true });
   });
@@ -318,21 +320,21 @@ describe("scans: the family's setting", () => {
     expect((await agent.call("POST", "/knowledge/cards", { all: true })).status).toBe(403);
     // Reading is fine.
     expect((await agent.call("GET", "/knowledge/status")).status).toBe(200);
+    t.db.update(kbFolders).set({ aiScans: false }).run();
+    expect((await agent.call("PATCH", "/knowledge/folder", { aiScans: true })).status).toBe(403);
     expect(t.db.select().from(kbFolders).get()!.aiScans).toBe(false);
     expect(t.db.select().from(kbPageScans).all()).toEqual([]);
   });
 
-  it("drops the waiting scans the app sent on its own when turned off; forced and running ones stay", async () => {
+  it("keeps the waiting scans when an older app turns it off: it stays on", async () => {
     await configure(t);
     const { call, upload } = await setup();
-    const id = (await upload("a.pdf", ["A", "B", "C"])).data.id;
+    const id = (await upload("a.pdf", ["A", "B"])).data.id;
     const waiting = fakeScan(id, 1);
     const forced = fakeScan(id, 2, { forced: true });
-    const running = fakeScan(id, 3, { status: "running", runToken: "x", runUntil: new Date(now.getTime() + MIN) });
-    await call("PATCH", "/knowledge/folder", { aiScans: true });
     await call("PATCH", "/knowledge/folder", { aiScans: false });
-    expect(t.db.select({ page: kbPageScans.page }).from(kbPageScans).all().map((s) => s.page).sort()).toEqual([2, 3]);
-    expect([waiting, forced, running].map((p) => existsSync(fileOf(p)))).toEqual([false, true, true]);
+    expect(t.db.select({ page: kbPageScans.page }).from(kbPageScans).all().map((s) => s.page).sort()).toEqual([1, 2]);
+    expect([waiting, forced].map((p) => existsSync(fileOf(p)))).toEqual([true, true]);
   });
 });
 
@@ -349,10 +351,7 @@ describe("scans: documents not yet judged with the AI scans on", () => {
     const ex = (await upload("ex.pdf", ["X"], { reader: 2 })).data.id;
     await call("POST", `/knowledge/documents/${ex}/exclude`, { excluded: true });
     const files = [entry("a.pdf"), entry("b.jpg"), entry("c.txt", 1), entry("ex.pdf")];
-    // Neither the setting nor the family's AI: nothing.
-    expect((await manifest(files)).data).toEqual({ upload: [] });
-    // The setting without the AI: nothing.
-    await call("PATCH", "/knowledge/folder", { aiScans: true });
+    // Without the family's AI: nothing.
     expect((await manifest(files)).data).toEqual({ upload: [] });
     // Both: the unjudged PDF only (not the judged one, a text file, an excluded one).
     await configure(t);
@@ -368,7 +367,7 @@ describe("scans: documents not yet judged with the AI scans on", () => {
     // Judged: not asked for again.
     await upload("a.pdf", ["A"], { reader: 2, scansChecked: true });
     expect((await manifest(files)).data).toEqual({ upload: [] });
-    // Turning the scans off keeps what was judged.
+    // An older app turning the scans off changes nothing, what was judged stays.
     await call("PATCH", "/knowledge/folder", { aiScans: false });
     expect(t.db.select({ path: kbDocuments.path, checked: kbDocuments.scansChecked }).from(kbDocuments).all()).toEqual(
       expect.arrayContaining([{ path: "a.pdf", checked: true }, { path: "b.jpg", checked: true }]),
@@ -432,7 +431,8 @@ describe("scans: the route", () => {
     // No AI set up: not even forced.
     expect(await scan(id, 1, { force: true })).toMatchObject({ status: 409, data: { error: "The family's AI can't read scans" } });
     await configure(t);
-    // Set up, but the family has scans off: only forced ones.
+    // Set up, but the family's folder has scans off (from before migration 0048): only forced ones.
+    t.db.update(kbFolders).set({ aiScans: false }).run();
     expect(await scan(id, 1)).toMatchObject({ status: 409, data: { error: "Reading scans with the assistant is off" } });
     expect((await scan(id, 1, { force: true })).status).toBe(202);
     await call("PATCH", "/knowledge/folder", { aiScans: true });
@@ -544,14 +544,15 @@ describe("scans: the worker", () => {
     expect(doc(id).aiPages).toBe("[]");
   });
 
-  it("reads forced scans with the setting off, and the answer of a 'Transcribe:' line as written", async () => {
+  it("reads forced scans and the answer of a 'Transcribe:' line as written; the others wait with the setting off", async () => {
     await configure(t);
     const { upload, scan } = await setup();
     const id = (await upload("a.pdf", ["Transcribe: # Zeugnis\\n\\nNote: 1"])).data.id;
     expect((await scan(id, 1, { force: true })).status).toBe(202);
     expect(await scans()).toBe(1);
     expect(JSON.parse(doc(id).text)).toEqual(["# Zeugnis\n\nNote: 1"]);
-    // Not forced while the setting is off: it waits (the app sends none then; turning it off drops them).
+    // Not forced while the setting is off (a folder from before migration 0048): it waits.
+    t.db.update(kbFolders).set({ aiScans: false }).run();
     t.db.delete(kbPageScans).run();
     fakeScan(id, 1);
     expect(await scans()).toBe(0);

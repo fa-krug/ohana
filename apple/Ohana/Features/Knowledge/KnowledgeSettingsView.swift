@@ -3,12 +3,8 @@ import SwiftUI
 /// Settings → Knowledge: the family's knowledge folder on this device (choose, change, remove;
 /// a marker of another family or a folder other than the family's asks first) and its index: what's
 /// in it (GET /knowledge/status with the indexer's own state: one progress bar over what the device
-/// still sends and what the server still works on, files this device can't read), the family's one switch
-/// *Read with the assistant* (`aiScans`, shown where its AI can read, `readsScans`; off: read on the
-/// device only; on: summaries and keywords written, every page of PDFs and images sent), *Read Now* (what's
-/// new or changed) and *Read All* (confirmed; `KnowledgeIndexer.readAll`: every file read again,
-/// each summary written anew as its file comes in, with the switch on; resumed after a lost
-/// connection), side by side.
+/// still sends and what the server still works on, files this device can't read). Everything is read
+/// by itself and goes to the family's AI wherever it is set up (`KnowledgeAIReading`).
 /// Only where `FamilyContext.knowledgeAvailable` (module on, not the demo). A viewer gets only the
 /// folder, to open the originals here: just the family's own folder links (its marker), nothing is
 /// read in or sent (`knowledgeEditable`). All this with a server that doesn't keep files; with one that
@@ -50,10 +46,6 @@ private struct KnowledgeSettingsForm: View {
     @State private var linking = false
     @State private var conflict: KnowledgeLinkConflict?
     @State private var removing = false
-    /// The setting as just chosen, until the server's status says it.
-    @State private var aiScans: Bool?
-    @State private var savingAIScans = false
-    @State private var askingReadAll = false
 
     private var running: Bool {
         switch indexer.phase {
@@ -100,16 +92,6 @@ private struct KnowledgeSettingsForm: View {
         .alert("Stop reading this folder on this device?", isPresented: $removing) {
             Button("Remove from This Device", role: .destructive, action: unlink)
             Button("Cancel", role: .cancel) {}
-        }
-        .alert("Index everything again?", isPresented: $askingReadAll) {
-            Button("Read All", action: readAll)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if writesCards {
-                Text("Every file is read again from scratch and every summary written anew: one request to the family’s AI provider each. The summaries stay until their new ones are written.")
-            } else {
-                Text("Every file is read again from scratch.")
-            }
         }
         .task(id: indexer.work.isActive || running) {
             // While documents are read, sent and summarised, the count of what's left goes down.
@@ -203,12 +185,6 @@ private struct KnowledgeSettingsForm: View {
 
     // MARK: The index
 
-    /// The family's switch is shown: its AI can read (`readsScans`) and there's a folder.
-    private var offersAssistant: Bool {
-        guard let info = status.value else { return false }
-        return info.folder != nil && info.readsScans
-    }
-
     @ViewBuilder
     private var indexSection: some View {
         Section {
@@ -256,85 +232,13 @@ private struct KnowledgeSettingsForm: View {
                     Text("Files this device can’t read: \(indexer.unreadable.count)")
                 }
             }
-            if offersAssistant, let info = status.value {
-                Toggle("Read with the assistant", isOn: Binding {
-                    aiScans ?? (info.aiScans == true)
-                } set: { on in
-                    setAIScans(on)
-                })
-                .disabled(savingAIScans)
-            }
-            if folder.url != nil {
-                // Side by side and as wide as each other; stacked when large text doesn't fit them on
-                // one line each (they wrapped into uneven pills).
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { readButtons }
-                    VStack(spacing: 12) { readButtons }
-                }
-                // Each its own button in the row (a plain row would press both).
-                .buttonStyle(.bordered)
-                .disabled(running)
-            }
         } header: {
             Text("Index")
-        } footer: {
-            if offersAssistant {
-                Text("With “Read with the assistant” off, the documents are read on this device only. With it on, the family’s AI provider gets each document’s text to write a summary and search words, and every page of PDFs and pictures as an image. Read Now reads what’s new or changed, Read All reads everything again.")
-            } else {
-                Text("Read Now reads what’s new or changed, Read All everything again.")
-            }
         }
     }
 
-    @ViewBuilder private var readButtons: some View {
-        Button { family.indexKnowledge(force: true) } label: {
-            Label("Read Now", systemImage: "arrow.clockwise")
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-        }
-        Button { askingReadAll = true } label: {
-            Label("Read All", systemImage: "arrow.triangle.2.circlepath")
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-        }
-    }
-
-    // MARK: The assistant
-
-    private func setAIScans(_ on: Bool) {
-        aiScans = on
-        savingAIScans = true
-        Task {
-            defer { savingAIScans = false }
-            do {
-                try await family.api.setKnowledgeAIScans(on)
-                indexer.scanSettingChanged()
-                // Every scan in the folder is checked once now, not at the next read.
-                if on { family.indexKnowledge(force: true) }
-                await loadStatus()
-            } catch {
-                ErrorBanner.shared.show(error)
-            }
-            aiScans = nil
-        }
-    }
-
-    // MARK: Reading everything
-
-    /// The server writes summaries (the family's AI set up, the assistant on, the switch on).
+    /// The server writes summaries (the family's AI set up, the assistant on).
     private var writesCards: Bool { status.value?.cards == true }
-
-    /// *Read All*: every file read again on this device, each summary written anew as its file
-    /// comes in (the indexer keeps at it until done, after a lost connection too). A server from
-    /// before `working` writes them anew only when asked for all of them at the end.
-    private func readAll() {
-        let askForSummaries = writesCards && status.value?.working == nil
-        Task {
-            await indexer.readAll(summaries: askForSummaries)
-            family.didChange(.knowledge)
-            await loadStatus()
-        }
-    }
 
     /// The one progress row: the folder looked through and its files checked, then everything
     /// still to do with the documents (`KnowledgeWorkProgress`).

@@ -112,13 +112,17 @@ final class FilesReader {
         return true
     }
 
-    /// Reads one unread file; why this device can't, if so. A refusal of one file doesn't stop the rest.
+    /// Reads one unread file; why this device can't, if so (then its name stands for its text,
+    /// `byName`). A refusal of one file doesn't stop the rest.
     private func readOne(_ item: FilesItem) async throws -> KnowledgeIndexer.Unreadable? {
         guard !item.isFolder, let hash = item.hash else { return nil }
-        guard KnowledgeText.canRead(URL(filePath: "/" + item.name)) else { return .format }
         let reader = KnowledgeText.reader(forPath: item.name)
+        guard KnowledgeText.canRead(URL(filePath: "/" + item.name)) else {
+            return try await byName(item, hash: hash, failed: nil, reason: .format)
+        }
         if let failed = kept.failed[item.id], failed.hash == hash, failed.reader >= reader {
-            return failed.sent == true ? nil : .failed
+            if failed.sent == true { return nil }
+            return try await byName(item, hash: hash, failed: failed, reason: .failed)
         }
         if let left = budget {
             guard item.size <= left else { return nil }
@@ -128,8 +132,7 @@ final class FilesReader {
         do {
             let capture = await scans.capture(for: item.name)
             guard let text = try await text(of: item.id, name: item.name, hash: hash, capture: capture) else {
-                await remember(failed, for: item.id)
-                return .failed
+                return try await byName(item, hash: hash, failed: failed, reason: .failed)
             }
             let complete = try await sender.send(text, for: item.id, hash: hash)
             readSomething = true
@@ -142,6 +145,30 @@ final class FilesReader {
             if Self.endsRun(error) { throw error }
             return nil
         }
+    }
+
+    /// A file this device can't read: not tried again while it is the same (`failed`), and where no
+    /// device of the family reads it, its name, folders and tags go to the server as its text
+    /// (`KnowledgeNameText`), so it is found all the same.
+    private func byName(_ item: FilesItem, hash: String, failed: Kept.Failed?,
+                        reason: KnowledgeIndexer.Unreadable) async throws -> KnowledgeIndexer.Unreadable {
+        if let failed { await remember(failed, for: item.id) }
+        guard KnowledgeNameText.stands(for: reason, path: item.name) else { return reason }
+        let text = FilesReadText(pages: KnowledgeNameText.pages(path: item.path, tags: item.tags),
+                                 reader: KnowledgeText.reader(forPath: item.name), checkedScans: true)
+        do {
+            try await sender.send(text, for: item.id, hash: hash)
+        } catch {
+            // Deleted, trashed or changed meanwhile: not this file any more.
+            if Self.endsRun(error) { throw error }
+            return reason
+        }
+        readSomething = true
+        if var failed {
+            failed.sent = true
+            await remember(failed, for: item.id)
+        }
+        return reason
     }
 
     /// Whether `error` is about the connection or the account rather than one file.

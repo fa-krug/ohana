@@ -149,7 +149,8 @@ does the work and is tested against a server in memory (`OhanaTests/FilesTests.s
 - **Deleting** puts a file in the family's trash on the server. Emptying the Trash in Finder or Files
   only takes it out of sight on that device (`FilesDismissed`): the extension never deletes for good.
 - **Which family:** a place's id is random (the push relay sees it); what it stands for is in the
-  Keychain (`FilesDomainMap`), so there is no App Group.
+  Keychain (`FilesDomainMap`). App Store Connect still requires an App Group for it, `group.de.fa-krug.Ohana`
+  (`NSExtensionFileProviderDocumentGroup`, ITMS-90360), in the app's and the extension's entitlements; its container stays empty.
 - **When it looks for changes:** on a push (`FilesPush`: PushKit's `.fileProvider` token, registered
   with the relay and the server), when the app becomes active, after the app's own changes and every
   15 minutes while it runs.

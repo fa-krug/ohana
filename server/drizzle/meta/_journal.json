@@ -337,6 +337,13 @@
       "when": 1797586696184,
       "tag": "0047_server_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1797635278699,
+      "tag": "0048_ai_always",
+      "breakpoints": true
     }
   ]
 }

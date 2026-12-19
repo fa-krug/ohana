@@ -12,7 +12,7 @@ import { asc, eq } from "drizzle-orm";
 import { createFamilyApi } from "@/lib/api/family-api";
 import { handleDisabledModules } from "@/lib/api/disabled-modules";
 import { createToken } from "@/lib/auth/tokens";
-import { kbChunks, kbDocuments, users } from "@/lib/db/schema";
+import { kbChunks, kbDocuments, kbFolders, users } from "@/lib/db/schema";
 import { addPerson } from "@/lib/families/people";
 import {
   type CardChunk,
@@ -259,8 +259,9 @@ function knowledgeApi(userId = t.editor.id, familyId = t.familyId) {
 async function setup(familyId = t.familyId, { ai = true } = {}) {
   const edit = knowledgeApi(t.editor.id, familyId);
   const folderId = (await edit("POST", "/knowledge/folder")).data.folder.id as string;
-  // The assistant reads the knowledge base (the app's switch): cards are made.
-  if (ai) expect((await edit("PATCH", "/knowledge/folder", { aiScans: true })).status).toBe(200);
+  // The assistant reads the knowledge base (always, since migration 0048); `ai: false`: a folder from
+  // before it, with the switch off.
+  if (!ai) t.db.update(kbFolders).set({ aiScans: false }).where(eq(kbFolders.id, folderId)).run();
   const upload = async (path: string, pages: string[]) => {
     const res = await edit("PUT", "/knowledge/documents", { folderId, path, size: 1, mtime: 1_700_000_000_000, hash: sha(JSON.stringify(pages)), tags: ["Versicherung"], pages });
     expect(res.status).toBe(202);
@@ -404,7 +405,7 @@ describe("cards: the worker", () => {
     expect(await cards()).toBe(1);
   });
 
-  it("waits while the family doesn't have the assistant read its knowledge base (the switch, off by default)", async () => {
+  it("waits while a folder from before migration 0048 has the switch off, until an older app's PATCH turns it on", async () => {
     await configure(t);
     const { edit, upload } = await setup(t.familyId, { ai: false });
     const id = await upload("Police.pdf", [POLICY]);
@@ -414,8 +415,8 @@ describe("cards: the worker", () => {
     expect(doc(id)).toMatchObject({ status: "ready", cardStatus: "pending", cardAttempts: 0 });
     expect(aiCalls()).toBe(0);
     expect(await edit("POST", "/knowledge/cards", { all: true })).toMatchObject({ status: 409 });
-    // Turned on: the waiting cards are written.
-    await edit("PATCH", "/knowledge/folder", { aiScans: true });
+    // Turned on (whatever an older app asks for): the waiting cards are written.
+    await edit("PATCH", "/knowledge/folder", { aiScans: false });
     expect((await edit("GET", "/knowledge/status")).data.cards).toBe(true);
     expect(await cards()).toBe(1);
     expect(doc(id).cardStatus).toBe("ready");

@@ -5,9 +5,9 @@ import Observation
 nonisolated struct FolderMoveJob: Codable, Equatable, Sendable {
     enum Stage: String, Codable, Sendable {
         case moving
-        /// The user stopped it.
+        /// Stopped (an older version's *Stop*): goes on at the next start.
         case paused
-        /// Everything that can go is gone; something stayed.
+        /// Something stayed (an older version kept the folder for it): goes on at the next start.
         case left
     }
 
@@ -17,9 +17,12 @@ nonisolated struct FolderMoveJob: Codable, Equatable, Sendable {
     var total = 0
 }
 
-/// *Move to the Server*: the linked knowledge folder's files go to the server once, each original into
-/// the Trash after the server confirmed it, and the folder is given up when nothing is left in it. What
-/// it still has to do is kept on the device, so it goes on after an interruption or a relaunch.
+/// The linked knowledge folder's files go to the server once the server keeps the family's files (started
+/// by `KnowledgeServerFiles` without asking), each original into the Trash after the server confirmed it,
+/// with its folders and Finder tags; the server's documents keep their text and summaries (`source:
+/// folder`). Once everything that can go went, the folder isn't the knowledge folder any more and becomes
+/// the family's inbox on this device (`emptied`): what stayed in it is the inbox's to import. What it
+/// still has to do is kept on the device, so it goes on after an interruption or a relaunch.
 @Observable
 final class FolderMove {
     typealias Job = FolderMoveJob
@@ -47,6 +50,8 @@ final class FolderMove {
     @ObservationIgnored var trashed: () async -> Void = {}
     /// Something moved.
     @ObservationIgnored var changed: () -> Void = {}
+    /// The move is over and the folder given up, within its security scope: it becomes the inbox.
+    @ObservationIgnored var emptied: (URL) async -> Void = { _ in }
     @ObservationIgnored private let signOuts = KnowledgeDiskGate.signOuts.current
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var task: Task<FilesWorkEnd, Never>?
@@ -76,8 +81,8 @@ final class FolderMove {
 
     // MARK: Starting and stopping
 
-    /// Starts the move, or goes on with it (*Continue*, *Try Again*). From here on no device reads the
-    /// folder into the index: the marker says so to the others.
+    /// Starts the move, or goes on with one that stopped. From here on no device reads the folder into
+    /// the index: the marker says so to the others.
     func start() async throws {
         await load()
         guard case let .linked(root, folderID) = indexer.folder.state() else { throw KnowledgeFolderError.missing }
@@ -100,16 +105,6 @@ final class FolderMove {
 
     /// The next run also tries what couldn't be moved before.
     @ObservationIgnored private var retry = false
-
-    /// Stops it; what moved stays moved, the rest stays in the folder until the user goes on.
-    func pause() async {
-        guard var current = job, current.stage == .moving else { return }
-        current.stage = .paused
-        job = current
-        waiting = nil
-        task?.cancel()
-        await store.save(current)
-    }
 
     // MARK: Moving
 
@@ -174,25 +169,8 @@ final class FolderMove {
         Task { await store.save(current) }
     }
 
-    /// What is still in the folder, for a move that stopped or left something.
-    func look() async {
-        await load()
-        guard job != nil, !running, case let .linked(root, _) = indexer.folder.state() else { return }
-        let (found, ledger) = await Self.look(at: root, ledger: KnowledgeKept<ImportLedger>(ledgerFile))
-        guard job != nil, !running else { return }
-        left = ImportLeft.list(found, ledger: ledger, links: true)
-        remaining = found.files.count { !ledger.holds($0) }
-    }
-
-    @concurrent
-    nonisolated private static func look(at root: URL, ledger: KnowledgeKept<ImportLedger>) async
-        -> (look: ImportLook, ledger: ImportLedger) {
-        let access = root.startAccessingSecurityScopedResource()
-        defer { if access { root.stopAccessingSecurityScopedResource() } }
-        return (ImportLook.at(root, takesEmpty: true), await ledger.load() ?? ImportLedger())
-    }
-
-    /// Nothing more can go now: the server hears of it, and an empty folder is given up.
+    /// Nothing more can go now: the server hears of it, and the folder is given up; what stayed in it
+    /// is the inbox's.
     private func ended(_ root: URL, work: FolderImport) async -> FilesWorkEnd {
         guard let current = job else { return .done }
         do {
@@ -208,31 +186,22 @@ final class FolderMove {
             waiting = String(localized: "\(open.count) files wait to be loaded from iCloud.")
             return .outage(waiting ?? "")
         }
-        guard left.isEmpty else {
-            await keep(.left)
-            return .done
-        }
         await giveUp(root)
         return .done
     }
 
-    private func keep(_ stage: Job.Stage) async {
-        guard var current = job, current.stage == .moving else { return }
-        current.stage = stage
-        job = current
-        await store.save(current)
-    }
-
-    /// The emptied folder isn't the knowledge folder any more: its marker goes to the Trash too, the
-    /// folder itself stays where it is.
+    /// The folder isn't the knowledge folder any more: its marker goes to the Trash too, the folder
+    /// itself stays where it is and becomes the inbox.
     private func giveUp(_ root: URL) async {
         let trash = trash
         await Task.detached(priority: .utility) { Self.trashMarker(in: root, trash: trash) }.value
         await indexer.unlink()
         job = nil
         finished = true
+        left = []
         await store.save(nil)
         await KnowledgeKept<ImportLedger>(ledgerFile).save(nil)
+        await emptied(root)
         changed()
     }
 
@@ -245,11 +214,6 @@ final class FolderMove {
                 KnowledgeFolder.log.error("Marker kept: \(error.localizedDescription, privacy: .public)")
             }
         }
-    }
-
-    /// The settings closed: that everything moved was seen.
-    func seen() {
-        finished = false
     }
 
     /// The folder was removed from this device by hand.

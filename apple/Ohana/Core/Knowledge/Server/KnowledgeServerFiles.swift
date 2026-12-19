@@ -1,8 +1,9 @@
 import Foundation
 import Observation
 
-/// What an editor's device does for the family's files on the server: imports its inbox, moves the
-/// linked folder over (once), reads the texts the server asks for and sends scans. One per family
+/// What an editor's device does for the family's files on the server: moves the linked folder over (by
+/// itself, once; the folder then becomes the inbox), imports its inbox, reads the texts the server asks
+/// for and sends scans. One per family
 /// (`FamilyContext.knowledgeFiles`), one piece of work at a time, imports before reading. Asked for at
 /// launch, when the app is active again, on the Mac as files arrive and every 15 minutes, and by the
 /// settings; an outage is tried again with a growing pause and when the connection is back.
@@ -19,6 +20,7 @@ final class KnowledgeServerFiles {
 
     let api: FamilyAPI
     let files: FilesAPI
+    private let indexer: KnowledgeIndexer
     let inbox: KnowledgeInbox
     let move: FolderMove
     let reader: FilesReader
@@ -70,6 +72,7 @@ final class KnowledgeServerFiles {
     init(api: FamilyAPI, files: FilesAPI, indexer: KnowledgeIndexer, places: Places? = nil) {
         self.api = api
         self.files = files
+        self.indexer = indexer
         let location = indexer.folder.location
         let places = places ?? Places(location: location)
         let status = FilesScanStatus(api: api)
@@ -90,6 +93,7 @@ final class KnowledgeServerFiles {
         move.changed = { [weak self] in self?.changedSoon(unread: true) }
         inbox.trashed = { [weak self] in await self?.backup.trashed() }
         move.trashed = { [weak self] in await self?.backup.trashed() }
+        move.emptied = { [weak self] folder in await self?.adoptInbox(folder) }
         scans.sent = { [weak self] in self?.changedSoon(unread: true) }
         Connectivity.shared.whenReconnected { [weak self] in self?.reconnected() }
     }
@@ -135,7 +139,7 @@ final class KnowledgeServerFiles {
 
     private func pass(_ demand: Demand) async {
         var ends: [FilesWorkEnd] = []
-        await move.load()
+        await beginMove()
         if move.isActive { ends.append(await move.run()) }
         if closed { return }
         ends.append(await inbox.run(asked: demand.contains(.importing)))
@@ -206,13 +210,51 @@ final class KnowledgeServerFiles {
         await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
-    // MARK: Asked for
+    // MARK: Moving the linked folder
 
-    /// *Move to the Server*, *Continue*, *Try Again*.
-    func startMove() async throws {
-        try await move.start()
-        Task { await sync() }
+    /// The server keeps the family's files now: the folder this device reads into the knowledge base goes
+    /// there by itself, files, subfolders and tags, and so does one whose move stopped. Not a folder another
+    /// device moves (its marker says so) or moved already.
+    private func beginMove() async {
+        await move.load()
+        guard !move.isActive, case let .linked(root, _) = indexer.folder.state() else { return }
+        if move.job == nil {
+            guard !indexer.folder.isMoved else { return }
+            if await Self.movedElsewhere(root) {
+                indexer.folder.markMoved()
+                return
+            }
+        }
+        do {
+            try await move.start()
+        } catch {
+            KnowledgeFolder.log.error("Move not started: \(error.localizedDescription, privacy: .public)")
+        }
     }
+
+    @concurrent
+    nonisolated private static func movedElsewhere(_ root: URL) async -> Bool {
+        let access = root.startAccessingSecurityScopedResource()
+        defer { if access { root.stopAccessingSecurityScopedResource() } }
+        if case let .here(marker) = FolderMoved.marker(in: root) { return marker.moving == true }
+        return false
+    }
+
+    /// The moved folder becomes the inbox, unless one was chosen: what lands in it later (and what
+    /// couldn't move) is imported from now on.
+    private func adoptInbox(_ folder: URL) async {
+        guard !inbox.folder.isChosen else { return }
+        do {
+            try await inbox.choose(folder)
+            AppBadge.scheduleInboxJob()
+            await watch()
+        } catch {
+            let message = error.localizedDescription
+            KnowledgeFolder.log.error("The moved folder isn't the inbox: \(message, privacy: .public)")
+        }
+    }
+
+    // MARK: Asked for
 
     /// A letter or receipt just scanned: kept on the device, then sent.
     func send(_ scan: ScanToSend) async throws {

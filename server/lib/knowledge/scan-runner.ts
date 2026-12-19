@@ -1,7 +1,7 @@
 // The worker's KnowledgeScanRunner: has the family's AI transcribe the page scans the app sent
 // (scans.ts) and puts the transcription in place of the page's text. Only for families whose AI
 // is set up (and with the assistant on); a scan the app sent on its own (not forced) only while
-// the family has `ai_scans` on. The document then goes back to pending with its card reset, so it
+// the family's folder has `ai_scans` on (always since migration 0048). The document then goes back to pending with its card reset, so it
 // is chunked and summarised anew; the card runner waits meanwhile for documents with scans still
 // waiting or running (no card of text about to change).
 //

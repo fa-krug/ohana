@@ -1,9 +1,12 @@
 import SwiftUI
 
 /// Settings → Knowledge → Inbox: the folder on this device whose files are imported (choose, change,
-/// remove), how the last import went, and what couldn't be imported and why.
+/// remove), how it goes, and what couldn't be imported and why. While the knowledge folder linked here
+/// before moves to the server (by itself, `FolderMove`), that folder with the move's progress: it is the
+/// inbox once the move is over.
 struct KnowledgeInboxSection: View {
     let server: KnowledgeServerFiles
+    let indexer: KnowledgeIndexer
 
     /// A folder just picked, asked about first.
     private struct Picked {
@@ -12,6 +15,8 @@ struct KnowledgeInboxSection: View {
     }
 
     @State private var folder: InboxFolder.State = .none
+    /// The knowledge folder on its way to the server.
+    @State private var moving: URL?
     @State private var choosing = false
     @State private var picked: Picked?
     @State private var removing = false
@@ -20,32 +25,26 @@ struct KnowledgeInboxSection: View {
 
     var body: some View {
         Section {
-            switch folder {
-            case .none:
-                Button("Choose Inbox") { choosing = true }
-            case .missing:
-                Label("The inbox can’t be found any more.", systemImage: "folder.badge.questionmark")
-                    .foregroundStyle(.orange)
-                Button("Choose Again") { choosing = true }
-                removeButton
-            case let .chosen(url):
-                KnowledgeFolderLabel(url: url, systemImage: "tray.and.arrow.down.fill")
-                state
-                KnowledgeLeftList(left: inbox.left)
-                Button("Import Now") { Task { await server.sync(.importing) } }
-                    .disabled(isImporting)
-                Button("Change") { choosing = true }
-                removeButton
+            if let moving, let job = server.move.job {
+                KnowledgeFolderLabel(url: moving, systemImage: "tray.and.arrow.down.fill")
+                moveProgress(job)
+            } else {
+                chosen
             }
         } header: {
             Text("Inbox")
         } footer: {
-            Text("Everything in this folder is imported into the family’s files, then put in the Trash.")
+            if moving != nil, server.move.job != nil {
+                Text("""
+                    The folder chosen before goes to the server with its subfolders and tags, and what Ohana \
+                    knows of its files stays. Then it is the inbox.
+                    """)
+            } else {
+                Text("Everything in this folder is imported into the family’s files, then put in the Trash.")
+            }
         }
-        .task(id: inbox.revision) {
-            await inbox.load()
-            folder = await inbox.folder.current()
-        }
+        .task(id: inbox.revision) { await refresh() }
+        .onChange(of: server.move.job) { Task { await refresh() } }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { pick($0) }
         .alert("Import everything in “\(picked?.url.lastPathComponent ?? "")”?", isPresented: pickedShown,
                presenting: picked) { picked in
@@ -70,15 +69,44 @@ struct KnowledgeInboxSection: View {
         }
     }
 
-    private var pickedShown: Binding<Bool> {
-        Binding(get: { picked != nil }, set: { if !$0 { picked = nil } })
+    @ViewBuilder private var chosen: some View {
+        switch folder {
+        case .none:
+            Button("Choose Inbox") { choosing = true }
+        case .missing:
+            Label("The inbox can’t be found any more.", systemImage: "folder.badge.questionmark")
+                .foregroundStyle(.orange)
+            Button("Choose Again") { choosing = true }
+            removeButton
+        case let .chosen(url):
+            KnowledgeFolderLabel(url: url, systemImage: "tray.and.arrow.down.fill")
+            state
+            KnowledgeLeftList(left: inbox.left)
+            Button("Change") { choosing = true }
+            removeButton
+        }
     }
 
-    private var isImporting: Bool {
-        switch inbox.phase {
-        case .looking, .importing: true
-        case .idle, .waiting, .failed: false
+    @ViewBuilder private func moveProgress(_ job: FolderMove.Job) -> some View {
+        let move = server.move
+        ProgressView(value: Double(move.done), total: Double(max(job.total, 1))) {
+            Text("Moving to the server")
+        } currentValueLabel: {
+            Text("\(move.done) of \(job.total)")
         }
+        if let waiting = move.waiting {
+            Label(waiting, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+        }
+    }
+
+    private func refresh() async {
+        await inbox.load()
+        folder = await inbox.folder.current()
+        moving = server.move.job == nil ? nil : indexer.folder.state().url
+    }
+
+    private var pickedShown: Binding<Bool> {
+        Binding(get: { picked != nil }, set: { if !$0 { picked = nil } })
     }
 
     private var removeButton: some View {

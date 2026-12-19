@@ -87,13 +87,6 @@ private struct KnowledgeList: View {
     /// The next page's; none for the copy on the device.
     private var cursor: String? { state.isSaved ? nil : state.value?.nextCursor }
 
-    private var running: Bool {
-        switch indexer.phase {
-        case .scanning, .hashing, .uploading: true
-        case .idle, .failed: false
-        }
-    }
-
     /// Something shown waits for the server's worker (its text, or its first card where cards are
     /// made; one written again keeps showing its earlier card, so it's no reason to poll).
     private var waiting: Bool {
@@ -407,15 +400,8 @@ private struct KnowledgeList: View {
                     .buttonStyle(.borderedProminent)
             }
         } else {
-            ContentUnavailableView {
-                Label("Nothing read yet", systemImage: "tray")
-            } actions: {
-                if folder.url != nil, family.knowledgeEditable {
-                    Button("Read Now") { family.indexKnowledge(force: true) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(running)
-                }
-            }
+            // Read by itself: nothing to press.
+            ContentUnavailableView("Nothing read yet", systemImage: "tray")
         }
     }
 

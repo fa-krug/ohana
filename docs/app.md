@@ -211,9 +211,8 @@ The paperclip attaches a scanned letter: the assistant lists its events, tasks a
 you tick which to add.
 
 When a document's text isn't enough (a chart, handwriting, a form's layout), the assistant can
-ask to **look at its pages**. The app sends them as pictures: by itself
-while *Read with the assistant* is on, otherwise after you tap **Send Pages** on the card in the
-chat. Without a page number it sends the whole document (up to 30 pages at a time, fewer for a
+ask to **look at its pages**. The app sends them as pictures by itself (with an older server,
+after you tap **Send Pages** on the card in the chat). Without a page number it sends the whole document (up to 30 pages at a time, fewer for a
 model with a small context window).
 
 Each member keeps their newest 50 chats; starting another deletes the oldest. Editors set the
@@ -236,8 +235,8 @@ deadlines** found in it, ticked and editable: *Done* adds the events to the fami
 the tasks and deadlines to Reminders. Receipts scanned in Finance can be kept as PDFs the same
 way.
 
-Without a connection the scan waits on the device and is sent later, even if you quit the app
-(*Settings → Knowledge* lists *Scans to send*). Viewers, and everyone on a server without the
+Without a connection the scan waits on the device and is sent later, even if you quit the app.
+Viewers, and everyone on a server without the
 knowledge base, pick a folder on the device instead.
 
 ## Knowledge base
@@ -261,8 +260,7 @@ Subfolders keep their names and become folders in Ohana. The same file twice is 
 another file has the name already, the new one gets a number.
 
 **When it imports:** on the **Mac** as files arrive, as long as Ohana is running. On **iPhone and
-iPad** when you open Ohana, and now and then in the background (iOS decides when). *Import Now*
-does it right away.
+iPad** when you open Ohana, and now and then in the background (iOS decides when).
 
 **What stays in the folder:** hidden files, empty files and unfinished downloads are left alone.
 *Files that stayed* lists the rest with the reason: files over 100 MB, packages of several files
@@ -283,25 +281,22 @@ Reviewed* (press and hold, or swipe right) takes the mark away without opening t
 
 ### Moving from a linked folder
 
-If your family used a shared iCloud folder for Knowledge before, it keeps working until an editor
-moves it. *Settings → Knowledge → Linked Folder → Move to the Server* sends all its files to the
-server, once. Each original goes to the Trash after the server has confirmed it. The documents
-keep their summaries and tags, and answers in old chats still find them.
+If your family used a shared iCloud folder for Knowledge before, an editor's device that has it
+linked **moves it to the server by itself**, once: every file, in subfolders too, with its folders
+and tags. The documents keep their text, summaries and tags (nothing is read again), and answers in
+old chats still find them. Each original goes to the Trash after the server has confirmed it. While
+it runs, *Settings → Knowledge → Inbox* shows the folder with *Moving to the server*; it goes on by
+itself after a lost connection or a restart. If another device is already moving the folder, it is
+left to that one.
 
-Before you start:
+When nothing more can be moved, the folder becomes that device's **inbox** (unless one was chosen
+already): what stayed in it is listed with the reason and imported later, like anything you put in.
 
-- **The shared folder empties for everyone who has it.** Tell the others. One device does it for
-  the whole family.
+- **The shared folder empties for everyone who has it.** Tell the others.
 - **Set up the server's backup first** ([how](/self-hosting#backup-to-s3-compatible-storage)).
-  From now on the server has the only copy. *Server backup* in Settings → Knowledge must not say
-  *Not set up* or *Failed*.
-- **Don't empty the Trash right away.** While the import isn't completely in the server's backup, Settings →
-  Knowledge says *Not fully backed up yet: keep the Trash*; that takes about an hour. Once it says
-  *Backed up*, open a few documents, then empty the Trash.
-
-You can **Stop** and **Continue** at any time, and it goes on by itself after a lost connection.
-What can't be moved stays in the folder and is listed with the reason. The empty folder stays
-where it is; delete it when you like.
+  From now on the server has the only copy.
+- **Don't empty the Trash right away.** Wait until the server's backup has run (an administrator
+  sees it in *Settings → Administration → Server → Backup*), open a few documents, then empty the Trash.
 
 ### Finder and the Files app
 
@@ -342,14 +337,16 @@ and restore versions as well.
 An editor's device reads the text of every document, so it can be found. Files that came from
 elsewhere (Finder, another device) are read by the next editor's device that has Ohana open. Scans
 without text are read too: a page lying on its side is turned first, and tables (a timetable, say)
-keep their rows and columns. By default that's all: the documents are read on your devices only.
+keep their rows and columns. A file no device can read (a Numbers or Pages file, a ZIP, a locked
+PDF, a scan without recognisable text) is known by its name, folder and tags, so search and the
+assistant still find it. What only a Mac reads (Word, OpenDocument) waits for an editor's Mac.
 
-With the assistant set up, *Read with the assistant* in Settings → Knowledge has the family's AI
-read them too. It writes each document's summary, its facts and search words (so a timetable is
-found as "Stundenplan" or "Schulschluss"), and every page of PDFs and pictures goes to it as an
-image, which it writes out, handwriting and tables too. Turned on, it goes through every document
-once. *Read Now* reads what's new, *Read All* (it asks first) everything again, with one request
-to your AI provider for each summary. A lost connection or closing the app only pauses it.
+With the assistant set up, the family's AI reads them too, by itself: it writes each document's
+summary, its facts and search words (so a timetable is found as "Stundenplan" or "Schulschluss"),
+and every page of PDFs and pictures goes to it as an image, which it writes out, handwriting and
+tables too. That is one request to your AI provider for each summary and each page. A lost
+connection or closing the app only pauses it. *Settings → Knowledge → On the Server* shows how many
+files there are, how many are new and how many are still being read.
 
 ### The documents
 
@@ -383,7 +380,8 @@ original at its page or show the document; the search tab finds documents as wel
 A server from before this feature doesn't keep files. The app then works with a **linked folder**
 as before: choose the family's folder (usually in iCloud Drive) in Settings → Knowledge on each
 device; the files stay there, only their text goes to the server, and scans are saved into it.
-Once the server is updated, *Move to the Server* appears.
+Once the server is updated, the folder moves to it by itself (see
+[Moving from a linked folder](#moving-from-a-linked-folder)).
 
 ## Recipes from the web
 

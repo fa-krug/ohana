@@ -12,7 +12,7 @@ connect it to. If you turn on notifications in the app, they pass through our pu
 so we can't read them. The relay also tells your devices *that* files of your family changed, never
 which files or whose.
 
-*Last updated: 17 December 2026*
+*Last updated: 19 December 2026*
 
 ## Who is responsible
 
@@ -302,7 +302,9 @@ there when an editor of the family
 - chooses an **inbox** on a device (*Settings → Knowledge → Inbox*): every file in that folder, and
   every file that arrives there later, is sent to your server without asking again, whatever its
   type, except what the app can't take (files over 100 MB, for example),
-- moves a folder linked earlier with **Move to the Server**,
+- had a folder **linked earlier** on a device: once your server keeps files, the app moves that
+  folder's files (subfolders, folder names and tags included) to your server by itself, without
+  asking, and then uses the folder as that device's inbox,
 - keeps a **scanned letter or receipt** as a PDF,
 - adds or changes files in the family's place in **Finder or the Files app**, or
 - has the **assistant** write a note.
@@ -311,7 +313,9 @@ With each file go its name, its place in the folders, its size, date, tags and a
 (SHA-256). The files' **text** is read on an editor's device (Apple's PDF and text recognition) and
 sent to your server too, so the family can search it. For a file that is only on the server, the
 app loads it onto the device for this and deletes that copy afterwards. Documents are shown to all
-members of the family; editors can leave one out, which hides it from the viewers.
+members of the family; editors can leave one out, which hides it from the viewers. For a file no
+device can read (a Numbers file, a ZIP, a locked PDF), the app sends a text made of its name, its
+folders and its tags instead.
 
 **Your originals:** once your server has confirmed that it has a file of the inbox or of the moved
 folder, the app puts the original in the **Trash** (in iCloud Drive: *Recently Deleted*). The app
@@ -374,24 +378,28 @@ your files ([Apple's privacy policy](https://www.apple.com/legal/privacy/)).
 
 ### Documents and the assistant
 
-If the family set up the assistant, the server may send a document's text to the AI provider your
-family set up to answer questions about it, and, while *Read with the assistant* is on, to
-summarise it. The assistant can also list your family's documents and folders (their names, tags
-and dates, and who wrote a file's versions) and, when an editor asks it to, file them, bring back an
-earlier version or write notes.
+Wherever the family set up the assistant's AI (and the assistant is turned on on your server), your
+server sends **each document's text** to the AI provider your family set up, **automatically**:
+to write the document's summary, search words and the values it reports, and to answer questions
+about it. There is no switch to turn this off for the knowledge base; a family that doesn't want
+it doesn't set up the assistant's AI.
 
-Pages go to the AI provider as **images** only in these cases:
+The assistant can also list your family's documents and folders (their names, tags and dates, and
+who wrote a file's versions) and, when an editor asks it to, file them, bring back an earlier
+version or write notes.
 
-- When an editor turns on *Read with the assistant* (off by default), the pages of PDFs and
-  pictures among the family's documents are sent to your server as images, and from there to the AI
-  provider your family set up, which writes out their text; *Read Again with the Assistant* on a
-  document does the same for every page of that document. Your server deletes each image as soon as
+Pages go to the AI provider as **images** in these cases:
+
+- Wherever the family set up the assistant's AI, an editor's device sends **every page of the PDFs
+  and pictures** among the family's documents to your server as an image, automatically, and from
+  there it goes to the AI provider your family set up, which writes out its text; *Read Again with
+  the Assistant* on a document does the same for every page of that document. Your server deletes each image as soon as
   its text is written (or reading it failed), at the latest after 7 days.
 - In a chat, the assistant may ask to look at pages of one document (a chart or handwriting its
   text doesn't hold): the device you chat on makes **images** of them, from the file on the server
   or in the linked folder, and sends them to your server, which passes them to that AI provider
-  with the chat. While *Read with the assistant* is on this happens without asking; otherwise only
-  after you tap *Send Pages*. Your server keeps these images with the chat and deletes them with
+  with the chat. This happens without asking (with an older server, only after you tap
+  *Send Pages*). Your server keeps these images with the chat and deletes them with
   it.
 
 ### Demo mode

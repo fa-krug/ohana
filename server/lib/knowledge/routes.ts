@@ -4,10 +4,10 @@
 //
 // GET   /knowledge/folder                      {folder: {id, createdAt, lastManifestAt, lastManifestDevice, aiScans} | null}
 // POST  /knowledge/folder                      {replace?} → {folder} (201 when this made it; replace: a new one, the old one's documents gone)
-// PATCH /knowledge/folder                      {aiScans} → {folder} (404 without one; off: the waiting scans not asked for go)
+// PATCH /knowledge/folder                      {aiScans} → {folder} (404 without one; for older apps: `aiScans` stays on, always)
 // GET  /knowledge/status                       {folder | null, counts: {pending, ready, failed, missing, excluded}, chunks, cards, cardCounts, scans, aiScans, working,
 //                                                files: {count, bytes, trashed, unread, new}, backup: {configured, lastAt, databaseAt, pending, error}}
-// POST /knowledge/cards                        {all?} → 202 {queued, cardCounts} (cards written again: the older ones and failed, or all; 409 while none are made: without the family's AI or with `aiScans` off)
+// POST /knowledge/cards                        {all?} → 202 {queued, cardCounts} (cards written again: the older ones and failed, or all; 409 while none are made: without the family's AI)
 // POST /knowledge/manifest                     {folderId, device?, files: [{path, size, mtime, hash | null, tags, reader?}]} → {upload: [path]}
 // PUT  /knowledge/documents                    {folderId, path, hash, size, mtime, tags, reader?, reread?, scansChecked?, pages: [text]} → 202 {id, status}
 // PUT  /knowledge/documents/{id}/pages/{page}/scan?hash=&force=   (image/jpeg) → 202 {page, status} (scans.ts)
@@ -42,7 +42,7 @@ import {
 } from "./documents";
 import { filesStatus } from "./files/items";
 import { handleFiles } from "./files/routes";
-import { ensureFolder, folderDto, getFolder, replaceFolder, requireFolder, setAiScans } from "./folders";
+import { ensureFolder, folderDto, getFolder, replaceFolder, requireFolder, keepAiScans } from "./folders";
 import { cleanFileInfo, cleanFolderFilter, readLimitedBody } from "./input";
 import { applyManifest, cleanDevice, cleanManifestFiles } from "./manifest";
 import { putPageScan, scansEnabled } from "./scans";
@@ -136,13 +136,13 @@ async function createFolderRoute(ctx: Ctx, familyId: string): Promise<Response> 
   return json({ folder: folderDto(folder) }, created ? 201 : 200);
 }
 
-/** The family's settings of the folder: `aiScans` (the assistant reads the knowledge base: the
- *  documents' summaries and keywords are written, every page of PDFs and images goes to the family's
- *  AI). */
+/** The switch of older apps, `aiScans` (the assistant reads the knowledge base: the documents'
+ *  summaries and keywords are written, every page of PDFs and images goes to the family's AI): it is
+ *  always on now, so either answer leaves it on. */
 async function patchFolderRoute(ctx: Ctx, familyId: string): Promise<Response> {
   const body = await readLimitedBody(ctx.req, 10_000);
   if (typeof body.aiScans !== "boolean") throw new HttpError(400, "aiScans must be true or false");
-  return json({ folder: folderDto(setAiScans(ctx.db, familyId, body.aiScans)) });
+  return json({ folder: folderDto(keepAiScans(ctx.db, familyId)) });
 }
 
 /** The settings screen's view: the folder (with the last manifest), documents by status, chunks,
@@ -155,6 +155,7 @@ async function statusRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise
   const { counts, chunks } = countDocuments(ctx.db, familyId);
   const cards = cardsOn(ctx.db, familyId);
   const scans = scansEnabled(ctx.db, familyId);
+  // Always on once the family has a folder (migration 0048); none yet: nothing to read.
   const aiScans = folder?.aiScans ?? false;
   return json({
     folder: folder ? folderDto(folder) : null,

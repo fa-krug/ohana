@@ -15,6 +15,8 @@ nonisolated final class ImportServer: @unchecked Sendable {
         var trashed = false
         var pages: [String]?
         var checked = false
+        /// A document the linked folder's file had took it over (text, summary): not unread.
+        var adopted = false
 
         var hash: String { ImportServer.sha(data) }
         var name: String { path.split(separator: "/").last.map(String.init) ?? path }
@@ -38,6 +40,7 @@ nonisolated final class ImportServer: @unchecked Sendable {
     private var log: [Request] = []
     private var next = 1
     private var isOffline = false
+    private var readBefore: Set<String> = []
     private var scripted: [String: [(status: Int, body: String)]] = [:]
     private var hooks: [String: @Sendable () -> Void] = [:]
     private var fixed: [String: String] = [
@@ -69,6 +72,9 @@ nonisolated final class ImportServer: @unchecked Sendable {
     /// Runs before `line` is answered.
     func before(_ line: String, _ hook: (@Sendable () -> Void)?) { lock.withLock { hooks[line] = hook } }
     func always(_ path: String, _ body: String) { lock.withLock { fixed[path] = body } }
+    /// The knowledge base has a document of a linked folder with these contents (read before): a file
+    /// of the folder's move takes it over, as the server does.
+    func knows(_ text: String) { _ = lock.withLock { readBefore.insert(Self.sha(Data(text.utf8))) } }
 
     @discardableResult
     func add(_ path: String, _ text: String) -> String {
@@ -115,7 +121,7 @@ nonisolated final class ImportServer: @unchecked Sendable {
         case ("PUT", "upload"):
             return upload(query, body)
         case ("GET", "unread"):
-            return (200, encode(["items": nodes.filter { $0.pages == nil && !$0.trashed }.map(json)]))
+            return (200, encode(["items": nodes.filter { $0.pages == nil && !$0.adopted && !$0.trashed }.map(json)]))
         case (_, "items"):
             return itemRoute(method, Array(parts.dropFirst()), body)
         default:
@@ -136,6 +142,7 @@ nonisolated final class ImportServer: @unchecked Sendable {
             node.source = query["source"]
             node.isNew = query["source"] == "inbox"
             node.tags = (try? JSONDecoder().decode([String].self, from: Data((query["tags"] ?? "[]").utf8))) ?? []
+            node.adopted = readBefore.contains(node.hash)
         }
         return (201, encode(["item": json(nodes[nodes.count - 1]), "duplicate": false]))
     }

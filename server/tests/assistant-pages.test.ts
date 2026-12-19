@@ -185,13 +185,14 @@ describe("view_knowledge_pages: who gets it", () => {
         hash: `hash-${pdf.id}`,
         pages: [1, 2, 3],
         total: 3,
-        auto: false,
+        auto: true,
       },
     });
     expect((await tool(ctx, { documentId: photo.id, pages: ["1"] })).pages).toMatchObject({ pages: [1], total: 1 });
-    // The family's switch: the app sends without asking.
+    // A folder from before migration 0048 with the family's switch off: the app asks first.
+    t.db.update(kbFolders).set({ aiScans: false }).where(eq(kbFolders.id, pdf.folderId)).run();
+    expect((await tool(ctx, { documentId: pdf.id, pages: ["2"] })).pages).toMatchObject({ pages: [2], auto: false });
     t.db.update(kbFolders).set({ aiScans: true }).where(eq(kbFolders.id, pdf.folderId)).run();
-    expect((await tool(ctx, { documentId: pdf.id, pages: ["2"] })).pages).toMatchObject({ pages: [2], auto: true });
     // A small context window: fewer pages at a time.
     expect((await tool(toolCtx(t, pdf.folderId, 8000), { documentId: pdf.id })).pages.pages).toEqual([1]);
 
@@ -227,7 +228,7 @@ describe("the pages in a chat", () => {
       hash: `hash-${doc.id}`,
       pages: [1, 2],
       total: 3,
-      auto: false,
+      auto: true,
     });
     expect(String(net.aiBody.messages[0].content)).toContain("view_knowledge_pages shows you pages");
 
