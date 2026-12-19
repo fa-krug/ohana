@@ -37,7 +37,7 @@ struct ServerSettingsView: View {
                 Text(message)
             } actions: {
                 Button("Try again") { Task { await store.load() } }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
             }
         case .loaded:
             ServerSettingsForm(store: store)

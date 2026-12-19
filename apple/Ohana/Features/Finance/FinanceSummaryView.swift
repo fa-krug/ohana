@@ -167,49 +167,60 @@ struct FinanceComparisonCard: View {
             (String(localized: "Expenses by category"), categoryRows(columns, income: false)),
             (String(localized: "Income by category"), categoryRows(columns, income: true)),
         ].filter { !$0.1.isEmpty }
-        ScrollView(.horizontal) {
-            Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 6) {
-                GridRow {
-                    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                    ForEach(Array(comparisons.enumerated()), id: \.offset) { i, c in
-                        VStack(alignment: .trailing, spacing: 1) {
-                            Text(c.key.title).font(.subheadline.weight(.semibold))
-                                .foregroundStyle(i == 0 ? .primary : .secondary)
-                            Text(c.detail ?? String(localized: "nothing to compare yet"))
-                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                        }
+        // Where the columns fit, the names take the card's room and the amounts sit at its right
+        // edge (a few columns were a narrow strip at the left of a wide card); else it scrolls.
+        ViewThatFits(in: .horizontal) {
+            grid(comparisons, columns: columns, groups: groups, labelWidth: .infinity)
+            ScrollView(.horizontal) {
+                grid(comparisons, columns: columns, groups: groups, labelWidth: 180)
+            }
+            .scrollIndicators(.hidden)
+        }
+        if columns.count > 1, columns.first.flatMap({ $0 }) != nil {
+            let first = comparisons[0].key.title
+            Text("Ø = average of the completed months. The percentages show how “\(first)” differs from each column.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func grid(_ comparisons: [FinanceComparison], columns: [Values?], groups: [(String?, [Row])],
+                      labelWidth: CGFloat) -> some View {
+        Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 6) {
+            GridRow {
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                ForEach(Array(comparisons.enumerated()), id: \.offset) { index, comparison in
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(comparison.key.title).font(.subheadline.weight(.semibold))
+                            .foregroundStyle(index == 0 ? .primary : .secondary)
+                        Text(comparison.detail ?? String(localized: "nothing to compare yet"))
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                    Divider().gridCellUnsizedAxes(.horizontal)
-                    if let title = group.0 {
-                        GridRow {
-                            Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                                .gridCellColumns(columns.count + 1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+            }
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                Divider().gridCellUnsizedAxes(.horizontal)
+                if let title = group.0 {
+                    GridRow {
+                        Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            .gridCellColumns(columns.count + 1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    ForEach(group.1) { row in
-                        GridRow(alignment: .top) {
-                            rowLabel(row)
-                                .frame(maxWidth: 180, alignment: .leading)
-                                .gridColumnAlignment(.leading)
-                            ForEach(Array(columns.enumerated()), id: \.offset) { i, v in
-                                cell(row, value: v.map(row.get), current: columns.first.flatMap { $0 }.map(row.get), first: i == 0,
-                                     firstTitle: comparisons[0].key.title)
-                            }
+                }
+                ForEach(group.1) { row in
+                    GridRow(alignment: .top) {
+                        rowLabel(row)
+                            .frame(maxWidth: labelWidth, alignment: .leading)
+                            .gridColumnAlignment(.leading)
+                        ForEach(Array(columns.enumerated()), id: \.offset) { index, value in
+                            cell(row, value: value.map(row.get), current: columns.first.flatMap { $0 }.map(row.get),
+                                 first: index == 0, firstTitle: comparisons[0].key.title)
                         }
                     }
                 }
             }
-            .padding(.vertical, 2)
         }
-        .scrollIndicators(.hidden)
-        if columns.count > 1, columns.first.flatMap({ $0 }) != nil {
-            Text("Ø = average of the completed months. The percentages show how “\(comparisons[0].key.title)” differs from each column.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        .padding(.vertical, 2)
     }
 
     /// The row's name; a category's opens its payees, income and expenses their transactions.

@@ -30,7 +30,9 @@ struct FamilySwitcher: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
             .contentShape(.rect(cornerRadius: 16))
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+            // A quiet fill, not glass: the sidebar is glass already, and glass on glass is what
+            // Apple's design asks to avoid.
+            .background(.fill.quaternary, in: .rect(cornerRadius: 16))
         }
         // The label as it is, not a pop-up button (the Mac).
         .menuStyle(.button)

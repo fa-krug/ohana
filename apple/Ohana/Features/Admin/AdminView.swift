@@ -118,13 +118,20 @@ struct AdminUsersView: View {
             HStack(spacing: 12) {
                 AdminInitials(name: user.displayName, tint: user.isAdmin ? .ohana : .secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(isSelf ? String(localized: "\(user.displayName) (you)") : user.displayName)
-                        .fontWeight(.medium)
-                        .lineLimit(2)
-                    if user.isAdmin {
-                        Text("Admin")
-                            .font(.caption2.weight(.semibold))
-                            .chip(tint: .ohana)
+                    // The badge beside the name, not a line of its own between name and email.
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(isSelf ? String(localized: "\(user.displayName) (you)") : user.displayName)
+                            .fontWeight(.medium)
+                            .lineLimit(2)
+                        if user.isAdmin {
+                            Text("Admin")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.ohana)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.ohana.opacity(0.18), in: .capsule)
+                                .fixedSize()
+                        }
                     }
                     if !user.name.isEmpty {
                         Text(user.email).font(.caption).foregroundStyle(.secondary).lineLimit(2)

@@ -397,7 +397,7 @@ private struct KnowledgeList: View {
                 Text("Choose the family’s folder of letters and papers on this device: Ohana reads it and keeps its text, never the files.")
             } actions: {
                 Button("Choose Folder") { family.open(.settings(.knowledge)) }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
             }
         } else {
             // Read by itself: nothing to press.
@@ -408,12 +408,12 @@ private struct KnowledgeList: View {
     // MARK: Filters
 
     /// The list's column (and its filter bar's) on a wide window.
-    static let columnWidth: CGFloat = 680
+    nonisolated static let columnWidth: CGFloat = 680
     /// The tags' column beside the list.
-    static let tagColumnWidth: CGFloat = 220
+    nonisolated static let tagColumnWidth: CGFloat = 220
     /// From this page width on the tags are a column beside the list: the list keeps its column
     /// and a margin on each side.
-    static let tagColumnFrom: CGFloat = columnWidth + tagColumnWidth + 48
+    nonisolated static let tagColumnFrom: CGFloat = columnWidth + tagColumnWidth + 48
 
     private var filterBar: some View {
         ScrollView(.horizontal) {
@@ -705,7 +705,7 @@ private struct KnowledgeNoFiles: View {
         } actions: {
             if family.knowledgeEditable {
                 Button("Choose Inbox") { family.open(.settings(.knowledge)) }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
             }
         }
     }

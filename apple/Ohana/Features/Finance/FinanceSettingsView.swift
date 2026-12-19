@@ -55,7 +55,7 @@ struct FinanceSettingsForm: View {
                 } description: {
                     Text(error)
                 } actions: {
-                    Button("Try again") { Task { await store.loadOverview() } }.buttonStyle(.glassProminent)
+                    Button("Try again") { Task { await store.loadOverview() } }.buttonStyle(.borderedProminent)
                 }
             } else {
                 PageLoadingView()

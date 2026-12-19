@@ -204,6 +204,8 @@ struct FinanceStatTiles: View {
                  hint: income > 0 ? String(localized: "\(Int((Double(net) / Double(income) * 100).rounded())) % left") : nil,
                  kind: .all)
         }
+        // The tiles as tall as the tallest (the net's has a line more).
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
@@ -227,7 +229,7 @@ struct FinanceStatTiles: View {
                 Text(hint).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .combine)
         let card = Group {
             if inline { content } else { content.contentCard(cornerRadius: 18, padding: 12) }

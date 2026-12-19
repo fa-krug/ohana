@@ -129,7 +129,9 @@ struct RecipeListView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 320)
+            // Leading, in line with the cards (the Mac's picker keeps its own width and sat in
+            // the middle of the 320 pt frame).
+            .frame(maxWidth: 320, alignment: .leading)
             Spacer(minLength: 0)
         }
         .padding(.top, 4)
@@ -144,7 +146,7 @@ struct RecipeListView: View {
                 Text(error)
             } actions: {
                 Button("Try again") { Task { await model.reload(family.api, key) } }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
             }
             .padding(.top, 40)
         } else if model.loadedQuery == nil {
@@ -168,7 +170,7 @@ struct RecipeListView: View {
                 } actions: {
                     if family.canEdit {
                         Button("Add your first recipe", systemImage: "plus") { creating = true }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.borderedProminent)
                         if ai.generate {
                             Button("Generate with AI", systemImage: "sparkles") { generating = true }
                                 .buttonStyle(.bordered)
@@ -182,7 +184,8 @@ struct RecipeListView: View {
         } else {
             // Cards grow with the text size, up to one column on a phone.
             let width = min(cardWidth, 320)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width * 1.7), spacing: 16)], spacing: 16) {
+            let column = GridItem(.adaptive(minimum: width, maximum: width * 1.7), spacing: 16, alignment: .top)
+            LazyVGrid(columns: [column], spacing: 16) {
                 ForEach(importCards) { job in
                     RecipeImportCard(job: job, canEdit: family.canEdit,
                                      retry: { Task { await imports.retry(job, family) } },
@@ -348,6 +351,8 @@ struct RecipeCard: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // As tall as the row's tallest card: two rows of tags made one card stick out.
+        .frame(maxHeight: .infinity, alignment: .top)
         .contentCard(cornerRadius: 22, padding: 0)
         .clipShape(.rect(cornerRadius: 22))
         .contentShape(.rect(cornerRadius: 22))

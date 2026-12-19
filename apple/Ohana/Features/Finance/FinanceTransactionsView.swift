@@ -85,7 +85,7 @@ struct FinanceTransactionsView: View {
             } description: {
                 Text(error)
             } actions: {
-                Button("Try again") { Task { await store.reloadAll() } }.buttonStyle(.glassProminent)
+                Button("Try again") { Task { await store.reloadAll() } }.buttonStyle(.borderedProminent)
             }
         } else {
             PageLoadingView()

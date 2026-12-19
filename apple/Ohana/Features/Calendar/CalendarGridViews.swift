@@ -316,7 +316,7 @@ struct CalendarYearGrid: View {
     static let space = "calendar-year"
 
     /// Cells at least this wide show their weekday letter.
-    static let weekdayCellWidth: CGFloat = 30
+    nonisolated static let weekdayCellWidth: CGFloat = 30
 
     /// The vertical scroll view's id of a month's row.
     static func rowID(_ month: Int) -> String { "calendar-year-month-\(month)" }

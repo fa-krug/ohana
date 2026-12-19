@@ -54,10 +54,10 @@ struct ChoresAllView: View {
             } actions: {
                 if filter != .everyone {
                     Button("Show Everyone’s") { filter = .everyone }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
                 } else if canEdit {
                     Button("New Chore", systemImage: "plus") { editing = .new }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                 }
             }
         } else {
