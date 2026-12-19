@@ -294,35 +294,52 @@ private struct KnowledgeList: View {
         LoadStateView(state: state, retry: { await refresh(full: true) }) { _ in
             content
         }
-        .safeAreaBar(edge: .top) {
-            if showsFilters, hasChips { filterBar }
+    }
+
+    /// The chips' bar over `view`, only once it has chips, never empty at first: a `safeAreaBar`
+    /// whose content was empty when the page was built stayed empty once the documents (or the
+    /// members and tags) came in, until a pushed page went back.
+    @ViewBuilder
+    private func withFilterBar(_ view: some View) -> some View {
+        if hasChips {
+            view.safeAreaBar(edge: .top) { filterBar }
+        } else {
+            view
         }
     }
 
     @ViewBuilder
     private var content: some View {
         if documents.isEmpty {
-            emptyState
-        } else {
-            List {
-                ForEach(documents) { document in
-                    documentLink(document)
-                }
-                if let cursor {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .task(id: cursor) { await loadMore(after: cursor) }
-                }
+            if query.isFiltered {
+                withFilterBar(emptyState)
+            } else {
+                emptyState
             }
-            #if os(iOS)
-            .listStyle(.insetGrouped)
-            #else
-            .listStyle(.inset)
-            #endif
-            .readableWidth(Self.columnWidth)
-            .refreshable { await refresh(full: true) }
+        } else {
+            withFilterBar(documentList)
         }
+    }
+
+    private var documentList: some View {
+        List {
+            ForEach(documents) { document in
+                documentLink(document)
+            }
+            if let cursor {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .task(id: cursor) { await loadMore(after: cursor) }
+            }
+        }
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        #else
+        .listStyle(.inset)
+        #endif
+        .readableWidth(Self.columnWidth)
+        .refreshable { await refresh(full: true) }
     }
 
     /// A row opening its document. On the Mac a `NavigationLink` in a `List` only follows the
