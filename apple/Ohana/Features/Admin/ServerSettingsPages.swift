@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Administration → Server → Modules: a switch per module the server can turn off (never the
+/// Administration → Modules: a switch per module the server can turn off (never the
 /// calendar). Turning one off asks first; the app then asks the server which modules it has.
 struct ServerModulesView: View {
     let store: ServerSettingsStore
@@ -54,7 +54,7 @@ struct ServerModulesView: View {
     }
 }
 
-/// Administration → Server → Time and notifications: the server's time zone, when the daily
+/// Administration → Time and notifications: the server's time zone, when the daily
 /// notifications and the week ahead go out, and whether event locations are looked up.
 struct ServerTimeView: View {
     let store: ServerSettingsStore
@@ -153,22 +153,24 @@ struct ServerTimeZonePicker: View {
     }
 }
 
-/// Administration → Server → Services: the push relay, the holidays' source, the AI on the local
+/// Administration → Services: the push relay, the holidays' source, the AI on the local
 /// network and the passkeys' name.
 struct ServerServicesView: View {
     let store: ServerSettingsStore
-    @State private var pushMore = false
-    @State private var holidaysMore = false
 
     var body: some View {
         Form {
             if store.draft.string(.pushRelayUrl) != nil {
                 ServerServiceSection(title: "Push notifications", path: .pushRelayUrl, store: store,
-                                     fallback: "https://ohana-push.fa-krug.de", more: $pushMore)
+                                     fallback: "https://ohana-push.fa-krug.de") {
+                    Text("Notifications reach the app through this relay.")
+                }
             }
             if store.draft.string(.holidaysUrl) != nil {
                 ServerServiceSection(title: "Public holidays", path: .holidaysUrl, store: store,
-                                     fallback: "https://openholidaysapi.org", more: $holidaysMore)
+                                     fallback: "https://openholidaysapi.org") {
+                    Text("Public and school holidays for the families’ calendars.")
+                }
             }
             if store.draft.bool(.aiAllowPrivateEndpoint) != nil {
                 Section {
@@ -181,7 +183,7 @@ struct ServerServicesView: View {
             }
             if store.draft.string(.rpName) != nil {
                 Section {
-                    ServerTextField(title: "Name of the passkeys", path: .rpName, store: store)
+                    ServerTextField(title: "Passkey name", path: .rpName, store: store)
                 } footer: {
                     Text("What password managers show beside the passkeys.")
                 }
@@ -196,32 +198,109 @@ struct ServerServicesView: View {
     }
 }
 
-/// A service at an address: on (its address) or off (""); the address under More.
-private struct ServerServiceSection: View {
+/// A service at an address: on (its address) or off (""). On, a row with the address's host opens
+/// a page to change it: a field beside its label had no room for an address.
+private struct ServerServiceSection<Footer: View>: View {
     let title: LocalizedStringKey
     let path: ServerSettingPath
     let store: ServerSettingsStore
     let fallback: String
-    @Binding var more: Bool
+    @ViewBuilder var footer: () -> Footer
 
-    private var isOn: Bool { !(store.draft.string(path) ?? "").isEmpty }
+    private var address: String { store.draft.string(path) ?? "" }
+    private var isOn: Bool { !address.isEmpty }
+    private var preset: String {
+        store.defaults.string(path).flatMap { $0.isEmpty ? nil : $0 } ?? fallback
+    }
 
     var body: some View {
         Section {
             Toggle(title, isOn: Binding { isOn } set: { turnOn in
-                let preset = store.defaults.string(path).flatMap { $0.isEmpty ? nil : $0 } ?? fallback
                 store.set(path, .string(turnOn ? preset : ""))
             })
             if isOn {
-                DisclosureGroup("More", isExpanded: $more) {
-                    ServerTextField(title: "Address", path: path, store: store, isURL: true)
+                NavigationLink {
+                    ServerServiceAddressView(title: title, path: path, store: store, preset: preset)
+                } label: {
+                    LabeledContent("Address") {
+                        Text(verbatim: Self.host(address)).lineLimit(1).truncationMode(.middle)
+                    }
                 }
+                ServerFieldError(store: store, path: path)
             }
+        } footer: {
+            footer()
         }
+    }
+
+    /// "ohana-push.fa-krug.de" for "https://ohana-push.fa-krug.de/"; the host's port if it has one.
+    static func host(_ address: String) -> String {
+        guard let url = URL(string: address), let host = url.host(percentEncoded: false) else { return address }
+        return url.port.map { "\(host):\($0)" } ?? host
     }
 }
 
-/// Administration → Server → Advanced: the workers' tuning values, each with a way back to its default.
+/// A service's address, the whole width of the page. Saved when the field is left, Return or the
+/// page closed; empty puts the saved one back (the switch turns a service off).
+private struct ServerServiceAddressView: View {
+    let title: LocalizedStringKey
+    let path: ServerSettingPath
+    let store: ServerSettingsStore
+    let preset: String
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private var stored: String { store.draft.string(path) ?? "" }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Address", text: $text, prompt: Text(verbatim: preset))
+                    .labelsHidden()
+                    .focused($focused)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    #endif
+                    .submitLabel(.done)
+                    .onSubmit(save)
+                ServerFieldError(store: store, path: path)
+            } header: {
+                Text("Address")
+            }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines) != preset {
+                Section {
+                    Button("Reset to Default") {
+                        text = preset
+                        save()
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .readableWidth()
+        .navigationTitle(title)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .onChange(of: stored, initial: true) { if !focused { text = stored } }
+        .onChange(of: focused) { if !focused { save() } }
+        .onDisappear(perform: save)
+    }
+
+    private func save() {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            text = stored
+            return
+        }
+        guard trimmed != stored else { return }
+        store.set(path, string: trimmed, when: .now)
+    }
+}
+
+/// Administration → Advanced: the workers' tuning values, each with a way back to its default.
 struct ServerAdvancedView: View {
     let store: ServerSettingsStore
 

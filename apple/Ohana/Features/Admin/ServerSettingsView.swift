@@ -1,93 +1,100 @@
 import SwiftUI
 
-/// Administration → Server: what used to be the server's environment, for administrators. Its
-/// pages (backup, modules, time and notifications, services, advanced) share one store.
+/// Settings → Administration → Server: what used to be the server's environment, for
+/// administrators. Its pages share one store.
 struct ServerSettingsView: View {
     @Environment(AppModel.self) private var app
     @State private var store: ServerSettingsStore?
 
     var body: some View {
-        Group {
+        Form {
             if let store {
-                content(store)
-            } else {
-                PageLoadingView()
+                ServerSettingsSections(store: store)
             }
         }
+        .formStyle(.grouped)
+        .readableWidth()
+        .navigationTitle("Server")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .refreshable { await store?.load() }
         .task {
-            if store == nil, let client = app.client {
+            if store == nil, ServerSettingsAccess.isShown(account: app.me, isDemo: app.isDemo),
+               let client = app.client {
                 store = ServerSettingsStore(client: client, serverInfoChanged: { [app] in await app.refresh() })
             }
             await store?.load()
         }
     }
-
-    @ViewBuilder
-    private func content(_ store: ServerSettingsStore) -> some View {
-        switch store.phase {
-        case .loading:
-            PageLoadingView()
-        case .tooOld:
-            ContentUnavailableView("Update the server", systemImage: "server.rack",
-                                   description: Text("This server is too old to change its settings in the app."))
-        case let .failed(message):
-            ContentUnavailableView {
-                Label("Couldn’t load", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try again") { Task { await store.load() } }
-                    .buttonStyle(.borderedProminent)
-            }
-        case .loaded:
-            ServerSettingsForm(store: store)
-        }
-    }
 }
 
-private struct ServerSettingsForm: View {
+/// The server page's sections: backup, modules, time and notifications, services, advanced. Their pages share
+/// one store; while it loads, fails or the server is too old for it, one row says so.
+struct ServerSettingsSections: View {
     let store: ServerSettingsStore
 
     var body: some View {
-        Form {
+        switch store.phase {
+        case .loading:
             Section {
-                NavigationLink {
-                    ServerBackupView(store: store)
-                } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Backup")
-                            if let summary = ServerBackupSummary(backup: store.backup) {
-                                Text(summary.text)
-                                    .font(.caption)
-                                    .foregroundStyle(summary.isProblem ? .orange : .secondary)
-                            }
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        case .tooOld:
+            Section {
+                Label("Update the server", systemImage: "server.rack")
+            } footer: {
+                Text("This server is too old to change its settings in the app.")
+            }
+        case let .failed(message):
+            Section {
+                Button("Try again") { Task { await store.load() } }
+            } header: {
+                Text("Couldn’t load")
+            } footer: {
+                Text(message)
+            }
+        case .loaded:
+            loaded
+        }
+    }
+
+    @ViewBuilder
+    private var loaded: some View {
+        Section {
+            NavigationLink {
+                ServerBackupView(store: store)
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Backup")
+                        if let summary = ServerBackupSummary(backup: store.backup) {
+                            Text(summary.text)
+                                .font(.caption)
+                                .foregroundStyle(summary.isProblem ? .orange : .secondary)
                         }
-                    } icon: {
-                        TintedIcon(systemImage: "externaldrive.fill.badge.icloud", tint: .teal, size: 28)
                     }
-                }
-            }
-            Section {
-                if store.saved.has("modules") {
-                    link("Modules", systemImage: "square.grid.2x2.fill", tint: .ohana) {
-                        ServerModulesView(store: store)
-                    }
-                }
-                link("Time and notifications", systemImage: "clock.fill", tint: .red) { ServerTimeView(store: store) }
-                link("Services", systemImage: "network", tint: .blue) { ServerServicesView(store: store) }
-            }
-            if store.saved.has("advanced") {
-                Section {
-                    link("Advanced", systemImage: "slider.horizontal.3", tint: .gray) {
-                        ServerAdvancedView(store: store)
-                    }
+                } icon: {
+                    TintedIcon(systemImage: "externaldrive.fill.badge.icloud", tint: .teal, size: 28)
                 }
             }
         }
-        .formStyle(.grouped)
-        .readableWidth()
-        .refreshable { await store.load() }
+        Section {
+            if store.saved.has("modules") {
+                link("Modules", systemImage: "square.grid.2x2.fill", tint: .ohana) {
+                    ServerModulesView(store: store)
+                }
+            }
+            link("Time and notifications", systemImage: "clock.fill", tint: .red) { ServerTimeView(store: store) }
+            link("Services", systemImage: "network", tint: .blue) { ServerServicesView(store: store) }
+        }
+        if store.saved.has("advanced") {
+            Section {
+                link("Advanced", systemImage: "slider.horizontal.3", tint: .gray) {
+                    ServerAdvancedView(store: store)
+                }
+            }
+        }
     }
 
     private func link(_ title: LocalizedStringKey, systemImage: String, tint: Color,

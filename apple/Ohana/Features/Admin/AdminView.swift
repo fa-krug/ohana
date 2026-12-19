@@ -1,34 +1,69 @@
 import SwiftUI
 
-/// Administration (the web's /admin): users, families and the server's settings, for
-/// administrators. Pushed from the settings; a sheet while the account has no family (`AdminSheet`).
+/// Administration's pages, for administrators: rows of the settings' Administration section (the
+/// Mac's settings window too) and of `AdminView`.
+enum AdminPage: Hashable, CaseIterable {
+    case users, families, server
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .users: "Users"
+        case .families: "Families"
+        case .server: "Server"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .users: "person.badge.key.fill"
+        case .families: "figure.2.and.child.holdinghands"
+        case .server: "server.rack"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .users: .indigo
+        case .families: .ohana
+        case .server: .gray
+        }
+    }
+
+    @ViewBuilder var page: some View {
+        switch self {
+        case .users: AdminUsersView()
+        case .families: AdminFamiliesView()
+        case .server: ServerSettingsView()
+        }
+    }
+}
+
+/// Administration on its own (the sheet while the account has no family): the pages as rows.
 struct AdminView: View {
     @Environment(AppModel.self) private var app
-    @State private var tab: AdminTab = .users
 
     var body: some View {
         Group {
             if app.me?.isAdmin == true {
-                switch tab {
-                case .users: AdminUsersView()
-                case .families: AdminFamiliesView()
-                case .server: ServerSettingsView()
+                Form {
+                    Section {
+                        ForEach(AdminPage.allCases, id: \.self) { page in
+                            NavigationLink {
+                                page.page
+                            } label: {
+                                FamilySettingsLabel(title: page.title, systemImage: page.systemImage, tint: page.tint)
+                            }
+                        }
+                    }
                 }
+                .formStyle(.grouped)
+                .readableWidth()
             } else {
                 ContentUnavailableView("Administrators only", systemImage: "lock",
                                        description: Text("Your account can’t manage this server."))
             }
         }
         .navigationTitle("Administration")
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Section", selection: $tab) {
-                    ForEach(AdminTab.shown(account: app.me, isDemo: app.isDemo), id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-            }
-        }
     }
 }
 
@@ -87,6 +122,10 @@ struct AdminUsersView: View {
         }
         .task { await calls.load() }
         .refreshable { await calls.load() }
+        .navigationTitle("Users")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .navigationDestination(for: AdminUserRoute.self) { route in
             AdminUserDetailView(userID: route.id, users: $state)
         }

@@ -185,6 +185,7 @@ private struct FamilySettingsForm: View {
 
     /// iPhone, which has no family menu: the families here.
     private var listsFamilies: Bool { Module.onPhone }
+    private var isAdmin: Bool { app.me?.isAdmin == true && !app.isDemo }
 
     var body: some View {
         Form {
@@ -256,16 +257,17 @@ private struct FamilySettingsForm: View {
                     FamilySettingsLabel(title: "This device", systemImage: "iphone", tint: .blue)
                     #endif
                 }
-            }
-
-            if app.me?.isAdmin == true, !app.isDemo {
-                Section("Server") {
-                    NavigationLink {
-                        AdminView().shellPageItems()
-                    } label: {
-                        FamilySettingsLabel(title: "Administration", systemImage: "person.badge.shield.checkmark", tint: .indigo)
+                if isAdmin {
+                    ForEach(AdminPage.allCases, id: \.self) { page in
+                        NavigationLink {
+                            page.page.shellPageItems()
+                        } label: {
+                            FamilySettingsLabel(title: page.title, systemImage: page.systemImage, tint: page.tint)
+                        }
                     }
                 }
+            } header: {
+                if isAdmin { Text("Administration") }
             }
         }
         .formStyle(.grouped)
