@@ -185,10 +185,10 @@ those added before any file has them).
     : ""
 }${
   files === "write"
-    ? `change_knowledge_files renames and tags files, puts them in the trash (kept for 30 days) or back,
-marks new ones as looked at and brings an earlier version of a file back; it also adds a tag to the
+    ? `change_knowledge_files renames and tags files, sets whose a file is (its people: family members), puts
+them in the trash (kept for 30 days) or back, marks new ones as looked at and brings an earlier version of a file back; it also adds a tag to the
 family's list, renames a tag on every file (merging it into one that exists) or removes it from
-every file. Change only what the user asks for; when filing, keep to the tags and names the family
+every file. A tag that names a family member is better as the file's people. Change only what the user asks for; when filing, keep to the tags and names the family
 already uses (list_knowledge_files with tags), and keep a file's extension.
 write_knowledge_notes writes the family's notes, Markdown files among the documents: it creates one
 (a name, e.g. "Car.md", and tags; write good Markdown in the user's language) or changes one (the

@@ -1,6 +1,6 @@
 // The assistant's tools for the family's files on the server (lib/knowledge/files/): listing the
 // files (by name, by tag), the family's tags, the trash, the *New* files and a file's earlier
-// versions (every member), and with changes allowed filing them (names, tags, the trash), the
+// versions (every member), and with changes allowed filing them (names, tags, whose they are, the trash), the
 // family's tags as a whole (added, renamed or removed on every file: lib/knowledge/tags.ts, as the
 // settings do), bringing an earlier version back and writing notes. There are no folders: tags
 // sort the files. Everything happens at once, all of a call's changes or none, with undo steps on
@@ -22,8 +22,9 @@ import { cleanNodeName } from "@/lib/knowledge/files/names";
 import { addReceived, patchNode, replaceReceived, restoreNode, restoreVersion, trashNode } from "@/lib/knowledge/files/store";
 import { type NodeRow, ROOT, findNode, nodeAtPath } from "@/lib/knowledge/files/tree";
 import { cleanHash, cleanTags, nameOf } from "@/lib/knowledge/input";
+import { familyNames } from "@/lib/families/people";
 import { getRole } from "@/lib/families/roles";
-import { listTags, parseJsonArray } from "@/lib/knowledge/documents";
+import { cleanPeople, documentPeopleIds, listTags, parseJsonArray, setDocumentPeople } from "@/lib/knowledge/documents";
 import { addFamilyTag, existingTag, newTag, retagFamily } from "@/lib/knowledge/tags";
 import { fitting, MAX_TOOL_RESULT, needConfirm, opsSchema, type Tool, type ToolContext, type ToolResult, type UndoStep } from "./common";
 import { requireKnowledge } from "./knowledge";
@@ -46,6 +47,7 @@ const PHRASES = {
     changes: {
       rename: (n: string) => `Renamed a file to “${n}”`,
       tag: (n: string) => `Tagged “${n}”`,
+      people: (n: string) => `Changed whose “${n}” is`,
       trash: (n: string) => `Moved “${n}” to the trash`,
       restore: (n: string) => `Restored “${n}”`,
       reviewed: (n: string) => `Marked “${n}” as looked at`,
@@ -62,6 +64,7 @@ const PHRASES = {
     changes: {
       rename: (n: string) => `In „${n}“ umbenannt`,
       tag: (n: string) => `Tags von „${n}“ geändert`,
+      people: (n: string) => `Personen von „${n}“ geändert`,
       trash: (n: string) => `„${n}“ in den Papierkorb gelegt`,
       restore: (n: string) => `„${n}“ wiederhergestellt`,
       reviewed: (n: string) => `„${n}“ als angesehen markiert`,
@@ -105,7 +108,7 @@ function nodeOf(db: Db, familyId: string, raw: unknown, what = "item"): NodeRow 
   return node;
 }
 
-function out(i: FileItem) {
+function out(i: FileItem, people: string[] = []) {
   return {
     id: i.id,
     name: i.name,
@@ -113,9 +116,34 @@ function out(i: FileItem) {
     modified: new Date(i.mtime).toISOString().slice(0, 10),
     documentId: i.documentId,
     ...(i.tags.length ? { tags: i.tags } : {}),
+    ...(people.length ? { people } : {}),
     ...(i.isNew ? { new: true } : {}),
     ...(i.trashedAt ? { trashedAt: i.trashedAt.slice(0, 10) } : i.trashed ? { trashed: true } : {}),
   };
+}
+
+/** Files for the model, each with whose it is (its document's people, by name). */
+function outs(db: Db, familyId: string, items: FileItem[]) {
+  const ids = items.flatMap((i) => (i.documentId ? [i.documentId] : []));
+  const people = ids.length ? documentPeopleIds(db, ids) : new Map<string, string[]>();
+  const names = people.size ? new Map(familyNames(db, familyId).map((p) => [p.id, p.name])) : new Map<string, string>();
+  return items.map((i) => out(i, (people.get(i.documentId ?? "") ?? []).flatMap((p) => names.get(p) ?? [])));
+}
+
+/** Members named by id or name (case ignored), in order: their ids, checked as the edit view's. */
+function memberIds(db: Db, familyId: string, v: unknown): string[] {
+  if (!Array.isArray(v) || v.some((p) => typeof p !== "string")) throw new HttpError(400, "people must be a list of names or ids ([] for nobody)");
+  const members = familyNames(db, familyId);
+  const ids = (v as string[]).map((raw) => {
+    const s = raw.trim();
+    const byId = members.find((m) => m.id === s);
+    if (byId) return byId.id;
+    const named = members.filter((m) => m.name.toLocaleLowerCase() === s.toLocaleLowerCase());
+    if (named.length === 1) return named[0].id;
+    if (named.length > 1) throw new HttpError(400, `Several members are called "${s}"`);
+    throw new HttpError(400, `"${s}" isn't a member of the family (members: ${members.map((m) => m.name).join(", ")})`);
+  });
+  return cleanPeople(db, familyId, ids);
 }
 
 const itemPath = (id: string, action = "") => `/knowledge/files/items/${encodeURIComponent(id)}${action}`;
@@ -191,6 +219,19 @@ function patched(db: Db, familyId: string, node: NodeRow, patch: Parameters<type
   return { node: after, undo: Object.keys(body).length ? { method: "PATCH", path: itemPath(node.id), body } : null };
 }
 
+/** Sets whose a file is (its document's people, as the edit view does); the undo gives it back the
+ *  people it had, and to a document whose people the card had given, the card's say again. */
+function withPeople(db: Db, familyId: string, node: NodeRow, people: string[], now: Date): Done {
+  const entry = entryOf(db, node.id);
+  if (!entry) throw new HttpError(404, `No document for "${node.name}"`);
+  if (node.trashedWith) throw new HttpError(409, `"${node.name}" is in the trash: restore it first`);
+  const before = documentPeopleIds(db, [entry.id]).get(entry.id) ?? [];
+  if (entry.peopleEdited && before.join() === people.join()) return { node, undo: null };
+  setDocumentPeople(db, familyId, entry.id, people, now);
+  const body = { people: before, ...(entry.peopleEdited ? {} : { peopleEdited: false }) };
+  return { node, undo: { method: "PATCH", path: `/knowledge/documents/${encodeURIComponent(entry.id)}`, body } };
+}
+
 /** Takes a file out of the trash; the undo puts it back there, under the name it had there (a
  *  taken one gets a number as it comes back). */
 function restored(db: Db, familyId: string, node: NodeRow, now: Date): Done {
@@ -207,6 +248,8 @@ function applyOp(db: Db, familyId: string, o: Record<string, unknown>, userId: s
     case "tag":
       if (!Array.isArray(o.tags)) throw new HttpError(400, "tags must be a list of strings");
       return patched(db, familyId, nodeOf(db, familyId, o.item), { tags: cleanTags(o.tags) }, now);
+    case "people":
+      return withPeople(db, familyId, nodeOf(db, familyId, o.item), memberIds(db, familyId, o.people), now);
     case "reviewed":
       return patched(db, familyId, nodeOf(db, familyId, o.item), { reviewed: true }, now);
     case "trash": {
@@ -222,7 +265,7 @@ function applyOp(db: Db, familyId: string, o: Record<string, unknown>, userId: s
       return { node: after, undo: after.hash === node.hash ? null : versionBack(node.id, node.hash!) };
     }
     default:
-      throw new HttpError(400, "op must be rename, tag, trash, restore, reviewed, restore_version, add_tag, rename_tag or remove_tag");
+      throw new HttpError(400, "op must be rename, tag, people, trash, restore, reviewed, restore_version, add_tag, rename_tag or remove_tag");
   }
 }
 
@@ -278,7 +321,7 @@ export const knowledgeFileTools: Record<string, Tool> = {
     spec: {
       name: "list_knowledge_files",
       description:
-        "Lists the family's document files, sorted by tags: all of them by name, or with name those whose name holds it, with tag those that have the tag, with new the files imported from the inbox that nobody has looked at yet, with trash what is in the trash, or with versions the contents a file has had in the last 30 days. Each file with its id, name, tags, date and the documentId for read_knowledge (its text may not be read yet). With tags: the family's tags instead, each with how many documents have it (0: added to the family's list, no file has it yet), most used first. To find something by what it says use search_knowledge.",
+        "Lists the family's document files, sorted by tags: all of them by name, or with name those whose name holds it, with tag those that have the tag, with new the files imported from the inbox that nobody has looked at yet, with trash what is in the trash, or with versions the contents a file has had in the last 30 days. Each file with its id, name, tags, whose it is (people), date and the documentId for read_knowledge (its text may not be read yet). With tags: the family's tags instead, each with how many documents have it (0: added to the family's list, no file has it yet), most used first. To find something by what it says use search_knowledge.",
       parameters: {
         type: "object",
         properties: {
@@ -308,7 +351,7 @@ export const knowledgeFileTools: Record<string, Tool> = {
       const page = { cursor: typeof args.cursor === "string" && args.cursor ? args.cursor : null, limit };
       if (name || tag || args.new === true) {
         const { items, total } = findFiles(ctx.db, ctx.familyId, { name, tag, isNew: args.new === true, limit }, AS_VIEWER);
-        const files = fitting({}, items.map(out));
+        const files = fitting({}, outs(ctx.db, ctx.familyId, items));
         return {
           result: { files, ...(files.length < total ? { more: total - files.length, note: name ? "Give more of the name." : "Give a name too." } : {}) },
           summary: `${total} ${total === 1 ? "file" : "files"}`,
@@ -319,11 +362,11 @@ export const knowledgeFileTools: Record<string, Tool> = {
           ? trashOf(ctx.db, ctx.familyId, AS_VIEWER, p)
           : childrenOf(ctx.db, ctx.familyId, ROOT, AS_VIEWER, p);
       let found = list(page);
-      const fits = fitting({ nextCursor: "x".repeat(MAX_CURSOR) }, found.items.map(out)).length;
+      const fits = fitting({ nextCursor: "x".repeat(MAX_CURSOR) }, outs(ctx.db, ctx.familyId, found.items)).length;
       // Fewer, so that the cursor goes on right after the last one shown.
       if (fits < found.items.length) found = list({ ...page, limit: fits });
       return {
-        result: { files: found.items.map(out), ...(found.nextCursor ? { nextCursor: found.nextCursor } : {}) },
+        result: { files: outs(ctx.db, ctx.familyId, found.items), ...(found.nextCursor ? { nextCursor: found.nextCursor } : {}) },
         summary: `${found.items.length} ${found.items.length === 1 ? "file" : "files"}`,
       };
     },
@@ -337,15 +380,16 @@ export const knowledgeFileTools: Record<string, Tool> = {
     spec: {
       name: "change_knowledge_files",
       description:
-        'Files the family\'s documents: renames and tags files (tags sort them), puts them in the trash (kept for 30 days) or back, marks new ones as looked at, brings an earlier version of a file back, and changes the family\'s tags as a whole. ops, in order: {"op": "rename", "item", "name": with the extension}, {"op": "tag", "item", "tags": all tags it has then}, {"op": "trash", "item"}, {"op": "restore", "item"}, {"op": "reviewed", "item"}, {"op": "restore_version", "item", "version": from list_knowledge_files with versions; the current one is kept as an earlier version}; the family\'s tags: {"op": "add_tag", "tag"} adds a tag to the family\'s list before any file has it, {"op": "rename_tag", "tag", "name"} renames it on every file (the trash too) and the list, a file that has name already just loses tag, {"op": "remove_tag", "tag"} takes it off every file and the list; tag exactly as list_knowledge_files with tags gives it (documents read only from a device keep theirs: kept). item is an id or name from list_knowledge_files, or a documentId. All of them happen or, when one can\'t, none. The user can undo it.',
+        'Files the family\'s documents: renames and tags files (tags sort them), sets whose a file is (its people, as the edit view does), puts them in the trash (kept for 30 days) or back, marks new ones as looked at, brings an earlier version of a file back, and changes the family\'s tags as a whole. ops, in order: {"op": "rename", "item", "name": with the extension}, {"op": "tag", "item", "tags": all tags it has then}, {"op": "people", "item", "people": whose it is then, family members\' names or ids in order ([]: nobody); a new summary no longer changes them}, {"op": "trash", "item"}, {"op": "restore", "item"}, {"op": "reviewed", "item"}, {"op": "restore_version", "item", "version": from list_knowledge_files with versions; the current one is kept as an earlier version}; the family\'s tags: {"op": "add_tag", "tag"} adds a tag to the family\'s list before any file has it, {"op": "rename_tag", "tag", "name"} renames it on every file (the trash too) and the list, a file that has name already just loses tag, {"op": "remove_tag", "tag"} takes it off every file and the list; tag exactly as list_knowledge_files with tags gives it (documents read only from a device keep theirs: kept). item is an id or name from list_knowledge_files, or a documentId. All of them happen or, when one can\'t, none. The user can undo it.',
       parameters: opsSchema({
         type: "object",
         properties: {
-          op: { type: "string", enum: ["rename", "tag", "trash", "restore", "reviewed", "restore_version", "add_tag", "rename_tag", "remove_tag"] },
+          op: { type: "string", enum: ["rename", "tag", "people", "trash", "restore", "reviewed", "restore_version", "add_tag", "rename_tag", "remove_tag"] },
           item: { type: "string", description: "The file: its id, name or documentId" },
           name: { type: "string", description: "rename: the file's new name; rename_tag: the tag's new name" },
           tag: { type: "string", description: "add_tag, rename_tag, remove_tag: the tag" },
           tags: { type: "array", items: { type: "string" }, description: "tag: replaces its tags" },
+          people: { type: "array", items: { type: "string" }, description: "people: replaces whose it is (members' names or ids)" },
           version: { type: "string", description: "restore_version: which one" },
         },
         required: ["op"],
@@ -384,10 +428,14 @@ export const knowledgeFileTools: Record<string, Tool> = {
             }
           });
           // Each op's files as the assistant sees them: left-out ones aren't there for it.
-          const items = done.flatMap((d) => d.files).flatMap((id) => {
-            const node = findNode(db, ctx.familyId, id)!;
-            return leftOut(db, node) ? [] : [out(itemOf(db, node, AS_VIEWER))];
-          });
+          const items = outs(
+            db,
+            ctx.familyId,
+            done.flatMap((d) => d.files).flatMap((id) => {
+              const node = findNode(db, ctx.familyId, id)!;
+              return leftOut(db, node) ? [] : [itemOf(db, node, AS_VIEWER)];
+            }),
+          );
           return { done, items, tags: done.some((d) => TAG_OPS.has(d.op)) ? listTags(db, ctx.familyId) : null };
         },
         { behavior: "immediate" },

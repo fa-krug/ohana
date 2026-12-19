@@ -8,7 +8,8 @@ import { cleanContext } from "@/lib/assistant/chat";
 import type { NetOptions } from "@/lib/assistant/net";
 import { runTool, type ToolContext, TOOLS, toolsFor, type UndoStep } from "@/lib/assistant/tools";
 import { DrizzleCalendarStore } from "@/lib/calendar/store";
-import { kbDocuments, kbNodes, kbTags } from "@/lib/db/schema";
+import { kbDocumentPeople, kbDocuments, kbNodes, kbTags } from "@/lib/db/schema";
+import { addPerson, familyNames } from "@/lib/families/people";
 import { DrizzleFinanceStore } from "@/lib/finance/store";
 import { ensureFolder } from "@/lib/knowledge/folders";
 import { KnowledgeRunner } from "@/lib/knowledge/runner";
@@ -163,7 +164,7 @@ describe("change_knowledge_files", () => {
     expect((await edit("GET", `${F}/items/${a.id}`)).data.item).toEqual({ ...a, version: expect.any(String) });
     // Folders aren't made, nor anything moved into one.
     for (const op of [{ op: "create_folder", path: "Auto" }, { op: "move", item: "b.pdf", folder: "Auto" }]) {
-      expect((await change([op])).result.error).toBe("ops[0]: op must be rename, tag, trash, restore, reviewed, restore_version, add_tag, rename_tag or remove_tag");
+      expect((await change([op])).result.error).toBe("ops[0]: op must be rename, tag, people, trash, restore, reviewed, restore_version, add_tag, rename_tag or remove_tag");
     }
     expect(JSON.stringify(TOOLS.change_knowledge_files.spec)).not.toMatch(/folder/i);
   });
@@ -222,6 +223,71 @@ describe("change_knowledge_files", () => {
     expect((await run("change_knowledge_files", { ops: [{ op: "trash", item: "a.pdf" }] }, viewer)).result.error).toMatch(/only view/);
     expect((await write([{ op: "create", path: "x", content: "x" }], viewer)).result.error).toMatch(/only view/);
     expect((await run("list_knowledge_files", {}, ctx({ filesOnServer: false }))).ok).toBe(false);
+  });
+});
+
+describe("change_knowledge_files: whose a file is", () => {
+  const nameOf = (id: string) => familyNames(t.db, t.familyId).find((m) => m.id === id)!.name;
+  const peopleOf = (nodeId: string) =>
+    t.db
+      .select()
+      .from(kbDocumentPeople)
+      .where(eq(kbDocumentPeople.documentId, doc(nodeId).id))
+      .orderBy(kbDocumentPeople.position)
+      .all()
+      .map((p) => p.userId ?? p.personId);
+
+  it("sets the people of files a tag named, takes the tag off, all in one call; undone exactly", async () => {
+    const { person: leo } = addPerson(t.db, { id: t.editor.id }, t.familyId, { name: "Leo" }, NOW);
+    const me = nameOf(t.editor.id);
+    const a = await upload("a.pdf", "a", { tags: `["${me}","Steuer"]` });
+    const b = await upload("b.pdf", "b", { tags: `["${me}"]` });
+    const before = tree();
+    const res = await change([
+      { op: "people", item: a.id, people: [me.toUpperCase()] },
+      { op: "people", item: "b.pdf", people: [me, "leo", leo.id] },
+      { op: "remove_tag", tag: me },
+    ]);
+    expect(res).toMatchObject({ ok: true, summary: "3 changes to the family's files" });
+    expect(peopleOf(a.id)).toEqual([t.editor.id]);
+    expect(peopleOf(b.id)).toEqual([t.editor.id, leo.id]);
+    expect(doc(a.id)).toMatchObject({ peopleEdited: true, tags: '["Steuer"]' });
+    expect(res.result.files[0]).toMatchObject({ id: a.id, people: [me], tags: ["Steuer"] });
+    // The list says whose a file is.
+    const listed = (await run("list_knowledge_files", {})).result.files;
+    expect(listed.map((f: { people?: string[] }) => f.people)).toEqual([[me], [me, "Leo"]]);
+    await undo(res);
+    expect(tree()).toEqual(before);
+    expect([peopleOf(a.id), peopleOf(b.id)]).toEqual([[], []]);
+    expect([doc(a.id).peopleEdited, doc(b.id).peopleEdited]).toEqual([false, false]);
+  });
+
+  it("undoing gives the card its say back; the same people again change nothing", async () => {
+    const a = await upload("a.pdf");
+    t.db.update(kbDocuments).set({ personUserId: t.viewer.id }).where(eq(kbDocuments.nodeId, a.id)).run();
+    expect(peopleOf(a.id)).toEqual([t.viewer.id]);
+    const res = await change([{ op: "people", item: a.documentId, people: [] }]);
+    expect(res).toMatchObject({ ok: true, summary: "Changed whose “a.pdf” is" });
+    expect(peopleOf(a.id)).toEqual([]);
+    await undo(res);
+    expect(peopleOf(a.id)).toEqual([t.viewer.id]);
+    expect(doc(a.id).peopleEdited).toBe(false);
+    // A new card's person changes them again.
+    t.db.update(kbDocuments).set({ personUserId: t.editor.id }).where(eq(kbDocuments.nodeId, a.id)).run();
+    expect(peopleOf(a.id)).toEqual([t.editor.id]);
+    await change([{ op: "people", item: a.id, people: [nameOf(t.editor.id)] }]);
+    expect((await change([{ op: "people", item: a.id, people: [nameOf(t.editor.id)] }])).change).toBeUndefined();
+  });
+
+  it("refuses strangers, files in the trash, and changes nothing then", async () => {
+    const a = await upload("a.pdf");
+    const b = await upload("b.pdf");
+    await change([{ op: "trash", item: b.id }]);
+    const bad = await change([{ op: "people", item: a.id, people: [nameOf(t.editor.id)] }, { op: "people", item: a.id, people: ["Nobody"] }]);
+    expect(bad.result.error).toMatch(/^ops\[1\]: "Nobody" isn't a member of the family/);
+    expect((await change([{ op: "people", item: a.id, people: "x" }])).result.error).toMatch(/people must be a list/);
+    expect((await change([{ op: "people", item: b.id, people: [] }])).result.error).toMatch(/in the trash/);
+    expect([peopleOf(a.id), doc(a.id).peopleEdited]).toEqual([[], false]);
   });
 });
 

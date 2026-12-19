@@ -756,8 +756,9 @@ export function cleanPeople(db: Db, familyId: string, v: unknown): string[] {
 }
 
 /** Sets whose a document is (`people`: cleaned by cleanPeople): from now on the card's person no
- *  longer changes them. A linked folder's document too. */
-export function setDocumentPeople(db: Db, familyId: string, id: string, people: string[], now: Date): KnowledgeDocumentSummary {
+ *  longer changes them (`edited` false: it does again, the assistant's undo of people the card had
+ *  given). A linked folder's document too. Inside a transaction given as `db` too (a savepoint). */
+export function setDocumentPeople(db: Db, familyId: string, id: string, people: string[], now: Date, edited = true): KnowledgeDocumentSummary {
   const accounts = new Set([...peopleOf(db, familyId).values()].filter((p) => p.account).map((p) => p.id));
   return changeDocument(db, familyId, id, (tx) => {
     tx.delete(kbDocumentPeople).where(eq(kbDocumentPeople.documentId, id)).run();
@@ -770,7 +771,7 @@ export function setDocumentPeople(db: Db, familyId: string, id: string, people: 
         )
         .run();
     }
-    tx.update(kbDocuments).set({ peopleEdited: true, updatedAt: now }).where(eq(kbDocuments.id, id)).run();
+    tx.update(kbDocuments).set({ peopleEdited: edited, updatedAt: now }).where(eq(kbDocuments.id, id)).run();
   });
 }
 

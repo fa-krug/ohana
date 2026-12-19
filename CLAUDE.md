@@ -383,8 +383,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   all of them. **Files and notes on the server** (`tools/knowledge-files.ts`, phase 14; offered with
   `ToolContext.filesOnServer`: the family has files there (`hasFiles`), or the app says `knowledgeFiles:
   true` in the context and has no folder linked): `list_knowledge_files` (all files, by name, by `tag`, *New*, the trash, with `versions` a file's history, with `tags: true` the family's tags (`listTags`);
-  always as a viewer sees them, so left-out ones never), `change_knowledge_files` (no folders:
-  rename, tag, trash, restore, reviewed, restore_version, and family-wide add_tag {tag}, rename_tag {tag, name},
+  always as a viewer sees them, so left-out ones never; each file with its `people` by name), `change_knowledge_files` (no folders:
+  rename, tag, people (whose a file is: members by name or id, `setDocumentPeople` as the edit view; undo: the
+  `PATCH /knowledge/documents/{id}` of the people before, with `peopleEdited: false` when the card had given them), trash, restore, reviewed, restore_version, and family-wide add_tag {tag}, rename_tag {tag, name},
   remove_tag {tag} through `lib/knowledge/tags.ts` as the routes do (a tag nobody has: 404); ≤ 50 ops, all or none in one immediate transaction,
   undo steps on the family API in reverse order (a retag: each changed file's `PATCH {tags: before}`, the list's entry
   back by `POST /knowledge/tags`; a new tag: `…/tags/remove`), the result with `tags` after a tag op; `needConfirm` from 11 files to the trash
@@ -672,8 +673,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   filed under: a date the name starts with, else `doc_date`, else `mtime`'s; excluded ones only with `status=excluded`; DTOs carry `cardStatus`, `nodeId`, `isNew`, `unread`, `keywords`, `people` (in order), `peopleEdited`, and `person` = the first of `people` for older apps; `person=` matches any of them), `GET /knowledge/documents/{id}`
   (card: `facts` `[{text, quote, chunkId, page}]`, `chunks`), `POST …/{id}/card` (202: the card
   made again; 409 unless ready with text; DTOs carry `cardError` when failed), `POST
-  …/{id}/reindex`, `POST …/{id}/exclude {excluded}`, `PATCH …/{id} {people: [member id]}` (≤ 20, sets
-  `people_edited`; also for linked folders' documents), `GET /knowledge/tags` (`listTags`: the documents' tags, then
+  …/{id}/reindex`, `POST …/{id}/exclude {excluded}`, `PATCH …/{id} {people: [member id], peopleEdited?}` (≤ 20, sets
+  `people_edited`, `false` only for the assistant's undo; also for linked folders' documents), `GET /knowledge/tags` (`listTags`: the documents' tags, then
   the family's list's that none carries, count 0), `POST /knowledge/tags {tag}` (201 added to the list, `kb_tags`, migration
   `0051_family_tags`: name + lowercase `name_key` unique per family; 200 when the family has it, listed or used, case ignored),
   `POST /knowledge/tags/rename {from, to}` and `…/remove {tag}` → `{tags, changed, kept}` (`tags.ts` `retagFamily`, shared with

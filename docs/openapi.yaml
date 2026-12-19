@@ -3409,7 +3409,8 @@ paths:
       summary: Whose a document is
       description: >-
         Sets the document's `people`, in the order given (duplicates dropped), and `peopleEdited`:
-        from now on a new card's person no longer changes them. A linked folder's document too.
+        from now on a new card's person no longer changes them (unless `peopleEdited: false` is
+        sent: the assistant's undo of people a card had given). A linked folder's document too.
         An agent token can't (403).
       x-ohana-role: editor
       requestBody:
@@ -3425,6 +3426,10 @@ paths:
                   maxItems: 20
                   description: "Member ids: an account's that is a member of the family, or a person's of the family (400 \"Unknown member\" for any other)."
                   items: {type: string}
+                peopleEdited:
+                  type: boolean
+                  default: true
+                  description: "false: a new card's person changes the people again (as before anyone set them)."
       responses:
         "200": {$ref: "#/components/responses/KnowledgeDocumentResult"}
         "400": {$ref: "#/components/responses/BadRequest"}
