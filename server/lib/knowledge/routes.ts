@@ -13,7 +13,7 @@
 // PUT  /knowledge/documents/{id}/pages/{page}/scan?hash=&force=   (image/jpeg) → 202 {page, status} (scans.ts)
 // GET  /knowledge/documents?q=&tag=&folder=&person=&status=&new=&cursor=&limit=   {documents, nextCursor}
 // GET  /knowledge/documents/{id}               {document} (with the card's facts and the chunks)
-// PATCH /knowledge/documents/{id}              {people: [member id]} → {document} (whose it is, in order; a new card no longer changes it; agent tokens 403)
+// PATCH /knowledge/documents/{id}              {people: [member id], peopleEdited?} → {document} (whose it is, in order; a new card no longer changes it unless peopleEdited: false; agent tokens 403)
 // POST /knowledge/documents/{id}/reindex       202 {document}
 // POST /knowledge/documents/{id}/exclude       {excluded} → {document}
 // POST /knowledge/documents/{id}/card          202 {document} (the card made again; 409 unless ready with text)
@@ -264,11 +264,13 @@ async function excludeRoute(ctx: Ctx, familyId: string, id: string): Promise<Res
   return json({ document: setExcluded(ctx.db, familyId, id, body.excluded, ctx.now) });
 }
 
-/** Whose a document is (the edit view's people): `{people: [member id]}`, in order. */
+/** Whose a document is (the edit view's people): `{people: [member id]}`, in order; with
+ *  `peopleEdited: false` (the assistant's undo) a new card's person changes them again. */
 async function patchDocumentRoute(ctx: Ctx, familyId: string, id: string): Promise<Response> {
   const body = await readLimitedBody(ctx.req, 10_000);
   const people = cleanPeople(ctx.db, familyId, body.people);
-  setDocumentPeople(ctx.db, familyId, id, people, ctx.now);
+  if (body.peopleEdited !== undefined && typeof body.peopleEdited !== "boolean") throw new HttpError(400, "peopleEdited must be true or false");
+  setDocumentPeople(ctx.db, familyId, id, people, ctx.now, body.peopleEdited !== false);
   return json({ document: getDocument(ctx.db, familyId, id) });
 }
 

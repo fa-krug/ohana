@@ -119,6 +119,15 @@ describe("people: whose a document is", () => {
     expect(plain).toMatchObject({ people: [], peopleEdited: false, person: null });
   });
 
+  it("peopleEdited: false (the assistant's undo) gives a new card its say again", async () => {
+    const id = await linked("a.pdf");
+    const res = await edit("PATCH", `/knowledge/documents/${id}`, { people: [viewerId], peopleEdited: false });
+    expect(res.data.document).toMatchObject({ people: [{ id: viewerId }], peopleEdited: false });
+    db.update(kbDocuments).set({ personUserId: editorId }).where(eq(kbDocuments.id, id)).run();
+    expect(await peopleIds(id)).toEqual([editorId]);
+    expect((await edit("PATCH", `/knowledge/documents/${id}`, { people: [], peopleEdited: "no" })).status).toBe(400);
+  });
+
   it("checks the people, the document and who asks", async () => {
     const id = await linked("a.pdf");
     const otherFamily = makeFamily(db, editorId);
