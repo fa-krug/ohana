@@ -156,8 +156,6 @@ struct ServerSettingsTests {
         #expect(!ServerSettingsAccess.isShown(account: try account(admin: false), isDemo: false))
         #expect(!ServerSettingsAccess.isShown(account: try account(admin: true), isDemo: true))
         #expect(!ServerSettingsAccess.isShown(account: nil, isDemo: false))
-        #expect(AdminTab.shown(account: try account(admin: true), isDemo: false).contains(.server))
-        #expect(!AdminTab.shown(account: try account(admin: true), isDemo: true).contains(.server))
     }
 
     // MARK: The store against a stand-in server

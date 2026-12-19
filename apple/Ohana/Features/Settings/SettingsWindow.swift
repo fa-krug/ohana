@@ -59,7 +59,7 @@ private struct UnifiedToolbarWindow: NSViewRepresentable {
 private enum SettingsSidebarItem: Hashable {
     case account
     case page(SettingsPage)
-    case administration
+    case admin(AdminPage)
 }
 
 private struct SettingsSplitView: View {
@@ -79,13 +79,7 @@ private struct SettingsSplitView: View {
                 .navigationSplitViewColumnWidth(min: 230, ideal: 240, max: 320)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
-            NavigationStack(path: $path) {
-                detail
-                    .navigationDestination(for: SettingsPage.self) { page in
-                        FamilySettingsPageView(page: page, model: model).id(page)
-                    }
-            }
-            .id(selection)
+            stack.id(selection)
         }
         // The household, for the pages, before one opens.
         .task(id: [family.revision(.family), family.revision(.settings)]) { await model.load(family.api) }
@@ -157,13 +151,14 @@ private struct SettingsSplitView: View {
 
             Section {
                 row(.device, "This device", systemImage: "desktopcomputer", tint: .blue)
-            }
-
-            if app.me?.isAdmin == true, !app.isDemo {
-                Section("Server") {
-                    label("Administration", systemImage: "person.badge.shield.checkmark", tint: .indigo)
-                        .tag(SettingsSidebarItem.administration)
+                if isAdmin {
+                    ForEach(AdminPage.allCases, id: \.self) { page in
+                        label(page.title, systemImage: page.systemImage, tint: page.tint)
+                            .tag(SettingsSidebarItem.admin(page))
+                    }
                 }
+            } header: {
+                if isAdmin { Text("Administration") }
             }
         }
         .listStyle(.sidebar)
@@ -205,6 +200,24 @@ private struct SettingsSplitView: View {
 
     // MARK: Detail
 
+    private var isAdmin: Bool { app.me?.isAdmin == true && !app.isDemo }
+
+    /// Administration's pages push values of their own (a user, a family), which the path of
+    /// settings pages can't hold: they get a stack without one.
+    @ViewBuilder
+    private var stack: some View {
+        if case .admin = selection {
+            NavigationStack { detail }
+        } else {
+            NavigationStack(path: $path) {
+                detail
+                    .navigationDestination(for: SettingsPage.self) { page in
+                        FamilySettingsPageView(page: page, model: model).id(page)
+                    }
+            }
+        }
+    }
+
     @ViewBuilder
     private var detail: some View {
         switch selection {
@@ -212,8 +225,8 @@ private struct SettingsSplitView: View {
             AccountPageView()
         case let .page(page):
             FamilySettingsPageView(page: page, model: model)
-        case .administration:
-            AdminView()
+        case let .admin(page):
+            page.page
         case nil:
             ContentUnavailableView("Settings", systemImage: Module.settings.systemImage)
         }

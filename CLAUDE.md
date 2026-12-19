@@ -1213,6 +1213,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   taken from and with nothing but .DS_Store). Don't add a second way out. `ImportPlan.swift` (pure): what is
   looked at (`ImportLook`, `FilesIgnore`), when a file is finished (`ImportSteadiness`: two looks 5 s apart), what
   couldn't be taken and why (`ImportLedger`, not tried again until the file changes or the inbox is chosen anew).
+  Pages, Numbers and Keynote packages (`Core/Knowledge/IWork/`, listed only by an import: `KnowledgeWalker`'s
+  `iWorkPackages`) go as their single file (`IWorkDocument.singleFile`: the package's files with `Index.zip`
+  unpacked into one stored zip, the same bytes each time; `ZipArchive.swift`), made in a temporary folder:
+  that file is hashed, sent and confirmed, the package's `print` (size of all, newest date) checked before the
+  Trash. Their text is read on the device (`IWorkArchive`: the `.iwa` files' Snappy blocks and protobuf,
+  `TSWP.StorageArchive` texts and Numbers' string tables; `KnowledgeText` reads both forms).
   `KnowledgeInbox` (a bookmark per server and family, `InboxFolder`; `InboxPlacement`: never in, around or the same as a
   knowledge folder, Ohana's places, another inbox, the home folder, iCloud Drive) reads each text before the
   original goes and gives it the family's tags that fit; `KnowledgeNewNote` offers a name on the document.

@@ -41,6 +41,10 @@ struct AdminFamiliesView: View {
         }
         .task { await load() }
         .refreshable { await load() }
+        .navigationTitle("Families")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .navigationDestination(for: AdminFamilyRoute.self) { route in
             AdminFamilyDetailView(familyID: route.id, families: $state)
         }

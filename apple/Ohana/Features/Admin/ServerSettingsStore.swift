@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The server's settings while Administration → Server is open, shared by its pages. A change shows
+/// The server's settings while Administration is open, shared by its pages. A change shows
 /// at once (`draft`) and is sent on its own: only what differs from what the server answered last
 /// (`saved`). A refusal puts the saved value back and shows the server's reason at the field.
 @MainActor
