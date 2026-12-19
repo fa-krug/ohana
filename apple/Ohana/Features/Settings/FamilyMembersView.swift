@@ -194,19 +194,26 @@ struct FamilyMembersView: View {
                 .buttonStyle(.borderless)
             }
             Button(role: .destructive) {
-                let person = household.person(invite.personId)
-                confirmation = FamilyConfirmation(
-                    title: person.map { String(localized: "Revoke the invite link for \($0.name)?") }
-                        ?? String(localized: "Revoke this invite link?"),
-                    button: String(localized: "Revoke"),
-                    message: String(localized: "Whoever has it can’t join with it anymore.")
-                ) {
-                    revoke(invite)
-                }
+                confirmRevoke(invite, household: household)
             } label: {
                 Text("Revoke").rowHitTarget()
             }
             .buttonStyle(.borderless)
+        }
+        .swipeActions {
+            SwipeDeleteButton("Revoke", systemImage: "link.badge.minus") { confirmRevoke(invite, household: household) }
+        }
+    }
+
+    private func confirmRevoke(_ invite: FamilyInvite, household: FamilyHousehold) {
+        let person = household.person(invite.personId)
+        confirmation = FamilyConfirmation(
+            title: person.map { String(localized: "Revoke the invite link for \($0.name)?") }
+                ?? String(localized: "Revoke this invite link?"),
+            button: String(localized: "Revoke"),
+            message: String(localized: "Whoever has it can’t join with it anymore.")
+        ) {
+            revoke(invite)
         }
     }
 

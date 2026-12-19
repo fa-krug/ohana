@@ -211,7 +211,7 @@ struct FinanceTransactionsView: View {
         .contextMenu { FinanceTransactionMenu(store: store, transaction: t, onEdit: onEdit) }
         .swipeActions(edge: .trailing) {
             if store.canEdit {
-                Button("Delete", systemImage: "trash", role: .destructive) { Task { await store.delete([t.id]) } }
+                SwipeDeleteButton { Task { await store.delete([t.id]) } }
             }
         }
         .swipeActions(edge: .leading) {

@@ -108,7 +108,7 @@ struct CalendarDetailsSheet: View {
             .accessibilityLabel(Text(note.text))
             .swipeActions(edge: .trailing) {
                 if !store.readOnly {
-                    Button("Delete", systemImage: "trash", role: .destructive) { store.setNote(nil, on: [day]) }
+                    SwipeDeleteButton { store.setNote(nil, on: [day]) }
                     Button("Edit", systemImage: "pencil") { editing = .note(day) }
                 }
             }
@@ -119,7 +119,7 @@ struct CalendarDetailsSheet: View {
             }
             .swipeActions(edge: .trailing) {
                 if !store.readOnly {
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = event }
+                    SwipeDeleteButton { deleting = event }
                     Button("Edit", systemImage: "pencil") { editing = .event(CalendarEventDraft(event)) }
                 }
             }

@@ -111,7 +111,7 @@ struct RecipeTagsView: View {
                 .tint(.primary)
                 .accessibilityHint(Text("Renames the tag"))
                 .swipeActions {
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = tag }
+                    SwipeDeleteButton { deleting = tag }
                     Button("Rename", systemImage: "pencil") { renaming = tag }
                 }
                 .contextMenu {

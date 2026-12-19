@@ -352,6 +352,15 @@ private struct KnowledgeList: View {
                 .onDrag { dragged(document) }
                 .contextMenu { rowMenu(document) }
                 .swipeActions(edge: .leading) { reviewedButton(document) }
+                .swipeActions(edge: .trailing) {
+                    if family.knowledgeEditable, !state.isSaved {
+                        Button("Edit", systemImage: "pencil") { editing = document }
+                    }
+                    Button("Share", systemImage: "square.and.arrow.up") {
+                        opener.share(family.original(of: document), name: document.name)
+                    }
+                    .tint(.indigo)
+                }
             #endif
         }
     }

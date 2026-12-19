@@ -203,7 +203,8 @@ private struct CalendarSettingsContent: View {
         #if os(iOS)
         .swipeActions {
             if !store.typesReadOnly {
-                Button("Delete", systemImage: "trash", role: .destructive) { deleting = type }
+                SwipeDeleteButton { deleting = type }
+                Button("Edit", systemImage: "pencil") { editing = type }
             }
         }
         #endif

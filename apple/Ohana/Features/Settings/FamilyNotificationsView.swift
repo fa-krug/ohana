@@ -89,6 +89,14 @@ struct FamilyNotificationsView: View {
             }
             .buttonStyle(.plain)
             .contextMenu { channelActions(channel) }
+            .swipeActions {
+                SwipeDeleteButton { confirmation = .deleteChannel(channel, family: family, model: model) }
+                Button("Edit", systemImage: "pencil") { editing = FamilyChannelEditing(channel: channel) }
+            }
+            .swipeActions(edge: .leading) {
+                Button("Test", systemImage: "paperplane") { test(channel) }
+                    .tint(.indigo)
+            }
         } else {
             channelLabel(channel)
         }

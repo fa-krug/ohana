@@ -95,7 +95,8 @@ struct KnowledgeTagsSettingsView: View {
             Button { startRenaming(tag) } label: { label.contentShape(.rect) }
                 .buttonStyle(.plain)
                 .swipeActions(edge: .trailing) {
-                    Button("Remove", systemImage: "trash", role: .destructive) { removing = tag }
+                    SwipeDeleteButton("Remove") { removing = tag }
+                    Button("Rename", systemImage: "pencil") { startRenaming(tag) }
                 }
                 .contextMenu {
                     Button("Rename", systemImage: "pencil") { startRenaming(tag) }

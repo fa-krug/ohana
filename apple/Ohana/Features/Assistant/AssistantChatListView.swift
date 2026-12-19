@@ -145,7 +145,7 @@ struct AssistantChatListContent: View {
                     Button("Delete chat", systemImage: "trash", role: .destructive) { deleting = chat }
                 }
                 .swipeActions {
-                    Button("Delete chat", systemImage: "trash", role: .destructive) { deleting = chat }
+                    SwipeDeleteButton("Delete chat") { deleting = chat }
                 }
         }
     }

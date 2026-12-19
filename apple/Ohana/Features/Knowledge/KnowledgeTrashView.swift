@@ -72,6 +72,7 @@ struct KnowledgeTrashView: View {
         .contextMenu { if family.knowledgeEditable { actions(item) } }
         .swipeActions {
             if family.knowledgeEditable {
+                SwipeDeleteButton { deleting = item }
                 Button("Restore", systemImage: "arrow.uturn.backward") { change { try await $0.restore(item.id) } }
                     .tint(ModuleTint.knowledge)
             }

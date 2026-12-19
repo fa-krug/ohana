@@ -78,7 +78,8 @@ struct AssistantMemoryView: View {
             Button { editing = .memory(memory) } label: { label.contentShape(.rect) }
                 .buttonStyle(.plain)
                 .swipeActions(edge: .trailing) {
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete(memory) }
+                    SwipeDeleteButton { delete(memory) }
+                    Button("Edit", systemImage: "pencil") { editing = .memory(memory) }
                 }
                 .contextMenu {
                     Button("Edit", systemImage: "pencil") { editing = .memory(memory) }

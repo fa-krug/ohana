@@ -124,7 +124,8 @@ struct ChoresAllView: View {
         }
         .swipeActions(edge: .trailing) {
             if canEdit {
-                Button("Delete", systemImage: "trash", role: .destructive) { deleting = chore }
+                SwipeDeleteButton { deleting = chore }
+                Button("Edit", systemImage: "pencil") { editing = .chore(chore) }
             }
         }
     }
