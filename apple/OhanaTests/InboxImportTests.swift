@@ -41,6 +41,38 @@ struct InboxImportTests {
         #expect(parts.inbox.left.isEmpty && parts.inbox.phase == .idle && parts.inbox.lastRun != nil)
     }
 
+    @Test func aPagesPackageGoesAsItsSingleFile() async throws {
+        let (device, parts) = try await device()
+        defer { device.clean() }
+        let package = device.root.appending(path: "Briefe/Antrag.pages", directoryHint: .isDirectory)
+        try IWorkFixture.package(at: package, objects: [IWorkFixture.storage(["Antrag auf Teilzeit"])])
+        #expect(await parts.inbox.run() == .done)
+
+        let stored = try #require(device.server.file("Briefe/Antrag.pages"))
+        let zip = try #require(ZipReader(stored.data))
+        #expect(zip.entries.map(\.name) == ["Index/Document.iwa", "Metadata/Properties.plist", "preview.jpg"])
+        // Read here, from the package.
+        #expect(stored.pages == ["Antrag auf Teilzeit"])
+        #expect(device.trashed.names == ["Antrag.pages", "Briefe"])
+        #expect(parts.inbox.left.isEmpty)
+    }
+
+    @Test func aPackageThatChangesWhileItIsSentStaysUntilItsNewContentsAreThere() async throws {
+        let (device, parts) = try await device()
+        defer { device.clean() }
+        let package = device.root.appending(path: "Antrag.pages", directoryHint: .isDirectory)
+        try IWorkFixture.package(at: package, objects: [IWorkFixture.storage(["first"])])
+        let changed = Once()
+        device.server.before(Self.uploadLine) {
+            guard changed.first() else { return }
+            try? Data("a new, larger preview".utf8).write(to: package.appending(path: "preview.jpg"))
+        }
+        _ = await parts.inbox.run()
+        let previews = device.server.files.compactMap { ZipReader($0.data)?.contents(named: "preview.jpg") }
+        #expect(previews == [Data("jpeg".utf8), Data("a new, larger preview".utf8)])
+        #expect(device.trashed.names == ["Antrag.pages"])
+    }
+
     @Test func whatTheFamilyHasAlreadyIsntSentAgain() async throws {
         let (device, parts) = try await device()
         defer { device.clean() }

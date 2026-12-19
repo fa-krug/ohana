@@ -56,14 +56,14 @@ struct FilesReaderTests {
             == ["Police.key\nPolice\nVersicherung\nAuto, Allianz"])
         #expect(KnowledgeNameText.stands(for: .failed, path: "Brief.docx"))
         #expect(!KnowledgeNameText.stands(for: .format, path: "Brief.docx"))
-        #expect(KnowledgeNameText.stands(for: .format, path: "Plan.pages"))
+        #expect(KnowledgeNameText.stands(for: .format, path: "Plan.xlsx"))
     }
 
     @Test func aWordFileAnIPhoneNamedIsReadByAMac() async throws {
         // What an iPhone does with a file a Mac reads: its name for now, marked, where the server keeps them apart.
         #expect(KnowledgeNameText.use(for: .format, path: "Brief.docx", marks: true) == .untilRead)
         #expect(KnowledgeNameText.use(for: .format, path: "Brief.docx", marks: false) == nil)
-        #expect(KnowledgeNameText.use(for: .format, path: "Plan.numbers", marks: true) == .final)
+        #expect(KnowledgeNameText.use(for: .format, path: "Plan.xlsx", marks: true) == .final)
         #expect(KnowledgeNameText.use(for: .failed, path: "Brief.docx", marks: true) == .final)
         #if os(macOS)
         #expect(KnowledgeNameText.readsBeyondOthers == ["doc", "docx", "odt", "rtf"])

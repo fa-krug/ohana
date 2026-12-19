@@ -17,11 +17,12 @@ nonisolated struct ImportLook: Equatable, Sendable {
     /// Nothing is in it that people put there.
     var isEmpty: Bool { files.isEmpty && skipped.isEmpty && unlistable.isEmpty }
 
-    /// Every file in the folder and its subfolders but those left alone: hidden ones, packages,
+    /// Every file in the folder and its subfolders but those left alone: hidden ones, packages (but
+    /// Pages, Numbers and Keynote ones, which go as their single file: `FileImporter`),
     /// links, what apps leave beside files and unfinished downloads (`FilesIgnore`), files over the
     /// server's limit and, in an inbox, empty ones (a scanner app makes the file first, then fills it).
     static func at(_ root: URL, takesEmpty: Bool) -> ImportLook {
-        let listing = KnowledgeWalker.walk(root, maxFileSize: FilesAPI.maxFileSize)
+        let listing = KnowledgeWalker.walk(root, maxFileSize: FilesAPI.maxFileSize, iWorkPackages: true)
         let files = listing.files.filter { (takesEmpty || $0.size > 0 || !$0.downloaded) && !isLocal($0.path) }
         return ImportLook(files: files, skipped: listing.skipped.filter { !isLocal($0.path) },
                           unlistable: listing.unlistable)

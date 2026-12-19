@@ -11,8 +11,9 @@ import UIKit
 /// Reads a knowledge file's text on the device, page by page: a PDF's text layer (`KnowledgeOCR` for
 /// a page without one: a scan, turned upright, tables as Markdown), an image's text (the same),
 /// plain text, Markdown and CSV, RTF, HTML,
+/// Pages, Numbers and Keynote documents (`IWorkDocument`, a package or a single file),
 /// and on the Mac Word and OpenDocument files (what `NSAttributedString` reads there). nil for a
-/// format this device can't read (Pages, a spreadsheet, a Word file on iOS) or a file that can't
+/// format this device can't read (an Excel file, a Word file on iOS) or a file that can't
 /// be read (a locked PDF, OCR failing): the indexer skips it, the server keeps asking, and another
 /// device may read it. Pages without text are kept (empty) only when the file truly has none.
 nonisolated enum KnowledgeText {
@@ -74,7 +75,7 @@ nonisolated enum KnowledgeText {
     static func canRead(_ url: URL) -> Bool {
         let ext = url.pathExtension.lowercased()
         return ext == "pdf" || textExtensions.contains(ext) || imageExtensions.contains(ext)
-            || htmlExtensions.contains(ext) || attributedTypes[ext] != nil
+            || htmlExtensions.contains(ext) || attributedTypes[ext] != nil || IWorkDocument.extensions.contains(ext)
     }
 
     /// What reading a file came to.
@@ -108,6 +109,7 @@ nonisolated enum KnowledgeText {
     @concurrent
     static func read(_ url: URL, capture: ScanCapture = .none) async -> Reading {
         guard canRead(url) else { return Reading(outcome: .unsupported) }
+        if IWorkDocument.isIWork(url.lastPathComponent) { return iWork(url) }
         guard let data = coordinatedData(url) else { return Reading(outcome: .unavailable) }
         guard let read = await read(data, ext: url.pathExtension.lowercased(), capture: capture) else {
             return Reading(outcome: .failed)
@@ -141,6 +143,20 @@ nonisolated enum KnowledgeText {
             data = try? Data(contentsOf: url, options: .mappedIfSafe)
         }
         return data
+    }
+
+    /// A Pages, Numbers or Keynote document, a package or a single file, read coordinated.
+    private static func iWork(_ url: URL) -> Reading {
+        var loaded = false
+        var text: String?
+        var coordination: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordination) { url in
+            loaded = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+            if loaded { text = IWorkDocument.text(of: url) }
+        }
+        guard loaded else { return Reading(outcome: .unavailable) }
+        guard let text else { return Reading(outcome: .failed) }
+        return Reading(outcome: .pages(limited([text])))
     }
 
     // MARK: Formats
