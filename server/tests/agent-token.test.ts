@@ -133,6 +133,7 @@ describe("agent tokens", () => {
       ["PATCH", `${f}/knowledge/folder`, { aiScans: true }],
       ["PUT", `${f}/knowledge/documents/x/pages/1/scan?hash=x&force=1`],
       ["PATCH", `${f}/knowledge/documents/x`, { people: [] }],
+      ["POST", `${f}/knowledge/tags`, { tag: "a" }],
       ["POST", `${f}/knowledge/tags/rename`, { from: "a", to: "b" }],
       ["POST", `${f}/knowledge/tags/remove`, { tag: "a" }],
       ["PUT", `${f}/knowledge/files/upload?name=x.pdf`],

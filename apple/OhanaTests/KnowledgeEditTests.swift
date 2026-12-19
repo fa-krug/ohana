@@ -41,7 +41,7 @@ struct KnowledgeEditTests {
 
     @Test func rowsNameEveryone() throws {
         let doc = try document("""
-        {"id": "d1", "path": "Schule/Zeugnis.pdf", "tags": ["Anna", "Ben", "Zeugnis"],
+        {"id": "d1", "path": "Zeugnis.pdf", "tags": ["Anna", "Schule", "Ben", "Zeugnis"],
          "people": [{"id": "u1", "name": "Anna"}, {"id": "p2", "name": "Ben"}]}
         """)
         let members = [KnowledgeMember(id: "u1", name: "Anna Krug", color: nil, photo: nil),
@@ -110,6 +110,59 @@ struct KnowledgeEditTests {
         #expect(KnowledgeTagRename.target("   ", from: "Auto") == nil)
         let long = String(repeating: "x", count: KnowledgeLimits.maxTagLength + 1)
         #expect(KnowledgeTagRename.target(long, from: "Auto") == nil)
+    }
+
+    @Test func aTagAddedAnswer() throws {
+        // POST /knowledge/tags: the list with the new tag, which no file has yet.
+        let answer = try JSONDecoder().decode(KnowledgeTagsChange.self, from: Data("""
+        {"tags": [{"tag": "Auto", "count": 2}, {"tag": "Kfz", "count": 0}]}
+        """.utf8))
+        #expect(answer == KnowledgeTagsChange(tags: [.init(tag: "Auto", count: 2), .init(tag: "Kfz", count: 0)]))
+        #expect(answer.changed == 0 && answer.kept == 0)
+        let listed = try JSONDecoder().decode(KnowledgeTagsResponse.self,
+                                              from: Data(#"{"tags": [{"tag": "Kfz", "count": 0}]}"#.utf8))
+        #expect(listed.tags == [.init(tag: "Kfz", count: 0)])
+    }
+
+    @Test func addingATag() {
+        #expect(KnowledgeTagAdd.target(" Kfz ", existing: ["Auto"]) == "Kfz")
+        #expect(KnowledgeTagAdd.target("kfz", existing: ["Kfz"]) == "kfz")
+        #expect(KnowledgeTagAdd.target("Kfz", existing: ["Auto", "Kfz"]) == nil)
+        #expect(KnowledgeTagAdd.target("  ", existing: []) == nil)
+        let long = String(repeating: "x", count: KnowledgeLimits.maxTagLength + 1)
+        #expect(KnowledgeTagAdd.target(long, existing: []) == nil)
+        let longest = String(repeating: "x", count: KnowledgeLimits.maxTagLength)
+        #expect(KnowledgeTagAdd.target(longest, existing: []) == longest)
+    }
+
+    @Test func removingATagNoFileHas() {
+        #expect(KnowledgeTagRemoval(count: 0) == .unused)
+        #expect(KnowledgeTagRemoval(count: 1) == .fromFiles(1))
+        #expect(KnowledgeTagRemoval(count: 12) == .fromFiles(12))
+    }
+
+    @Test func theAssistantChangingTags() {
+        func call(_ ops: [[String: JSONValue]]) -> AssistantToolCall {
+            AssistantToolCall(id: "t", name: "change_knowledge_files", args: ["ops": .array(ops.map { .object($0) })],
+                              status: "ok", summary: nil, result: nil, interrupted: false)
+        }
+        let tags = call([
+            ["op": .string("add_tag"), "tag": .string("Kfz")],
+            ["op": .string("rename_tag"), "from": .string("Auto"), "to": .string("Kfz")],
+            ["op": .string("remove_tag"), "tag": .string("Alt")]
+        ])
+        #expect(AssistantToolLabels.label(tags) == "Changing the family’s tags")
+        #expect(AssistantToolLabels.detail(tags).hasSuffix("Add “Kfz”, “Auto” → “Kfz” …"))
+        #expect(AssistantToolLabels.detail(call([["op": .string("remove_tag"), "tag": .string("Alt")]]))
+            .hasSuffix("Remove “Alt”"))
+        // With a file's op too, it's filing; only the tags are named.
+        let mixed = call([["op": .string("trash"), "item": .string("n1")],
+                          ["op": .string("rename_tag"), "tag": .string("Auto"), "name": .string("Kfz")]])
+        #expect(AssistantToolLabels.label(mixed) == "Filing the family’s files")
+        #expect(AssistantToolLabels.detail(mixed).hasSuffix("“Auto” → “Kfz”"))
+        #expect(AssistantToolLabels.label(call([])) == "Filing the family’s files")
+        // Undoing such a change reloads the knowledge screens.
+        #expect(AssistantChangeAreas.areas(path: "/knowledge/tags/remove") == [.knowledge])
     }
 
     @Test func theTagsPage() {

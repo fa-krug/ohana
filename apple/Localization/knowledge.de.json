@@ -297,5 +297,11 @@
       "one": "%lld Datei in einem verknüpften Ordner behält den Tag: Ohana kann ihre Finder-Tags nicht ändern.",
       "other": "%lld Dateien in verknüpften Ordnern behalten den Tag: Ohana kann ihre Finder-Tags nicht ändern."
     }
-  }
+  },
+  "Add tag": "Tag hinzufügen",
+  "Add the tags the family’s files are sorted by.": "Füge die Tags hinzu, nach denen die Dateien der Familie sortiert werden.",
+  "It’s offered when files are tagged, before any file has it.": "Er wird beim Taggen von Dateien angeboten, schon bevor eine Datei ihn hat.",
+  "No files": "Keine Dateien",
+  "No file has it: it only leaves the list.": "Keine Datei hat ihn: Er verschwindet nur aus der Liste.",
+  "Changing the family’s tags": "Die Tags der Familie ändern"
 }

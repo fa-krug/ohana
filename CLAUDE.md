@@ -89,7 +89,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `/api/v1/server` and `/api/v1/families/{that id}[/…]`, else 403 (`OUT_OF_SCOPE`); inside it
   `agentMayChange` (checked by `createFamilyApi`) holds back writes to members, people, invites,
   notification channels / events, `/ai/settings|models|test`, `/ai/memories`, the knowledge base's
-  page scans and `POST /knowledge/cards`, a document's people (`PATCH /knowledge/documents/{id}`), the tags' rename / remove, the family's files (`/knowledge/files`: GET only; a chat turn an
+  page scans and `POST /knowledge/cards`, a document's people (`PATCH /knowledge/documents/{id}`), the family's tags (`POST /knowledge/tags[/rename|/remove]`), the family's files (`/knowledge/files`: GET only; a chat turn an
   agent token asked for has `ChatContext.agent`, so the tools marked `notForAgents` are off too) and deleting the family (`AGENT_HOLD`); checked by
   the `/api` middleware in `http/api.ts` (every Bearer request) and again where users are
   resolved: `apiAuth` (me / admin / invites: never), `getApiUser` / `requireFamilyApi` (the
@@ -382,10 +382,13 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `POST /ai/chats/{id}/calendar`; the waiting-item code (`openEdit`, `waitingFor`) is shared by
   all of them. **Files and notes on the server** (`tools/knowledge-files.ts`, phase 14; offered with
   `ToolContext.filesOnServer`: the family has files there (`hasFiles`), or the app says `knowledgeFiles:
-  true` in the context and has no folder linked): `list_knowledge_files` (all files, by name, by `tag`, *New*, the trash, with `versions` a file's history;
+  true` in the context and has no folder linked): `list_knowledge_files` (all files, by name, by `tag`, *New*, the trash, with `versions` a file's history, with `tags: true` the family's tags (`listTags`);
   always as a viewer sees them, so left-out ones never), `change_knowledge_files` (no folders:
-  rename, tag, trash, restore, reviewed, restore_version; ≤ 50 ops, all or none in one immediate transaction,
-  undo steps on the files API in reverse order; `needConfirm` from 11 files to the trash),
+  rename, tag, trash, restore, reviewed, restore_version, and family-wide add_tag {tag}, rename_tag {tag, name},
+  remove_tag {tag} through `lib/knowledge/tags.ts` as the routes do (a tag nobody has: 404); ≤ 50 ops, all or none in one immediate transaction,
+  undo steps on the family API in reverse order (a retag: each changed file's `PATCH {tags: before}`, the list's entry
+  back by `POST /knowledge/tags`; a new tag: `…/tags/remove`), the result with `tags` after a tag op; `needConfirm` from 11 files to the trash
+  or 11 files retagged in a call),
   `write_knowledge_notes` (the ops of `resolveNoteOps`, a note named by its name, a path's folders its tags
   after the given ones, text read from the blob, written at once with its text stored; undo: trash / the
   earlier version restored); the writing ones check the role again and
@@ -670,10 +673,14 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (card: `facts` `[{text, quote, chunkId, page}]`, `chunks`), `POST …/{id}/card` (202: the card
   made again; 409 unless ready with text; DTOs carry `cardError` when failed), `POST
   …/{id}/reindex`, `POST …/{id}/exclude {excluded}`, `PATCH …/{id} {people: [member id]}` (≤ 20, sets
-  `people_edited`; also for linked folders' documents), `GET /knowledge/tags`, `POST /knowledge/tags/rename {from, to}` and
-  `…/remove {tag}` → `{tags, changed, kept}` (`files/store.ts` `retagNodes`: every node carrying it, folders and the trash
-  too, in one transaction, documents follow, nodes bumped; renamed onto a tag a node has already, case ignored, it merges;
-  `kept`: linked folders' documents still carrying it, which only their device changes). The manifest
+  `people_edited`; also for linked folders' documents), `GET /knowledge/tags` (`listTags`: the documents' tags, then
+  the family's list's that none carries, count 0), `POST /knowledge/tags {tag}` (201 added to the list, `kb_tags`, migration
+  `0051_family_tags`: name + lowercase `name_key` unique per family; 200 when the family has it, listed or used, case ignored),
+  `POST /knowledge/tags/rename {from, to}` and `…/remove {tag}` → `{tags, changed, kept}` (`tags.ts` `retagFamily`, shared with
+  the assistant: `files/store.ts` `retagNodes` on every file carrying it, the trash too, in one transaction, documents follow,
+  files bumped; renamed onto a tag a file has already, case ignored, it merges; the list's entry, case ignored, renamed, or
+  deleted when `to` is listed already / on remove; `kept`: linked folders' documents still carrying it, which only their
+  device changes). A file in the trash takes a tags-only PATCH (the undo of a retag), nothing else. The manifest
   (`manifest.ts`, the device's complete list): same hash → tags / size / time in place; another
   hash → upload; a new path with the hash of a document whose path is gone → that document moves;
   documents not listed get `missing_since` and turn `missing` (since then) only when a manifest
@@ -1259,8 +1266,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   UI: `KnowledgeFileActions` (*Edit*, trash, show in Finder; no moves: there are no folders; *Edit* opens `KnowledgeDocumentEditor`: name, people
   (several, in the order picked: `PATCH …/documents/{id}`), tags; a linked folder's document only its people; it sends only what
   changed, `KnowledgeDocumentChanges`; rows show `KnowledgePeopleLabel`), Settings → Knowledge → Tags
-  (`KnowledgeTagsSettingsView`, `.settings(.knowledgeTags)`: the family's tags with counts, editors rename / remove them,
-  the footer names the linked folders' files that kept one), `KnowledgeTrashView` (*Recently
+  (`KnowledgeTagsSettingsView`, `.settings(.knowledgeTags)`: the family's tags with counts, editors add one before any file
+  has it (*Add tag*: `POST …/knowledge/tags`, listed with "No files"; the scan, letter and editor suggestions offer it too),
+  rename / remove them, the footer names the linked folders' files that kept one), `KnowledgeTrashView` (*Recently
   Deleted*), the *New* chip and badge, `KnowledgeHistoryView` (*History*: the versions with when, who, size; open, share,
   editors restore). `ImportBackup`: the Trash is safe to empty once the status'
   `lastAt` and `databaseAt` are later than the last original trashed (server clock) and nothing is `pending`.

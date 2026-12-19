@@ -1,5 +1,6 @@
-// Whose a document is (its people, PATCH /knowledge/documents/{id}) and the family's tags renamed
-// or removed on every file (POST /knowledge/tags/rename | remove): who may, what they check, what
+// Whose a document is (its people, PATCH /knowledge/documents/{id}) and the family's tags added to
+// its list (POST /knowledge/tags), renamed or removed on every file (POST /knowledge/tags/rename |
+// remove): who may, what they check, what
 // follows (the list's filter, the values, the change feed, invites and leaving members) and the
 // migration that made each card's person a document's first.
 
@@ -7,7 +8,7 @@ import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
-import { kbDocumentPeople, kbDocuments, kbNodes } from "@/lib/db/schema";
+import { kbDocumentPeople, kbDocuments, kbNodes, kbTags } from "@/lib/db/schema";
 import { createFamilyApi } from "@/lib/api/family-api";
 import { handleDisabledModules } from "@/lib/api/disabled-modules";
 import { createToken } from "@/lib/auth/tokens";
@@ -281,6 +282,106 @@ describe("tags: renamed and removed on every file", () => {
     expect((await edit("GET", "/knowledge/tags/rename")).status).toBe(405);
     expect((await edit("POST", "/knowledge/tags/nope", {})).status).toBe(404);
     expect((await edit("GET", "/knowledge/tags")).data.tags).toEqual([{ tag: "Alt", count: 1 }]);
+  });
+});
+
+describe("tags: the family's list, before any file has them", () => {
+  const listed = async () => (await edit("GET", "/knowledge/tags")).data.tags;
+  const entries = () => db.select({ name: kbTags.name, key: kbTags.nameKey }).from(kbTags).orderBy(kbTags.name).all();
+
+  it("adds a tag, listed with 0 after the used ones; once, case ignored", async () => {
+    await upload("a.pdf", ["Auto", "2025"]);
+    await upload("b.pdf", ["Auto"]);
+    const added = await edit("POST", "/knowledge/tags", { tag: "  Steuern " });
+    expect(added.status).toBe(201);
+    expect(added.data).toEqual({
+      tags: [
+        { tag: "Auto", count: 2 },
+        { tag: "2025", count: 1 },
+        { tag: "Steuern", count: 0 },
+      ],
+    });
+    expect((await edit("POST", "/knowledge/tags", { tag: "Bank" })).status).toBe(201);
+    // There already: on the list or on a file, whatever the case.
+    for (const tag of ["steuern", "STEUERN", "auto", "Auto"]) {
+      const res = await edit("POST", "/knowledge/tags", { tag });
+      expect([tag, res.status]).toEqual([tag, 200]);
+      expect(res.data.tags).toEqual(await listed());
+    }
+    expect(entries()).toEqual([
+      { name: "Bank", key: "bank" },
+      { name: "Steuern", key: "steuern" },
+    ]);
+    expect((await listed()).map((t: { tag: string }) => t.tag)).toEqual(["Auto", "2025", "Bank", "Steuern"]);
+    // A viewer sees them too.
+    expect((await view("GET", "/knowledge/tags")).data.tags).toEqual(await listed());
+  });
+
+  it("a tag on the list a file gets is listed once, as the files spell it", async () => {
+    await edit("POST", "/knowledge/tags", { tag: "steuer" });
+    const a = await upload("a.pdf", ["Steuer"]);
+    expect(await listed()).toEqual([{ tag: "Steuer", count: 1 }]);
+    // Only in the trash or left out: not used, so the list's entry shows again.
+    await edit("POST", `${F}/items/${a.id}/trash`);
+    expect(await listed()).toEqual([{ tag: "steuer", count: 0 }]);
+    await edit("POST", `${F}/items/${a.id}/restore`);
+    await edit("POST", `/knowledge/documents/${entry(a.id).id}/exclude`, { excluded: true });
+    expect(await listed()).toEqual([{ tag: "steuer", count: 0 }]);
+  });
+
+  it("checks the tag and who asks", async () => {
+    for (const body of [{}, { tag: "" }, { tag: "   " }, { tag: 1 }, { tag: ["a"] }, { tag: "x".repeat(101) }]) {
+      expect([body, (await edit("POST", "/knowledge/tags", body)).status]).toEqual([body, 400]);
+    }
+    expect((await edit("POST", "/knowledge/tags", { tag: "x".repeat(100) })).status).toBe(201);
+    expect((await view("POST", "/knowledge/tags", { tag: "Neu" })).status).toBe(403);
+    const byAgent = await agent()("POST", "/knowledge/tags", { tag: "Neu" });
+    expect(byAgent.status).toBe(403);
+    expect(byAgent.data.error).toMatch(/AI agent/);
+    expect((await edit("DELETE", "/knowledge/tags")).status).toBe(405);
+    expect(entries()).toHaveLength(1);
+  });
+
+  it("one only on the list is renamed and removed there", async () => {
+    await edit("POST", "/knowledge/tags", { tag: "Alt" });
+    expect((await edit("POST", "/knowledge/tags/rename", { from: "Alt", to: "Neu" })).data).toEqual({ tags: [{ tag: "Neu", count: 0 }], changed: 0, kept: 0 });
+    expect(entries()).toEqual([{ name: "Neu", key: "neu" }]);
+    // Only its case.
+    await edit("POST", "/knowledge/tags/rename", { from: "Neu", to: "NEU" });
+    expect(entries()).toEqual([{ name: "NEU", key: "neu" }]);
+    // Onto one on the list already: merged.
+    await edit("POST", "/knowledge/tags", { tag: "Ziel" });
+    expect((await edit("POST", "/knowledge/tags/rename", { from: "NEU", to: "ziel" })).data).toEqual({ tags: [{ tag: "Ziel", count: 0 }], changed: 0, kept: 0 });
+    expect(entries()).toEqual([{ name: "Ziel", key: "ziel" }]);
+    expect((await edit("POST", "/knowledge/tags/remove", { tag: "Ziel" })).data).toEqual({ tags: [], changed: 0, kept: 0 });
+    expect(entries()).toEqual([]);
+  });
+
+  it("renaming or removing a used tag takes its entry on the list along", async () => {
+    const a = await upload("a.pdf", ["Steuer"]);
+    await edit("POST", "/knowledge/tags", { tag: "steuer" }); // has it: not added
+    db.insert(kbTags).values({ id: "t1", familyId, name: "steuer", nameKey: "steuer", createdAt: NOW }).run();
+    await edit("POST", "/knowledge/tags", { tag: "Bank" });
+    const res = await edit("POST", "/knowledge/tags/rename", { from: "Steuer", to: "Steuern" });
+    expect(res.data).toEqual({ tags: [{ tag: "Steuern", count: 1 }, { tag: "Bank", count: 0 }], changed: 1, kept: 0 });
+    expect(entries()).toEqual([
+      { name: "Bank", key: "bank" },
+      { name: "Steuern", key: "steuern" },
+    ]);
+    expect((await edit("GET", `${F}/items/${a.id}`)).data.item.tags).toEqual(["Steuern"]);
+    expect((await edit("POST", "/knowledge/tags/remove", { tag: "Steuern" })).data).toEqual({ tags: [{ tag: "Bank", count: 0 }], changed: 1, kept: 0 });
+    expect(entries()).toEqual([{ name: "Bank", key: "bank" }]);
+  });
+
+  it("a file in the trash takes new tags, nothing else", async () => {
+    const a = await upload("a.pdf", ["Alt"]);
+    await edit("POST", `${F}/items/${a.id}/trash`);
+    const res = await edit("PATCH", `${F}/items/${a.id}`, { tags: ["Neu"] });
+    expect(res.status).toBe(200);
+    expect(res.data.item).toMatchObject({ tags: ["Neu"], trashed: true });
+    expect(JSON.parse(entry(a.id).tags)).toEqual(["Neu"]);
+    expect((await edit("PATCH", `${F}/items/${a.id}`, { tags: ["X"], name: "b.pdf" })).status).toBe(409);
+    expect((await edit("PATCH", `${F}/items/${a.id}`, { reviewed: true })).status).toBe(409);
   });
 });
 

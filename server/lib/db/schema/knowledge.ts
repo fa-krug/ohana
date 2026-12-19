@@ -332,3 +332,21 @@ export const kbVersions = sqliteTable(
     kbVersionsReplacedIdx: index("kb_versions_replaced_idx").on(t.replacedAt),
   }),
 );
+
+/** The family's tag list beyond the tags its files carry: a tag added before any file has it
+ *  (Settings → Knowledge's tags, the assistant's add_tag). `name` as given (NFC, trimmed, as a file's
+ *  tags); `nameKey` its lowercase, unique per family: one entry per tag, case ignored. A rename or
+ *  removal of the tag on every file takes its entry along (lib/knowledge/tags.ts). */
+export const kbTags = sqliteTable(
+  "kb_tags",
+  {
+    id: text("id").primaryKey(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => ({ kbTagsFamilyNameUniq: uniqueIndex("kb_tags_family_name_uniq").on(t.familyId, t.nameKey) }),
+);

@@ -2535,6 +2535,26 @@
         }
       }
     },
+    "Add tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag hinzufügen"
+          }
+        }
+      }
+    },
+    "Add the tags the family’s files are sorted by.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge die Tags hinzu, nach denen die Dateien der Familie sortiert werden."
+          }
+        }
+      }
+    },
     "Add them to the family’s members.": {
       "localizations": {
         "de": {
@@ -4705,6 +4725,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ändert Arten"
+          }
+        }
+      }
+    },
+    "Changing the family’s tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Tags der Familie ändern"
           }
         }
       }
@@ -10505,6 +10535,16 @@
         }
       }
     },
+    "It’s offered when files are tagged, before any file has it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er wird beim Taggen von Dateien angeboten, schon bevor eine Datei ihn hat."
+          }
+        }
+      }
+    },
     "It’s on the R2 page of the Cloudflare dashboard.": {
       "localizations": {
         "de": {
@@ -12861,6 +12901,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Familie"
+          }
+        }
+      }
+    },
+    "No file has it: it only leaves the list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Datei hat ihn: Er verschwindet nur aus der Liste."
+          }
+        }
+      }
+    },
+    "No files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Dateien"
           }
         }
       }

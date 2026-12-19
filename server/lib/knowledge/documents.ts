@@ -22,7 +22,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { kbChunks, kbDocumentPeople, kbDocuments, kbNodes, kbPageScans } from "@/lib/db/schema";
+import { kbChunks, kbDocumentPeople, kbDocuments, kbNodes, kbPageScans, kbTags } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import { familyNames } from "@/lib/families/people";
 import { cardsOn } from "./card";
@@ -438,14 +438,25 @@ export function listDocuments(
   };
 }
 
-/** The tags of the documents that aren't excluded, with how many carry each; most used first. */
-export function listTags(db: Db, familyId: string): { tag: string; count: number }[] {
-  return db.all<{ tag: string; count: number }>(sql`
+/** The family's tags: those of the documents that aren't excluded or in the trash, with how many
+ *  carry each, most used first; then those added to the family's list (`kbTags`) that none of them
+ *  carries (case ignored: a used one is listed in its used spelling), with 0. */
+export function listTags(db: Pick<Db, "all" | "select">, familyId: string): { tag: string; count: number }[] {
+  const used = db.all<{ tag: string; count: number }>(sql`
     select json_each.value as tag, count(*) as count
     from ${kbDocuments}, json_each(${kbDocuments.tags})
     where ${kbDocuments.familyId} = ${familyId} and ${kbDocuments.status} != 'excluded' and ${kbDocuments.trashed} = 0
     group by json_each.value
     order by count desc, tag`);
+  const keys = new Set(used.map((t) => t.tag.toLowerCase()));
+  const unused = db
+    .select({ tag: kbTags.name })
+    .from(kbTags)
+    .where(eq(kbTags.familyId, familyId))
+    .orderBy(kbTags.name)
+    .all()
+    .filter((t) => !keys.has(t.tag.toLowerCase()));
+  return [...used, ...unused.map((t) => ({ tag: t.tag, count: 0 }))];
 }
 
 /** How many documents of linked folders (no file on the server, so their tags are the device's

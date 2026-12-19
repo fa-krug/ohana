@@ -3581,8 +3581,12 @@ paths:
     get:
       tags: [Knowledge base]
       operationId: listKnowledgeTags
-      summary: The documents' tags with how many carry each, most used first
-      description: Excluded documents don't count.
+      summary: The family's tags with how many documents carry each, most used first
+      description: >-
+        The documents' tags (excluded documents and those in the trash don't count), then those added
+        to the family's list (`POST /knowledge/tags`) that no counted document carries, case ignored, with
+        `count` 0, by name. A tag on the list that a document carries is listed once, as the documents
+        spell it.
       x-ohana-role: viewer
       responses:
         "200":
@@ -3603,6 +3607,31 @@ paths:
                         count: {type: integer}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [Knowledge base]
+      operationId: addKnowledgeTag
+      summary: Add a tag to the family's list
+      description: >-
+        A tag the family can use before any file has it (Settings → Knowledge's tags): trimmed, NFC.
+        201 when it was added; 200 when the family has it already, on the list or on a document (case
+        ignored), and nothing changes. An agent token can't (403).
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tag]
+              properties:
+                tag: {type: string, minLength: 1, maxLength: 100, description: "Empty after trimming: 400."}
+      responses:
+        "200": {$ref: "#/components/responses/KnowledgeTagList"}
+        "201": {$ref: "#/components/responses/KnowledgeTagList"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/families/{familyId}/knowledge/tags/rename:
     parameters:
       - $ref: "#/components/parameters/FamilyId"
@@ -3611,11 +3640,13 @@ paths:
       operationId: renameKnowledgeTag
       summary: Rename a tag on every file
       description: >-
-        On every file (and folder) on the server carrying exactly `from`, the trash too, `from`
-        becomes `to` where it was; one that has `to` already (case ignored) just loses `from`. Their
-        documents follow and the devices hear of the change. Documents of a linked folder can't be
-        changed by the server (their tags are the device's Finder tags): `kept` counts those that
-        still carry `from`. An agent token can't (403).
+        On every file on the server carrying exactly `from`, the trash too, `from` becomes `to` where
+        it was; one that has `to` already (case ignored) just loses `from`. Their documents follow and
+        the devices hear of the change. The family's list follows too: its entry for `from` (case
+        ignored) is renamed, or goes when the list has `to` already; a tag only on the list is renamed
+        there (`changed` 0). Documents of a linked folder can't be changed by the server (their tags
+        are the device's Finder tags): `kept` counts those that still carry `from`. An agent token
+        can't (403).
       x-ohana-role: editor
       requestBody:
         required: true
@@ -3641,8 +3672,8 @@ paths:
       operationId: removeKnowledgeTag
       summary: Remove a tag from every file
       description: >-
-        Takes `tag` (exactly) off every file (and folder) on the server, the trash too, as the
-        rename does. An agent token can't (403).
+        Takes `tag` (exactly) off every file on the server, the trash too, and its entry (case
+        ignored) off the family's list, as the rename does. An agent token can't (403).
       x-ohana-role: editor
       requestBody:
         required: true
@@ -3680,7 +3711,9 @@ paths:
       summary: Rename, tag; whether an imported file was looked at
       description: >-
         Only the fields given change; the document follows. 409 when the name is taken (`item` has it)
-        or the file is in the trash; 400 for the top, and for a `parentId` other than the top's.
+        or the file is in the trash (only `tags` alone change there: the family's tags are renamed in
+        the trash too, and the assistant's undo of that gives them back); 400 for the top, and for a
+        `parentId` other than the top's.
       x-ohana-role: editor
       requestBody:
         required: true
@@ -7669,6 +7702,23 @@ components:
             required: [folder]
             properties:
               folder: {$ref: "#/components/schemas/KnowledgeFolder"}
+    KnowledgeTagList:
+      description: The tags after it.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [tags]
+            properties:
+              tags:
+                type: array
+                description: As `GET /knowledge/tags` answers now.
+                items:
+                  type: object
+                  required: [tag, count]
+                  properties:
+                    tag: {type: string}
+                    count: {type: integer}
     KnowledgeTagsChanged:
       description: The tags after the change.
       content:
@@ -7686,7 +7736,7 @@ components:
                   properties:
                     tag: {type: string}
                     count: {type: integer}
-              changed: {type: integer, description: "Files (and folders) on the server changed."}
+              changed: {type: integer, description: "Files on the server changed."}
               kept: {type: integer, description: "Documents of a linked folder (listed: not left out, not in the trash) that still carry the old tag."}
     KnowledgeDocumentResult:
       description: The document.

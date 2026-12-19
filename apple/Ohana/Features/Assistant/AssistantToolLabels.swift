@@ -60,7 +60,9 @@ enum AssistantToolLabels {
         case "edit_knowledge_notes": return String(localized: "Suggesting notes for the knowledge folder")
         case "view_knowledge_pages": return String(localized: "Looking at a document’s pages")
         case "list_knowledge_files": return String(localized: "Looking through the family’s files")
-        case "change_knowledge_files": return String(localized: "Filing the family’s files")
+        case "change_knowledge_files":
+            return changesTagsOnly(a) ? String(localized: "Changing the family’s tags")
+                : String(localized: "Filing the family’s files")
         case "write_knowledge_notes": return String(localized: "Writing notes")
         case "edit_memories": return String(localized: "Suggesting what to remember")
         default: return tool.name
@@ -337,6 +339,12 @@ enum AssistantToolLabels {
         case "knowledge_values":
             if !str(a["query"]).isEmpty { parts.append(quoted(str(a["query"]))) }
             if !str(a["person"]).isEmpty { parts.append(str(a["person"])) }
+        case "change_knowledge_files":
+            if !ops.isEmpty {
+                let count = ops.count
+                parts.append(String(AttributedString(localized: "^[\(count) change](inflect: true)").characters))
+            }
+            parts.append(list(ops.compactMap(tagChange), max: 2))
         case "edit_knowledge_notes", "write_knowledge_notes":
             let names = ops.map { KnowledgePath.parts(str($0["path"])).last ?? "" }.filter { !$0.isEmpty }
             if !ops.isEmpty {
@@ -361,6 +369,32 @@ enum AssistantToolLabels {
             break
         }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    // MARK: The family's tags
+
+    /// The ops of `change_knowledge_files` on the family's tags rather than on a file.
+    private static let tagOps: Set<String> = ["add_tag", "rename_tag", "remove_tag"]
+
+    /// A `change_knowledge_files` call whose every op is on the family's tags.
+    private static func changesTagsOnly(_ args: [String: JSONValue]) -> Bool {
+        let ops = (args["ops"]?.arrayValue ?? []).compactMap(\.objectValue)
+        return !ops.isEmpty && ops.allSatisfy { tagOps.contains(str($0["op"])) }
+    }
+
+    /// One op on the family's tags in a few words ("Add “Kfz”", "“Auto” → “Kfz”"); nil for a file's op.
+    private static func tagChange(_ operation: [String: JSONValue]) -> String? {
+        let tag = str(operation["tag"]).isEmpty ? str(operation["from"]) : str(operation["tag"])
+        guard !tag.isEmpty else { return nil }
+        let quotedTag = quoted(tag)
+        switch str(operation["op"]) {
+        case "add_tag": return String(localized: "Add \(quotedTag)")
+        case "remove_tag": return String(localized: "Remove \(quotedTag)")
+        case "rename_tag":
+            let target = str(operation["to"]).isEmpty ? str(operation["name"]) : str(operation["to"])
+            return target.isEmpty ? quotedTag : "\(quotedTag) → \(quoted(target))"
+        default: return nil
+        }
     }
 
     private static func number(_ v: JSONValue?) -> String {

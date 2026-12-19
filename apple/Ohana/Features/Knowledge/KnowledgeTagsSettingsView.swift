@@ -1,16 +1,18 @@
 import SwiftUI
 
 /// Settings → Knowledge → Tags (`.settings(.knowledgeTags)`): the family's tags, the most used first,
-/// with how many files carry each (GET /knowledge/tags). Editors rename one (a tap, swipe, context menu;
-/// onto a tag there is, the two become one) and remove one from every file (confirmed); viewers read.
-/// The server answers the new list; files of a folder linked on a device keep their Finder tags, which
-/// the footer says.
+/// with how many files carry each (GET /knowledge/tags). Editors add one before any file has it (*Add tag*
+/// at the list's end), rename one (a tap, swipe, context menu; onto a tag there is, the two become one)
+/// and remove one from every file (confirmed); viewers read. The server answers the new list; files of a
+/// folder linked on a device keep their Finder tags, which the footer says.
 struct KnowledgeTagsSettingsView: View {
     @Environment(FamilyContext.self) private var family
     @State private var state: LoadState<KnowledgeTagsResponse> = .idle
     @State private var renaming: KnowledgeTagsResponse.Tag?
     @State private var newName = ""
     @State private var removing: KnowledgeTagsResponse.Tag?
+    @State private var adding = false
+    @State private var newTag = ""
     /// Files of a folder linked on a device that kept the tag at the last change.
     @State private var kept = 0
 
@@ -37,18 +39,38 @@ struct KnowledgeTagsSettingsView: View {
             Button("Remove", role: .destructive) { remove(tag) }
             Button("Cancel", role: .cancel) {}
         } message: { tag in
-            Text("It’s taken off \(tag.count) files. The files stay.")
+            switch KnowledgeTagRemoval(count: tag.count) {
+            case .unused: Text("No file has it: it only leaves the list.")
+            case let .fromFiles(count): Text("It’s taken off \(count) files. The files stay.")
+            }
+        }
+        .alert("New Tag", isPresented: $adding) {
+            TextField("Name", text: $newTag)
+                .autocorrectionDisabled()
+            Button("Add", action: add)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It’s offered when files are tagged, before any file has it.")
         }
     }
 
     @ViewBuilder
     private func content(_ tags: [KnowledgeTagsResponse.Tag]) -> some View {
         if tags.isEmpty {
-            ContentUnavailableView("No tags", systemImage: "tag")
+            ContentUnavailableView {
+                Label("No tags", systemImage: "tag")
+            } description: {
+                if canEdit { Text("Add the tags the family’s files are sorted by.") }
+            } actions: {
+                if canEdit { Button("Add tag", systemImage: "plus", action: startAdding) }
+            }
         } else {
             Form {
                 Section {
                     ForEach(tags, id: \.tag) { row($0) }
+                    if canEdit {
+                        Button("Add tag", systemImage: "plus", action: startAdding)
+                    }
                 } footer: {
                     if kept > 0 {
                         Text("\(kept) files in linked folders keep the tag.")
@@ -65,7 +87,7 @@ struct KnowledgeTagsSettingsView: View {
     @ViewBuilder
     private func row(_ tag: KnowledgeTagsResponse.Tag) -> some View {
         let label = LabeledContent {
-            Text(tag.count, format: .number)
+            if tag.count > 0 { Text(tag.count, format: .number) } else { Text("No files") }
         } label: {
             Label { Text(verbatim: tag.tag) } icon: { Image(systemName: "tag").accessibilityHidden(true) }
         }
@@ -95,6 +117,16 @@ struct KnowledgeTagsSettingsView: View {
     private func startRenaming(_ tag: KnowledgeTagsResponse.Tag) {
         newName = tag.tag
         renaming = tag
+    }
+
+    private func startAdding() {
+        newTag = ""
+        adding = true
+    }
+
+    private func add() {
+        guard let tag = KnowledgeTagAdd.target(newTag, existing: state.value?.tags.map(\.tag) ?? []) else { return }
+        change { try await family.api.addKnowledgeTag(tag) }
     }
 
     private func rename(_ tag: KnowledgeTagsResponse.Tag) {
@@ -137,6 +169,27 @@ struct KnowledgeTagsLink: View {
             if count == nil, let saved = await get.savedOffMain() { count = saved.value.tags.count }
             if let tags = try? await get.fetch() { count = tags.tags.count }
         }
+    }
+}
+
+/// Adding a tag before any file has it.
+nonisolated enum KnowledgeTagAdd {
+    /// The name typed, cleaned as a tag; nil when there is nothing to add (blank, too long, listed already).
+    static func target(_ typed: String, existing: [String]) -> String? {
+        guard let name = KnowledgeTags.cleaned([typed]).first, !existing.contains(name) else { return nil }
+        return name
+    }
+}
+
+/// What removing a tag does, for the question before it.
+nonisolated enum KnowledgeTagRemoval: Equatable {
+    /// No file has it (added in the settings, or its files gone): it only leaves the list.
+    case unused
+    /// It's taken off this many files.
+    case fromFiles(Int)
+
+    init(count: Int) {
+        self = count > 0 ? .fromFiles(count) : .unused
     }
 }
 

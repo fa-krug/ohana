@@ -17,8 +17,9 @@
 // POST /knowledge/documents/{id}/reindex       202 {document}
 // POST /knowledge/documents/{id}/exclude       {excluded} → {document}
 // POST /knowledge/documents/{id}/card          202 {document} (the card made again; 409 unless ready with text)
-// GET  /knowledge/tags                         {tags: [{tag, count}]}
-// POST /knowledge/tags/rename                  {from, to} → {tags, changed, kept} (on every file on the server, the trash too; `kept`: linked folders' documents with it, which only their device changes; agent tokens 403)
+// GET  /knowledge/tags                         {tags: [{tag, count}]} (the documents' tags, then those added that none carries, count 0)
+// POST /knowledge/tags                         {tag} → 201 {tags} added to the family's list; 200 {tags} when it has it already (case ignored; agent tokens 403)
+// POST /knowledge/tags/rename                  {from, to} → {tags, changed, kept} (on every file on the server, the trash too, and the list; `kept`: linked folders' documents with it, which only their device changes; agent tokens 403)
 // POST /knowledge/tags/remove                  {tag} → {tags, changed, kept} (the same)
 //      /knowledge/files/…                      the files themselves, on the server (files/routes.ts)
 
@@ -33,7 +34,6 @@ import {
   cleanPages,
   cleanPeople,
   countCards,
-  countLinkedWithTag,
   countWorking,
   countDocuments,
   getDocument,
@@ -48,11 +48,11 @@ import {
 } from "./documents";
 import { filesStatus } from "./files/items";
 import { handleFiles } from "./files/routes";
-import { retagNodes } from "./files/store";
 import { ensureFolder, folderDto, getFolder, replaceFolder, requireFolder, keepAiScans } from "./folders";
-import { cleanFileInfo, cleanFolderFilter, cleanTags, readLimitedBody } from "./input";
+import { cleanFileInfo, cleanFolderFilter, readLimitedBody } from "./input";
 import { applyManifest, cleanDevice, cleanManifestFiles } from "./manifest";
 import { putPageScan, scansEnabled } from "./scans";
+import { addFamilyTag, existingTag, newTag, retagFamily } from "./tags";
 
 /** Request bodies: a manifest of 20 000 files, an upload's 2 MB of text as JSON. */
 const MAX_MANIFEST_BODY = 16_000_000;
@@ -100,6 +100,7 @@ function route(ctx: Ctx, { family, access }: Loaded): Promise<Response> {
       if (action !== undefined) throw notFound();
       if (id === undefined) {
         if (method === "GET") return Promise.resolve(json({ tags: listTags(ctx.db, familyId) }));
+        if (method === "POST") return addTagRoute(ctx, familyId);
         throw notAllowed();
       }
       if (id === "rename" || id === "remove") {
@@ -271,20 +272,20 @@ async function patchDocumentRoute(ctx: Ctx, familyId: string, id: string): Promi
   return json({ document: getDocument(ctx.db, familyId, id) });
 }
 
+/** Settings → Knowledge's tags: a tag added to the family's list before any file has it. */
+async function addTagRoute(ctx: Ctx, familyId: string): Promise<Response> {
+  const body = await readLimitedBody(ctx.req, 10_000);
+  const { added } = addFamilyTag(ctx.db, familyId, newTag(body.tag, "tag"), ctx.now);
+  return json({ tags: listTags(ctx.db, familyId) }, added ? 201 : 200);
+}
+
 /** Settings → Knowledge's tags: a tag renamed (`{from, to}`) or removed (`{tag}`) on every file on
- *  the server. Documents of linked folders keep it (`kept`): their tags are the device's. */
+ *  the server and on the family's list. Documents of linked folders keep it (`kept`): their tags are
+ *  the device's. */
 async function retagRoute(ctx: Ctx, familyId: string, op: "rename" | "remove"): Promise<Response> {
   const body = await readLimitedBody(ctx.req, 10_000);
-  const field = op === "rename" ? "from" : "tag";
-  const raw = body[field];
-  if (typeof raw !== "string" || !raw) throw new HttpError(400, `${field} must be a tag`);
-  const from = raw.normalize("NFC");
-  let to: string | null = null;
-  if (op === "rename") {
-    if (typeof body.to !== "string") throw new HttpError(400, "to must be a tag");
-    [to] = cleanTags([body.to], "to");
-    if (!to) throw new HttpError(400, "to must be a tag");
-  }
-  const changed = to === from ? 0 : retagNodes(ctx.db, familyId, from, to, ctx.now);
-  return json({ tags: listTags(ctx.db, familyId), changed, kept: countLinkedWithTag(ctx.db, familyId, from) });
+  const from = existingTag(op === "rename" ? body.from : body.tag, op === "rename" ? "from" : "tag");
+  const to = op === "rename" ? newTag(body.to, "to") : null;
+  const { files, kept } = retagFamily(ctx.db, familyId, from, to, ctx.now);
+  return json({ tags: listTags(ctx.db, familyId), changed: files.length, kept });
 }
