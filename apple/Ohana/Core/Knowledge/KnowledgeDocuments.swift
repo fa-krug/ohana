@@ -38,7 +38,8 @@ nonisolated enum KnowledgeCardStatus: String, Decodable, Hashable, Sendable {
     }
 }
 
-/// Whose a document is (the card's), while they're in the family: an account or a person.
+/// Whose a document is (the card's, or an editor's choice), while they're in the family: an account or a
+/// person.
 nonisolated struct KnowledgePerson: Decodable, Hashable, Sendable {
     var id: String
     var name: String
@@ -66,7 +67,12 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
     var summary: String?
     /// The document's own date (the card's), "YYYY-MM-DD".
     var docDate: String?
+    /// The first of `people` (an older server sends only this one).
     var person: KnowledgePerson?
+    /// Whose it is, in order; `[person]` from an older server.
+    var people: [KnowledgePerson]
+    /// An editor chose them: a new card doesn't change them.
+    var peopleEdited: Bool
     var missingSince: String?
     /// Nil from a server from before the cards' state.
     var cardStatus: KnowledgeCardStatus?
@@ -86,7 +92,8 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
 
     private enum CodingKeys: String, CodingKey {
         case id, folderId, path, name, tags, size, mtime, hash, pages, status, error, summary, docDate, person,
-             missingSince, cardStatus, cardError, aiPages, keywords, nodeId, isNew, unread, problem, cardProblem
+             people, peopleEdited, missingSince, cardStatus, cardError, aiPages, keywords, nodeId, isNew, unread,
+             problem, cardProblem
     }
 
     init(from decoder: any Decoder) throws {
@@ -106,7 +113,10 @@ nonisolated struct KnowledgeDocumentSummary: Decodable, Hashable, Identifiable, 
         problem = try? c.decodeIfPresent(KnowledgeProblem.self, forKey: .problem)
         summary = try? c.decodeIfPresent(String.self, forKey: .summary)
         docDate = try? c.decodeIfPresent(String.self, forKey: .docDate)
-        person = try? c.decodeIfPresent(KnowledgePerson.self, forKey: .person)
+        let first = try? c.decodeIfPresent(KnowledgePerson.self, forKey: .person)
+        people = (try? c.decodeIfPresent([KnowledgePerson].self, forKey: .people)) ?? first.map { [$0] } ?? []
+        person = people.first ?? first
+        peopleEdited = (try? c.decodeIfPresent(Bool.self, forKey: .peopleEdited)) ?? false
         missingSince = try? c.decodeIfPresent(String.self, forKey: .missingSince)
         cardStatus = try? c.decodeIfPresent(KnowledgeCardStatus.self, forKey: .cardStatus)
         cardError = try? c.decodeIfPresent(String.self, forKey: .cardError)
@@ -431,6 +441,15 @@ extension FamilyAPI {
     func rewriteKnowledgeCard(_ id: String) async throws -> KnowledgeDocumentSummary {
         let answer: KnowledgeDocumentSummaryResponse = try await send(.post, "/knowledge/documents/\(id)/card",
                                                                       body: [String: String]())
+        return answer.document
+    }
+
+    /// Whose the document is (members' ids: an account's or a person's, in order; empty: no one's). An
+    /// editor's choice: a new card keeps it.
+    @discardableResult
+    func setKnowledgeDocumentPeople(_ id: String, _ people: [String]) async throws -> KnowledgeDocumentSummary {
+        let answer: KnowledgeDocumentSummaryResponse = try await send(.patch, "/knowledge/documents/\(id)",
+                                                                      body: ["people": people])
         return answer.document
     }
 

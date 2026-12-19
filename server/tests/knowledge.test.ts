@@ -634,6 +634,8 @@ describe("knowledge: documents", () => {
       summary: null,
       keywords: [],
       docDate: null,
+      people: [],
+      peopleEdited: false,
       person: null,
       indexedAt: null,
       missingSince: null,

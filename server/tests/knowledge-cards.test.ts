@@ -377,6 +377,29 @@ describe("cards: the worker", () => {
     });
   });
 
+  it("sets the people to the card's person, unless an editor has set them", async () => {
+    await configure(t);
+    const { person: leo } = addPerson(t.db, { id: t.editor.id }, t.familyId, { name: "Leo" }, NOW);
+    const { edit, upload } = await setup();
+    const auto = await upload("Zeugnis.pdf", ["Zeugnis\nFor: Leo"]);
+    const edited = await upload("Police.pdf", [POLICY]);
+    await index();
+    await edit("PATCH", `/knowledge/documents/${edited}`, { people: [leo.id] });
+    await cards(new KnowledgeCardRunner(t.env, { maxConcurrent: 3, now: () => now, log: () => {} }));
+    const people = async (id: string) => (await edit("GET", `/knowledge/documents/${id}`)).data.document.people.map((p: { name: string }) => p.name);
+    expect(await people(auto)).toEqual(["Leo"]);
+    // The card has its own guess; the editor's people stay.
+    expect(doc(edited)).toMatchObject({ cardStatus: "ready", personUserId: t.editor.id, peopleEdited: true });
+    expect(await people(edited)).toEqual(["Leo"]);
+    // Made again: emptied, then the card's person again where nobody set them.
+    for (const id of [auto, edited]) expect((await edit("POST", `/knowledge/documents/${id}/card`)).status).toBe(202);
+    expect(await people(auto)).toEqual([]);
+    expect(await people(edited)).toEqual(["Leo"]);
+    await cards();
+    expect(await people(auto)).toEqual(["Leo"]);
+    expect(await people(edited)).toEqual(["Leo"]);
+  });
+
   it("waits without the family's AI: pending, nothing asked; then makes it once the AI is set up", async () => {
     const { edit, upload } = await setup();
     const id = await upload("Police.pdf", [POLICY]);

@@ -11,7 +11,7 @@ import { kbChunks } from "@/lib/db/schema";
 import { isValidDate } from "@/lib/calendar/dates";
 import { familyNames } from "@/lib/families/people";
 import { matchPerson } from "@/lib/knowledge/card";
-import { getDocumentRow, UNREAD, type KnowledgeFact, type KnowledgeValue, parseJsonArray } from "@/lib/knowledge/documents";
+import { documentPeopleIds, getDocumentRow, UNREAD, type KnowledgeFact, type KnowledgeValue, parseJsonArray } from "@/lib/knowledge/documents";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { knowledgeForUser } from "@/lib/knowledge/sources";
 import { findKnowledgeValues } from "@/lib/knowledge/values";
@@ -136,7 +136,7 @@ export const knowledgeTools: Record<string, Tool> = {
     spec: {
       name: "read_knowledge",
       description:
-        "Reads one of the family's documents (by documentId from search_knowledge): its card (summary, date, tags, facts with verbatim quotes and their refs, the values it reports with their refs) and its text in passages with their refs. A short document comes whole; a long one a page at a time (page, from 1; part when a page is longer still).",
+        "Reads one of the family's documents (by documentId from search_knowledge): its card (summary, date, tags, whose it is, facts with verbatim quotes and their refs, the values it reports with their refs) and its text in passages with their refs. A short document comes whole; a long one a page at a time (page, from 1; part when a page is longer still).",
       parameters: {
         type: "object",
         properties: {
@@ -166,6 +166,8 @@ export const knowledgeTools: Record<string, Tool> = {
         page: f.page,
       }));
       const allValues = (parseJsonArray<KnowledgeValue>(row.values) ?? []).map(valueOut);
+      const names = new Map(familyNames(ctx.db, ctx.familyId).map((p) => [p.id, p.name]));
+      const people = (documentPeopleIds(ctx.db, [row.id]).get(row.id) ?? []).flatMap((p) => names.get(p) ?? []);
       const values = fitting({}, allValues, MAX_READ_VALUES);
       const document = {
         id: row.id,
@@ -173,6 +175,7 @@ export const knowledgeTools: Record<string, Tool> = {
         path: row.path,
         tags: parseJsonArray<string>(row.tags) ?? [],
         docDate: row.docDate,
+        ...(people.length ? { people } : {}),
         summary: row.summary,
         ...(row.keywords ? { keywords: parseJsonArray<string>(row.keywords) ?? [] } : {}),
         facts,

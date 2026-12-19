@@ -877,6 +877,46 @@
         }
       }
     },
+    "%lld files in linked folders keep the tag.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei in einem verknüpften Ordner behält den Tag: Ohana kann ihre Finder-Tags nicht ändern."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien in verknüpften Ordnern behalten den Tag: Ohana kann ihre Finder-Tags nicht ändern."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file in a linked folder keeps the tag: Ohana can’t change its Finder tags."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files in linked folders keep the tag: Ohana can’t change their Finder tags."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files wait to be loaded from iCloud.": {
       "localizations": {
         "de": {
@@ -7581,6 +7621,16 @@
         }
       }
     },
+    "Edit Document": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokument bearbeiten"
+          }
+        }
+      }
+    },
     "Edit Memory": {
       "localizations": {
         "de": {
@@ -8257,6 +8307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jede Untersuchung und Impfung, deren Zeitraum vorbei ist, wird ohne Datum als erledigt eingetragen."
+          }
+        }
+      }
+    },
+    "Every file with this tag gets the new name. Renamed to a tag there is, the two become one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Datei mit diesem Tag bekommt den neuen Namen. Gibt es den Tag schon, werden beide zu einem."
           }
         }
       }
@@ -10451,6 +10511,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie steht auf der R2-Seite im Cloudflare-Dashboard."
+          }
+        }
+      }
+    },
+    "It’s taken off %lld files. The files stay.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Er wird von %lld Datei entfernt. Die Datei bleibt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Er wird von %lld Dateien entfernt. Die Dateien bleiben."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It’s taken off %lld file. The file stays."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "It’s taken off %lld files. The files stay."
+                }
+              }
+            }
           }
         }
       }
@@ -12991,6 +13091,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Es konnte keine Zusammenfassung geschrieben werden."
+          }
+        }
+      }
+    },
+    "No tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Tags"
           }
         }
       }
@@ -16613,6 +16723,16 @@
         }
       }
     },
+    "Remove the tag “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den Tag „%@“ entfernen?"
+          }
+        }
+      }
+    },
     "Remove this appointment from Ohana? This doesn’t cancel it with the practice.": {
       "localizations": {
         "de": {
@@ -16659,6 +16779,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Umbenennen"
+          }
+        }
+      }
+    },
+    "Rename Tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag umbenennen"
           }
         }
       }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What an editor does to a document's file on the server (rename, tag, move to the trash) and
+/// What an editor does to a document (edit its name, people and tags; trash its file on the server) and
 /// where it shows on this device: the menu's items (`KnowledgeFileMenu`) set what is asked for, the page
 /// shows the alerts and sheets (`.knowledgeFileActions`).
 @Observable
@@ -8,7 +8,6 @@ final class KnowledgeFileActions {
     struct Target: Identifiable {
         let node: String
         let name: String
-        let tags: [String]
 
         var id: String { node }
 
@@ -16,23 +15,16 @@ final class KnowledgeFileActions {
             guard let node = document.nodeId else { return nil }
             self.node = node
             name = document.name
-            tags = document.tags
         }
     }
 
-    var renaming: Target?
-    var newName = ""
-    var tagging: Target?
+    /// The document in `KnowledgeDocumentEditor`.
+    var editing: KnowledgeDocumentSummary?
     var trashing: Target?
     /// Its versions are shown.
     var showsHistory = false
     /// It's in the trash: the page closes and asks the server nothing more.
     private(set) var trashed = false
-
-    func rename(_ target: Target) {
-        newName = target.name
-        renaming = target
-    }
 
     func movedToTrash() {
         trashed = true
@@ -40,25 +32,39 @@ final class KnowledgeFileActions {
 }
 
 /// The file's part of a document's More menu: *History* and *Show in Finder* / *Show in Files* for
-/// everyone, the changes for editors.
+/// everyone where the file is on the server, *Edit* for editors (a document of a linked folder: its
+/// people only), *Move to Trash* for editors where the file is on the server.
 struct KnowledgeFileMenu: View {
     let document: KnowledgeDocumentSummary
     let actions: KnowledgeFileActions
+    /// The copy on the device shows: nothing is changed.
+    var disabled = false
     @Environment(FamilyContext.self) private var family
     @State private var domains = FilesDomains.shared
 
     var body: some View {
-        if let target = KnowledgeFileActions.Target(document) {
+        if family.files != nil, let target = KnowledgeFileActions.Target(document) {
             Button("History", systemImage: "clock.arrow.circlepath") { actions.showsHistory = true }
             if domains.shows(familyID: family.api.familyID) { FilesShowButton(itemID: target.node) }
             if family.knowledgeEditable {
                 Section {
-                    Button("Rename", systemImage: "pencil") { actions.rename(target) }
-                    Button("Tags", systemImage: "tag") { actions.tagging = target }
+                    KnowledgeEditButton(document: document, actions: actions).disabled(disabled)
                     Button("Move to Trash", systemImage: "trash", role: .destructive) { actions.trashing = target }
                 }
             }
+        } else if family.knowledgeEditable {
+            KnowledgeEditButton(document: document, actions: actions).disabled(disabled)
         }
+    }
+}
+
+/// *Edit*: the document's name, people and tags (`KnowledgeDocumentEditor`).
+struct KnowledgeEditButton: View {
+    let document: KnowledgeDocumentSummary
+    let actions: KnowledgeFileActions
+
+    var body: some View {
+        Button("Edit", systemImage: "pencil") { actions.editing = document }
     }
 }
 
@@ -96,11 +102,6 @@ private struct KnowledgeFileActionsPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert("Rename", isPresented: shown(\.renaming), presenting: actions.renaming) { target in
-                TextField("Name", text: $actions.newName)
-                Button("Rename") { rename(target) }
-                Button("Cancel", role: .cancel) {}
-            }
             .alert("Move “\(actions.trashing?.name ?? "")” to the trash?", isPresented: shown(\.trashing),
                    presenting: actions.trashing) { target in
                 Button("Move to Trash", role: .destructive) { trash(target) }
@@ -108,31 +109,12 @@ private struct KnowledgeFileActionsPresentation: ViewModifier {
             } message: { _ in
                 Text("It can be restored for 30 days.")
             }
-            .sheet(item: $actions.tagging) { target in
-                KnowledgeTagsEditor(tags: target.tags) { tags in
-                    try await change(target, FilesPatch(tags: tags))
-                }
-            }
+            .sheet(item: $actions.editing) { KnowledgeDocumentEditor(document: $0) }
     }
 
     private func shown(_ path: ReferenceWritableKeyPath<KnowledgeFileActions, KnowledgeFileActions.Target?>)
         -> Binding<Bool> {
         Binding(get: { actions[keyPath: path] != nil }, set: { if !$0 { actions[keyPath: path] = nil } })
-    }
-
-    private func change(_ target: KnowledgeFileActions.Target, _ patch: FilesPatch) async throws {
-        guard let files = family.files else { return }
-        try await files.update(target.node, patch)
-        family.didChange(.knowledge)
-    }
-
-    private func rename(_ target: KnowledgeFileActions.Target) {
-        let name = KnowledgeFileName.kept(actions.newName, extensionOf: target.name)
-        guard !name.isEmpty, name != target.name else { return }
-        perform {
-            if let problem = FilesNameProblem(name) { throw problem }
-            try await change(target, FilesPatch(name: name))
-        }
     }
 
     private func trash(_ target: KnowledgeFileActions.Target) {
@@ -154,103 +136,5 @@ nonisolated enum KnowledgeFileName {
         let ext = (old as NSString).pathExtension
         guard !name.isEmpty, !ext.isEmpty, (name as NSString).pathExtension.isEmpty else { return name }
         return "\(name).\(ext)"
-    }
-}
-
-/// A file's tags: chips to take off, the family's other tags to add, and a field for a new one.
-struct KnowledgeTagsEditor: View {
-    let before: [String]
-    let save: ([String]) async throws -> Void
-    @Environment(FamilyContext.self) private var family
-    @Environment(\.dismiss) private var dismiss
-    @State private var tags: [String]
-    @State private var known: [String] = []
-    @State private var new = ""
-    @State private var saving = false
-
-    init(tags: [String], save: @escaping ([String]) async throws -> Void) {
-        before = tags
-        self.save = save
-        _tags = State(initialValue: tags)
-    }
-
-    /// With what is still in the field.
-    private var edited: [String] { KnowledgeTags.cleaned(tags + [new]) }
-
-    private var others: [String] {
-        let current = Set(tags.map { $0.lowercased() })
-        return known.filter { !current.contains($0.lowercased()) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    if !tags.isEmpty {
-                        chips(tags, systemImage: "xmark") { tag in tags.removeAll { $0 == tag } }
-                    }
-                    TextField("Add Tag", text: $new)
-                        .autocorrectionDisabled()
-                        .onSubmit {
-                            tags = edited
-                            new = ""
-                        }
-                }
-                if !others.isEmpty {
-                    Section("The Family’s Tags") {
-                        chips(others, systemImage: "plus") { tags.append($0) }
-                    }
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle("Tags")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { CancelButton(hasChanges: edited != before) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: done)
-                        .disabled(saving)
-                        .keyboardShortcut(.defaultAction)
-                }
-            }
-        }
-        .discardGuard(hasChanges: edited != before)
-        .errorBanner()
-        .task { known = await ScanKnowledge.serverTags(family.api.knowledgeTags()) }
-        #if os(macOS)
-        .frame(minWidth: 380, idealWidth: 440, minHeight: 320, idealHeight: 420)
-        #endif
-    }
-
-    private func chips(_ tags: [String], systemImage: String, action: @escaping (String) -> Void) -> some View {
-        RecipeFlowLayout(spacing: 6) {
-            ForEach(tags, id: \.self) { tag in
-                Button { action(tag) } label: {
-                    HStack(spacing: 4) {
-                        Text(verbatim: tag).lineLimit(1)
-                        Image(systemName: systemImage)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    .font(.callout)
-                    .chip()
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func done() {
-        let tags = edited
-        guard tags != before else { return dismiss() }
-        saving = true
-        perform {
-            defer { saving = false }
-            try await save(tags)
-            dismiss()
-        }
     }
 }

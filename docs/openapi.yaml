@@ -3308,7 +3308,7 @@ paths:
           schema: {type: string}
         - name: person
           in: query
-          description: "Whose it is (the card's `person`): a member's id (an account's, or a person's without one)."
+          description: "Whose it is (among its `people`): a member's id (an account's, or a person's without one)."
           schema: {type: string, maxLength: 100}
         - name: status
           in: query
@@ -3402,6 +3402,34 @@ paths:
       responses:
         "200": {$ref: "#/components/responses/KnowledgeDocumentResult"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [Knowledge base]
+      operationId: patchKnowledgeDocument
+      summary: Whose a document is
+      description: >-
+        Sets the document's `people`, in the order given (duplicates dropped), and `peopleEdited`:
+        from now on a new card's person no longer changes them. A linked folder's document too.
+        An agent token can't (403).
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [people]
+              properties:
+                people:
+                  type: array
+                  maxItems: 20
+                  description: "Member ids: an account's that is a member of the family, or a person's of the family (400 \"Unknown member\" for any other)."
+                  items: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/KnowledgeDocumentResult"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/families/{familyId}/knowledge/documents/{documentId}/pages/{page}/scan:
     parameters:
@@ -3574,6 +3602,62 @@ paths:
                         tag: {type: string}
                         count: {type: integer}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/tags/rename:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    post:
+      tags: [Knowledge base]
+      operationId: renameKnowledgeTag
+      summary: Rename a tag on every file
+      description: >-
+        On every file (and folder) on the server carrying exactly `from`, the trash too, `from`
+        becomes `to` where it was; one that has `to` already (case ignored) just loses `from`. Their
+        documents follow and the devices hear of the change. Documents of a linked folder can't be
+        changed by the server (their tags are the device's Finder tags): `kept` counts those that
+        still carry `from`. An agent token can't (403).
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              properties:
+                from: {type: string, minLength: 1}
+                to: {type: string, minLength: 1, description: "Trimmed like a file's tags; empty: 400."}
+      responses:
+        "200": {$ref: "#/components/responses/KnowledgeTagsChanged"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/tags/remove:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    post:
+      tags: [Knowledge base]
+      operationId: removeKnowledgeTag
+      summary: Remove a tag from every file
+      description: >-
+        Takes `tag` (exactly) off every file (and folder) on the server, the trash too, as the
+        rename does. An agent token can't (403).
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tag]
+              properties:
+                tag: {type: string, minLength: 1}
+      responses:
+        "200": {$ref: "#/components/responses/KnowledgeTagsChanged"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
 
   # ------------------------------------------------------------------ files
@@ -7585,6 +7669,25 @@ components:
             required: [folder]
             properties:
               folder: {$ref: "#/components/schemas/KnowledgeFolder"}
+    KnowledgeTagsChanged:
+      description: The tags after the change.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [tags, changed, kept]
+            properties:
+              tags:
+                type: array
+                description: As `GET /knowledge/tags` answers now.
+                items:
+                  type: object
+                  required: [tag, count]
+                  properties:
+                    tag: {type: string}
+                    count: {type: integer}
+              changed: {type: integer, description: "Files (and folders) on the server changed."}
+              kept: {type: integer, description: "Documents of a linked folder (listed: not left out, not in the trash) that still carry the old tag."}
     KnowledgeDocumentResult:
       description: The document.
       content:
@@ -8819,7 +8922,7 @@ components:
         reader: {$ref: "#/components/schemas/KnowledgeFile/properties/reader"}
     KnowledgeDocumentSummary:
       type: object
-      required: [id, folderId, nodeId, isNew, unread, path, name, tags, size, mtime, hash, pages, aiPages, status, error, problem, cardStatus, cardError, cardProblem, summary, keywords, docDate, person, indexedAt, missingSince, createdAt, updatedAt]
+      required: [id, folderId, nodeId, isNew, unread, path, name, tags, size, mtime, hash, pages, aiPages, status, error, problem, cardStatus, cardError, cardProblem, summary, keywords, docDate, people, peopleEdited, person, indexedAt, missingSince, createdAt, updatedAt]
       properties:
         id: {type: string, format: uuid}
         folderId: {type: string}
@@ -8856,8 +8959,13 @@ components:
         summary: {type: [string, "null"], description: "The card's: 2 to 4 sentences (from the worker, with the AI set up)."}
         keywords: {type: array, items: {type: string}, description: "The card's search words; empty without a card."}
         docDate: {type: [string, "null"], format: date, description: "The card's: the document's own date."}
+        people:
+          type: array
+          description: "Whose it is, in order: the card's person until an editor sets them (`PATCH /knowledge/documents/{documentId}`); only those still in the family."
+          items: {$ref: "#/components/schemas/ChorePerson"}
+        peopleEdited: {type: boolean, description: "An editor set `people`: a new card no longer changes them."}
         person:
-          description: Whose it is (the card's), while they are in the family.
+          description: "The first of `people` (for older apps)."
           oneOf:
             - $ref: "#/components/schemas/ChorePerson"
             - type: "null"

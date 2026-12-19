@@ -13,10 +13,13 @@
 // PUT  /knowledge/documents/{id}/pages/{page}/scan?hash=&force=   (image/jpeg) → 202 {page, status} (scans.ts)
 // GET  /knowledge/documents?q=&tag=&folder=&person=&status=&new=&cursor=&limit=   {documents, nextCursor}
 // GET  /knowledge/documents/{id}               {document} (with the card's facts and the chunks)
+// PATCH /knowledge/documents/{id}              {people: [member id]} → {document} (whose it is, in order; a new card no longer changes it; agent tokens 403)
 // POST /knowledge/documents/{id}/reindex       202 {document}
 // POST /knowledge/documents/{id}/exclude       {excluded} → {document}
 // POST /knowledge/documents/{id}/card          202 {document} (the card made again; 409 unless ready with text)
 // GET  /knowledge/tags                         {tags: [{tag, count}]}
+// POST /knowledge/tags/rename                  {from, to} → {tags, changed, kept} (on every file on the server, the trash too; `kept`: linked folders' documents with it, which only their device changes; agent tokens 403)
+// POST /knowledge/tags/remove                  {tag} → {tags, changed, kept} (the same)
 //      /knowledge/files/…                      the files themselves, on the server (files/routes.ts)
 
 import type { Ctx, Loaded } from "@/lib/api/family-api";
@@ -28,7 +31,9 @@ import {
   STATUSES,
   type DocumentStatus,
   cleanPages,
+  cleanPeople,
   countCards,
+  countLinkedWithTag,
   countWorking,
   countDocuments,
   getDocument,
@@ -37,13 +42,15 @@ import {
   reindexDocument,
   remakeCard,
   rewriteCards,
+  setDocumentPeople,
   setExcluded,
   uploadDocument,
 } from "./documents";
 import { filesStatus } from "./files/items";
 import { handleFiles } from "./files/routes";
+import { retagNodes } from "./files/store";
 import { ensureFolder, folderDto, getFolder, replaceFolder, requireFolder, keepAiScans } from "./folders";
-import { cleanFileInfo, cleanFolderFilter, readLimitedBody } from "./input";
+import { cleanFileInfo, cleanFolderFilter, cleanTags, readLimitedBody } from "./input";
 import { applyManifest, cleanDevice, cleanManifestFiles } from "./manifest";
 import { putPageScan, scansEnabled } from "./scans";
 
@@ -90,9 +97,16 @@ function route(ctx: Ctx, { family, access }: Loaded): Promise<Response> {
       if (method === "POST") return manifestRoute(ctx, familyId);
       throw notAllowed();
     case "tags":
-      if (id !== undefined) throw notFound();
-      if (method === "GET") return Promise.resolve(json({ tags: listTags(ctx.db, familyId) }));
-      throw notAllowed();
+      if (action !== undefined) throw notFound();
+      if (id === undefined) {
+        if (method === "GET") return Promise.resolve(json({ tags: listTags(ctx.db, familyId) }));
+        throw notAllowed();
+      }
+      if (id === "rename" || id === "remove") {
+        if (method === "POST") return retagRoute(ctx, familyId, id);
+        throw notAllowed();
+      }
+      throw notFound();
     case "documents":
       if (id === undefined) {
         if (method === "GET") return listRoute(ctx, familyId, viewer);
@@ -101,6 +115,7 @@ function route(ctx: Ctx, { family, access }: Loaded): Promise<Response> {
       }
       if (action === undefined) {
         if (method === "GET") return Promise.resolve(json({ document: documentFor(ctx, familyId, id, viewer) }));
+        if (method === "PATCH") return patchDocumentRoute(ctx, familyId, id);
         throw notAllowed();
       }
       if (action === "reindex") {
@@ -246,4 +261,30 @@ async function excludeRoute(ctx: Ctx, familyId: string, id: string): Promise<Res
   const body = await readLimitedBody(ctx.req, 10_000);
   if (typeof body.excluded !== "boolean") throw new HttpError(400, "excluded must be true or false");
   return json({ document: setExcluded(ctx.db, familyId, id, body.excluded, ctx.now) });
+}
+
+/** Whose a document is (the edit view's people): `{people: [member id]}`, in order. */
+async function patchDocumentRoute(ctx: Ctx, familyId: string, id: string): Promise<Response> {
+  const body = await readLimitedBody(ctx.req, 10_000);
+  const people = cleanPeople(ctx.db, familyId, body.people);
+  setDocumentPeople(ctx.db, familyId, id, people, ctx.now);
+  return json({ document: getDocument(ctx.db, familyId, id) });
+}
+
+/** Settings → Knowledge's tags: a tag renamed (`{from, to}`) or removed (`{tag}`) on every file on
+ *  the server. Documents of linked folders keep it (`kept`): their tags are the device's. */
+async function retagRoute(ctx: Ctx, familyId: string, op: "rename" | "remove"): Promise<Response> {
+  const body = await readLimitedBody(ctx.req, 10_000);
+  const field = op === "rename" ? "from" : "tag";
+  const raw = body[field];
+  if (typeof raw !== "string" || !raw) throw new HttpError(400, `${field} must be a tag`);
+  const from = raw.normalize("NFC");
+  let to: string | null = null;
+  if (op === "rename") {
+    if (typeof body.to !== "string") throw new HttpError(400, "to must be a tag");
+    [to] = cleanTags([body.to], "to");
+    if (!to) throw new HttpError(400, "to must be a tag");
+  }
+  const changed = to === from ? 0 : retagNodes(ctx.db, familyId, from, to, ctx.now);
+  return json({ tags: listTags(ctx.db, familyId), changed, kept: countLinkedWithTag(ctx.db, familyId, from) });
 }

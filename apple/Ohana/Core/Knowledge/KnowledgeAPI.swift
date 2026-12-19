@@ -146,6 +146,30 @@ nonisolated struct KnowledgeTagsResponse: Codable, Equatable, OffMainDecodable {
     var tags: [Tag]
 }
 
+/// POST /knowledge/tags/rename and …/remove: the family's tags afterwards, how many of the server's files
+/// changed, and how many in a folder linked on a device keep the old tag (their Finder tags are the
+/// device's: the server can't change them).
+nonisolated struct KnowledgeTagsChange: Decodable, Equatable, OffMainDecodable {
+    var tags: [KnowledgeTagsResponse.Tag]
+    var changed: Int
+    var kept: Int
+
+    private enum CodingKeys: String, CodingKey { case tags, changed, kept }
+
+    init(tags: [KnowledgeTagsResponse.Tag], changed: Int = 0, kept: Int = 0) {
+        self.tags = tags
+        self.changed = changed
+        self.kept = kept
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        tags = try container.decode([KnowledgeTagsResponse.Tag].self, forKey: .tags)
+        changed = (try? container.decodeIfPresent(Int.self, forKey: .changed)) ?? 0
+        kept = (try? container.decodeIfPresent(Int.self, forKey: .kept)) ?? 0
+    }
+}
+
 /// One file of a manifest, and what an upload says of its file.
 nonisolated struct KnowledgeFileInfo: Codable, Equatable, Sendable {
     var path: String
@@ -266,6 +290,26 @@ extension FamilyAPI {
     /// The tags of the family's documents, kept on the device (a scan's suggestions).
     func knowledgeTags() -> CachedGet<KnowledgeTagsResponse> {
         cached("/knowledge/tags")
+    }
+
+    /// Renames a tag on every file of the family that has it (onto one there is: the two become one).
+    func renameKnowledgeTag(_ tag: String, to newName: String) async throws -> KnowledgeTagsChange {
+        try await changeKnowledgeTags("/knowledge/tags/rename", ["from": tag, "to": newName])
+    }
+
+    /// Takes a tag off every file of the family that has it.
+    func removeKnowledgeTag(_ tag: String) async throws -> KnowledgeTagsChange {
+        try await changeKnowledgeTags("/knowledge/tags/remove", ["tag": tag])
+    }
+
+    /// The change, its tags kept on the device as `knowledgeTags()`'s copy.
+    private func changeKnowledgeTags(_ path: String, _ body: [String: String]) async throws -> KnowledgeTagsChange {
+        let answer: KnowledgeTagsChange = try await send(.post, path, body: body)
+        let get = knowledgeTags()
+        if let data = try? APIClient.encoder.encode(KnowledgeTagsResponse(tags: answer.tags)) {
+            get.client.cache?.write(data, for: get.key)
+        }
+        return answer
     }
 
     /// Sends the manifest; the paths the server wants the text of. The body (up to 20 000 files)

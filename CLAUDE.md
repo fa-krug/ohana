@@ -89,7 +89,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `/api/v1/server` and `/api/v1/families/{that id}[/…]`, else 403 (`OUT_OF_SCOPE`); inside it
   `agentMayChange` (checked by `createFamilyApi`) holds back writes to members, people, invites,
   notification channels / events, `/ai/settings|models|test`, `/ai/memories`, the knowledge base's
-  page scans and `POST /knowledge/cards`, the family's files (`/knowledge/files`: GET only; a chat turn an
+  page scans and `POST /knowledge/cards`, a document's people (`PATCH /knowledge/documents/{id}`), the tags' rename / remove, the family's files (`/knowledge/files`: GET only; a chat turn an
   agent token asked for has `ChatContext.agent`, so the tools marked `notForAgents` are off too) and deleting the family (`AGENT_HOLD`); checked by
   the `/api` middleware in `http/api.ts` (every Bearer request) and again where users are
   resolved: `apiAuth` (me / admin / invites: never), `getApiUser` / `requireFamilyApi` (the
@@ -437,7 +437,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   from the `ChatRunner`; `chats.seen_at`, set every 15 s by a follower, says someone looks).
   `net.ts` refuses private addresses (`AiEnv.modelNet` may allow them for the endpoint with
   `services.aiAllowPrivateEndpoint`). `toolsFor` leaves out the tools of turned-off modules
-  (`toolEnabled`). **Knowledge** (phase 12): `search_knowledge` / `read_knowledge` (with the card's `values`, as many as fit, `moreValues`) /
+  (`toolEnabled`). **Knowledge** (phase 12): `search_knowledge` / `read_knowledge` (with the card's `values`, as many as fit, `moreValues`, the document's `people`) /
   `knowledge_values` (`lib/knowledge/values.ts` `findKnowledgeValues`: the documents' values by name /
   group word beginnings, person, document, days (the value's own, else the document's), oldest
   first, with refs: how a value developed) (read-only,
@@ -643,12 +643,15 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   marker file; a family with files on the server has one too, for `ai_scans`), `kb_documents` (folder + `path` unique without a node: NFC, "/"-separated, no hidden or ".."
   parts; `name`, `tags` JSON, `size`, `mtime` ms, `hash` SHA-256, `pages`, `text` the uploaded
   pages as JSON, `status` pending | ready | failed | missing | excluded, `error`, the card
-  `summary` / `facts` / `keywords` / `doc_date` / `person_*` (invite acceptance and member removal handle it as
-  chores' assignee) / `card_status` pending | ready | failed | none / `card_error`, `indexed_at`,
+  `summary` / `facts` / `keywords` / `doc_date` / `person_*` (the card's guess only; invite acceptance and member removal handle it as
+  chores' assignee) / `people_edited` (an editor set the people: a card no longer changes them) / `card_status` pending | ready | failed | none / `card_error`, `indexed_at`,
   `missing_since`, the worker's leases `run_token` / `run_until` / `attempts` and `card_run_token`
   / `card_run_until` / `card_attempts` / `card_retries`), `kb_chunks` (integer id = FTS rowid and the source ref `k:<id>`, `seq`, `page`,
   `text`) with `kb_chunks_fts` (FTS5, external content, `unicode61 remove_diacritics 2`, kept in
-  step by triggers: hand-written SQL at the end of `drizzle/0025_knowledge.sql`). `routes.ts`
+  step by triggers: hand-written SQL at the end of `drizzle/0025_knowledge.sql`), `kb_document_people` (whose a document is,
+  what is shown, filtered and searched: document, `user_id` | `person_id`, `position`; while `people_edited` is off the
+  trigger `kb_documents_card_person` (hand-written in `drizzle/0050_document_people.sql`) makes them the card's person
+  whenever `person_*` is written; invite acceptance moves a person's rows to the account, member removal deletes theirs). `routes.ts`
   `handleKnowledge`, **members read (the GET routes), editors change: viewers get 403 on every
   other method and never see excluded documents** (not listed, `status=excluded` 403, 404 by id): `GET/POST
   /knowledge/folder` (created on first use; `{replace: true}`: a new id, the old folder's documents
@@ -663,10 +666,14 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   /knowledge/manifest {folderId, device?, files: [{path, size, mtime, hash | null, tags}]}` → `{upload: [path]}`, `PUT /knowledge/documents {folderId, path,
   hash, size, mtime, tags, pages}` → 202 `{id, status}` (≤ 2000 pages, ≤ 2 MB of text, else 413),
   `GET /knowledge/documents?q=&tag=&folder=&person=&status=&new=&cursor=&limit=` (newest first by the day it's
-  filed under: a date the name starts with, else `doc_date`, else `mtime`'s; excluded ones only with `status=excluded`; DTOs carry `cardStatus`, `nodeId`, `isNew`, `unread`, `keywords`), `GET /knowledge/documents/{id}`
+  filed under: a date the name starts with, else `doc_date`, else `mtime`'s; excluded ones only with `status=excluded`; DTOs carry `cardStatus`, `nodeId`, `isNew`, `unread`, `keywords`, `people` (in order), `peopleEdited`, and `person` = the first of `people` for older apps; `person=` matches any of them), `GET /knowledge/documents/{id}`
   (card: `facts` `[{text, quote, chunkId, page}]`, `chunks`), `POST …/{id}/card` (202: the card
   made again; 409 unless ready with text; DTOs carry `cardError` when failed), `POST
-  …/{id}/reindex`, `POST …/{id}/exclude {excluded}`, `GET /knowledge/tags`. The manifest
+  …/{id}/reindex`, `POST …/{id}/exclude {excluded}`, `PATCH …/{id} {people: [member id]}` (≤ 20, sets
+  `people_edited`; also for linked folders' documents), `GET /knowledge/tags`, `POST /knowledge/tags/rename {from, to}` and
+  `…/remove {tag}` → `{tags, changed, kept}` (`files/store.ts` `retagNodes`: every node carrying it, folders and the trash
+  too, in one transaction, documents follow, nodes bumped; renamed onto a tag a node has already, case ignored, it merges;
+  `kept`: linked folders' documents still carrying it, which only their device changes). The manifest
   (`manifest.ts`, the device's complete list): same hash → tags / size / time in place; another
   hash → upload; a new path with the hash of a document whose path is gone → that document moves;
   documents not listed get `missing_since` and turn `missing` (since then) only when a manifest
@@ -1249,7 +1256,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`kb_documents.by_name`, migration `0049`: such a text never replaces real text, real text always replaces it);
   `…/unread?reads=` (`readsBeyondOthers`, a Mac's `doc,docx,odt,rtf`) offers those files again to a device that reads
   them. Without the server's `byName` they're left to a Mac; the linked folder's indexer also leaves them; `FilesCache` keeps opened originals by hash (Caches `Ohana/Files/`, 500 MB, gone on sign out).
-  UI: `KnowledgeFileActions` (rename, tags, trash, show in Finder; no moves: there are no folders), `KnowledgeTrashView` (*Recently
+  UI: `KnowledgeFileActions` (*Edit*, trash, show in Finder; no moves: there are no folders; *Edit* opens `KnowledgeDocumentEditor`: name, people
+  (several, in the order picked: `PATCH …/documents/{id}`), tags; a linked folder's document only its people; it sends only what
+  changed, `KnowledgeDocumentChanges`; rows show `KnowledgePeopleLabel`), Settings → Knowledge → Tags
+  (`KnowledgeTagsSettingsView`, `.settings(.knowledgeTags)`: the family's tags with counts, editors rename / remove them,
+  the footer names the linked folders' files that kept one), `KnowledgeTrashView` (*Recently
   Deleted*), the *New* chip and badge, `KnowledgeHistoryView` (*History*: the versions with when, who, size; open, share,
   editors restore). `ImportBackup`: the Trash is safe to empty once the status'
   `lastAt` and `databaseAt` are later than the last original trashed (server clock) and nothing is `pending`.

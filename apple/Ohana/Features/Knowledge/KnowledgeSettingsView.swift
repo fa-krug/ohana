@@ -3,7 +3,8 @@ import SwiftUI
 /// Settings → Knowledge: the family's knowledge folder on this device (choose, change, remove;
 /// a marker of another family or a folder other than the family's asks first) and its index: what's
 /// in it (GET /knowledge/status with the indexer's own state: one progress bar over what the device
-/// still sends and what the server still works on, files this device can't read). Everything is read
+/// still sends and what the server still works on, files this device can't read) and the family's tags
+/// (`KnowledgeTagsSettingsView`). Everything is read
 /// by itself and goes to the family's AI wherever it is set up (`KnowledgeAIReading`).
 /// Only where `FamilyContext.knowledgeAvailable` (module on, not the demo). A viewer gets only the
 /// folder, to open the originals here: just the family's own folder links (its marker), nothing is
@@ -60,6 +61,7 @@ private struct KnowledgeSettingsForm: View {
             if family.knowledgeEditable, folder != .none || status.value?.folder != nil {
                 indexSection
             }
+            if status.value?.folder != nil { Section { KnowledgeTagsLink() } }
         }
         .formStyle(.grouped)
         .readableWidth()

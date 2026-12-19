@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// One document of the knowledge base: where it is in the folder, its date, whose it is and its
-/// tags; its card (the summary and the facts, each with the quote it rests on: a tap opens the
-/// original at that quote; the values it reports, by their section, a tap opens the original at
-/// their page); where it stands when it isn't simply there; and its text page by page
+/// One document of the knowledge base: where it is in the folder, its date, whose it is (one or more
+/// of the family) and its tags; its card (the summary and the facts, each with the quote it rests on: a
+/// tap opens the original at that quote; the values it reports, by their section, a tap opens the
+/// original at their page); where it stands when it isn't simply there; and its text page by page
 /// (collapsed; a route's page open, its quote marked; pages the family's AI transcribed from their
 /// image marked "Read by the assistant"). *Open Original* in the toolbar, the rest in its More menu:
-/// *Share*, *History* (`KnowledgeHistoryView`) and what else a file on the server has
-/// (`KnowledgeFileMenu`), *Show in Finder* (Mac), *Read Again* and *Read Again with the Assistant*
-/// (this device reads the file now and sends it, `KnowledgeIndexer.reread`; the latter sends every
-/// page's image to the family's AI too), *Leave Out* / *Include Again*: those only for editors (`knowledgeEditable`),
-/// a viewer reads.
+/// *Share*, *History* (`KnowledgeHistoryView`) and what else a file on the server has, *Edit* for
+/// editors (`KnowledgeFileMenu`; on the Mac also a toolbar button), *Show in Finder* (Mac), *Read
+/// Again* and *Read Again with the Assistant* (this device reads the file now and sends it,
+/// `KnowledgeIndexer.reread`; the latter sends every page's image to the family's AI too), *Leave Out*
+/// / *Include Again*: those only for editors (`knowledgeEditable`), a viewer reads.
 struct KnowledgeDocumentView: View {
     let target: KnowledgeDocumentTarget
     @Environment(FamilyContext.self) private var family
@@ -145,11 +145,8 @@ struct KnowledgeDocumentView: View {
             }
             RecipeFlowLayout(spacing: 14) {
                 Label(KnowledgeWording.dateText(document), systemImage: "calendar")
-                if let person = document.person {
-                    HStack(spacing: 6) {
-                        KnowledgePersonIcon(person: person, members: members, size: 20)
-                        Text(verbatim: members.first { $0.id == person.id }?.name ?? person.name)
-                    }
+                if !document.people.isEmpty {
+                    KnowledgePeopleLabel(people: document.people, members: members, size: 20)
                 }
                 if document.pages > 0 {
                     Label("\(document.pages) pages", systemImage: "doc.on.doc")
@@ -482,6 +479,14 @@ struct KnowledgeDocumentView: View {
             }
             .disabled(opener.loading)
         }
+        #if os(macOS)
+        if family.knowledgeEditable {
+            ToolbarItem(placement: .primaryAction) {
+                KnowledgeEditButton(document: document, actions: fileActions)
+                    .disabled(state.isSaved)
+            }
+        }
+        #endif
         ToolbarItem(placement: .primaryAction) {
             Menu { moreItems(document) } label: {
                 Label("More", systemImage: "ellipsis")
@@ -495,13 +500,12 @@ struct KnowledgeDocumentView: View {
             opener.share(family.original(of: document), name: document.name)
         }
         .disabled(opener.loading)
-        if family.files != nil, document.nodeId != nil {
-            KnowledgeFileMenu(document: document, actions: fileActions)
-        } else {
-            #if os(macOS)
+        #if os(macOS)
+        if family.files == nil || document.nodeId == nil {
             Button("Show in Finder", systemImage: "folder") { showInFinder(document) }
-            #endif
         }
+        #endif
+        KnowledgeFileMenu(document: document, actions: fileActions, disabled: state.isSaved)
         if family.knowledgeEditable {
             if ![.excluded, .missing].contains(document.status), KnowledgeWording.canRead(document) {
                 Button("Read Again", systemImage: "arrow.clockwise") { reread(document, assistant: false) }

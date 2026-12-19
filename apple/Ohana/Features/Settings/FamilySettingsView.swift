@@ -57,6 +57,7 @@ struct FamilySettingsPageView: View {
         case .assistant: AssistantSettingsView()
         case .assistantMemory: AssistantMemoryView()
         case .knowledge: KnowledgeSettingsView()
+        case .knowledgeTags: KnowledgeTagsSettingsView()
         case .data: FamilyDataView(familyName: model.household?.name ?? family.family.name, canEdit: family.canEdit)
         case .device: DeviceSettingsView()
         }

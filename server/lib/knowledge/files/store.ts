@@ -305,6 +305,44 @@ export function patchNode(db: Db, familyId: string, id: string, patch: NodePatch
   );
 }
 
+// ---- the family's tags ----
+
+/** A tag renamed (`to`) or removed (null) on every node of the family carrying exactly `from`, in
+ *  the trash too, in one transaction: each changed node's document follows and the node is
+ *  changed for the devices. Renamed in place; a node that has `to` already (case ignored) just
+ *  loses `from`. How many nodes changed. */
+export function retagNodes(db: Db, familyId: string, from: string, to: string | null, now: Date): number {
+  return db.transaction(
+    (tx) => {
+      const rows = tx
+        .select({ id: kbNodes.id, tags: kbNodes.tags })
+        .from(kbNodes)
+        .where(and(eq(kbNodes.familyId, familyId), sql`exists (select 1 from json_each(${kbNodes.tags}) where json_each.value = ${from})`))
+        .orderBy(kbNodes.id)
+        .all();
+      const changed: string[] = [];
+      for (const row of rows) {
+        const tags = parseJsonArray<string>(row.tags) ?? [];
+        const next = swapTag(tags, from, to);
+        if (JSON.stringify(next) === JSON.stringify(tags)) continue;
+        tx.update(kbNodes).set({ tags: JSON.stringify(next) }).where(eq(kbNodes.id, row.id)).run();
+        updateEntry(tx, row.id, { tags: next }, now);
+        changed.push(row.id);
+      }
+      bumpNodes(tx, familyId, changed, now);
+      return changed.length;
+    },
+    { behavior: "immediate" },
+  );
+}
+
+/** `tags` with `from` replaced by `to` where it was (dropped when `to` is null or among the others,
+ *  case ignored). */
+export function swapTag(tags: string[], from: string, to: string | null): string[] {
+  const merge = to === null || tags.some((t) => t !== from && t.toLowerCase() === to.toLowerCase());
+  return tags.flatMap((t) => (t !== from ? [t] : merge ? [] : [to!]));
+}
+
 // ---- the trash ----
 
 /** What a file was called in the trash before it was restored, to put it back there as it was (the

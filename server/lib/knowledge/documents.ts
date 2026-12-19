@@ -22,7 +22,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { kbChunks, kbDocuments, kbNodes, kbPageScans } from "@/lib/db/schema";
+import { kbChunks, kbDocumentPeople, kbDocuments, kbNodes, kbPageScans } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import { familyNames } from "@/lib/families/people";
 import { cardsOn } from "./card";
@@ -117,7 +117,12 @@ export interface KnowledgeDocumentSummary {
   /** The card's search words; empty without a card (or with one made before them). */
   keywords: string[];
   docDate: string | null;
-  /** Whose it is (the card's), while they are in the family. */
+  /** Whose it is, in order: the card's person until an editor set them (`peopleEdited`); only those
+   *  still in the family. */
+  people: KnowledgePerson[];
+  /** An editor set `people`: a new card no longer changes them. */
+  peopleEdited: boolean;
+  /** The first of `people` (for older apps). */
   person: KnowledgePerson | null;
   indexedAt: string | null;
   missingSince: string | null;
@@ -184,6 +189,40 @@ function peopleOf(db: Db, familyId: string): People {
   return new Map(familyNames(db, familyId).map(({ id, name, account }) => [id, { id, name, account }]));
 }
 
+/** Most people a document can have. */
+export const MAX_DOCUMENT_PEOPLE = 20;
+
+/** The member ids (an account's or a person's) of each document's people, in order. */
+export function documentPeopleIds(db: Pick<Db, "select">, documentIds: readonly string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  // In batches: SQLite takes only so many variables.
+  const rows = [];
+  for (let i = 0; i < documentIds.length; i += 500) {
+    rows.push(
+      ...db
+        .select({ documentId: kbDocumentPeople.documentId, userId: kbDocumentPeople.userId, personId: kbDocumentPeople.personId })
+        .from(kbDocumentPeople)
+        .where(inArray(kbDocumentPeople.documentId, documentIds.slice(i, i + 500)))
+        .orderBy(kbDocumentPeople.documentId, kbDocumentPeople.position)
+        .all(),
+    );
+  }
+  for (const r of rows) {
+    const id = r.userId ?? r.personId;
+    if (!id) continue;
+    const list = out.get(r.documentId);
+    if (list) list.push(id);
+    else out.set(r.documentId, [id]);
+  }
+  return out;
+}
+
+/** The documents that have `memberId` (an account's or a person's id) among their people. */
+export function hasPerson(memberId: string): SQL {
+  return sql`exists (select 1 from ${kbDocumentPeople} where ${kbDocumentPeople.documentId} = ${kbDocuments.id}
+    and (${kbDocumentPeople.userId} = ${memberId} or ${kbDocumentPeople.personId} = ${memberId}))`;
+}
+
 /** Files the inbox brought that no editor has looked at yet. */
 const NEW_NODE = and(isNotNull(kbNodes.importedAt), isNull(kbNodes.reviewedAt));
 
@@ -200,11 +239,11 @@ function newNodes(db: Pick<Db, "select">, rows: DocumentRow[]): Set<string> {
 }
 
 function documentDto(db: Db, row: DocumentRow): KnowledgeDocumentSummary {
-  return summaryDto(row, peopleOf(db, row.familyId), newNodes(db, [row]));
+  return summaryDto(row, peopleOf(db, row.familyId), documentPeopleIds(db, [row.id]), newNodes(db, [row]));
 }
 
-function summaryDto(row: DocumentRow, people: People, fresh: Set<string>): KnowledgeDocumentSummary {
-  const personId = row.personUserId ?? row.personPersonId;
+function summaryDto(row: DocumentRow, people: People, owners: Map<string, string[]>, fresh: Set<string>): KnowledgeDocumentSummary {
+  const own = (owners.get(row.id) ?? []).flatMap((id) => people.get(id) ?? []);
   const cardError = row.cardStatus === "failed" ? row.cardError : null;
   return {
     id: row.id,
@@ -229,7 +268,9 @@ function summaryDto(row: DocumentRow, people: People, fresh: Set<string>): Knowl
     summary: row.summary,
     keywords: parseJsonArray<string>(row.keywords) ?? [],
     docDate: row.docDate,
-    person: (personId && people.get(personId)) || null,
+    people: own,
+    peopleEdited: row.peopleEdited,
+    person: own[0] ?? null,
     indexedAt: row.indexedAt?.toISOString() ?? null,
     missingSince: row.missingSince?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -289,7 +330,7 @@ export interface ListOptions {
   tag?: string | null;
   /** A subfolder: its documents and those of its subfolders. */
   folder?: string | null;
-  /** Whose it is (the card's person): a member's id, an account's or a person's. */
+  /** Whose it is (among its people): a member's id, an account's or a person's. */
   person?: string | null;
   /** One status; without one everything but the excluded. */
   status?: DocumentStatus | null;
@@ -365,7 +406,7 @@ export function listDocuments(
   }
   if (opts.tag) where.push(hasTag(opts.tag.normalize("NFC")));
   if (opts.folder) where.push(inFolder(opts.folder));
-  if (opts.person) where.push(or(eq(kbDocuments.personUserId, opts.person), eq(kbDocuments.personPersonId, opts.person)));
+  if (opts.person) where.push(hasPerson(opts.person));
   if (opts.isNew) where.push(isNewDocument());
   if (opts.cursor) {
     const c = decodeCursor(opts.cursor);
@@ -388,10 +429,11 @@ export function listDocuments(
     .all();
   const page = rows.slice(0, limit);
   const people = peopleOf(db, familyId);
+  const owners = documentPeopleIds(db, page.map((r) => r.id));
   const fresh = newNodes(db, page);
   const last = page[page.length - 1];
   return {
-    documents: page.map((r) => summaryDto(r, people, fresh)),
+    documents: page.map((r) => summaryDto(r, people, owners, fresh)),
     nextCursor: rows.length > limit ? encodeCursor({ day: last.listedDay, mtime: last.mtime, id: last.id }) : null,
   };
 }
@@ -404,6 +446,26 @@ export function listTags(db: Db, familyId: string): { tag: string; count: number
     where ${kbDocuments.familyId} = ${familyId} and ${kbDocuments.status} != 'excluded' and ${kbDocuments.trashed} = 0
     group by json_each.value
     order by count desc, tag`);
+}
+
+/** How many documents of linked folders (no file on the server, so their tags are the device's
+ *  Finder tags) carry `tag`: listed ones only (not excluded, not in the trash). */
+export function countLinkedWithTag(db: Pick<Db, "select">, familyId: string, tag: string): number {
+  return (
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(kbDocuments)
+      .where(
+        and(
+          eq(kbDocuments.familyId, familyId),
+          isNull(kbDocuments.nodeId),
+          eq(kbDocuments.trashed, false),
+          ne(kbDocuments.status, "excluded"),
+          hasTag(tag),
+        ),
+      )
+      .get()?.n ?? 0
+  );
 }
 
 /** How many of the family's documents have each status, and how many chunks the index holds. */
@@ -459,7 +521,9 @@ export function deleteChunks(db: Tx, documentId: string): void {
   db.delete(kbChunks).where(eq(kbChunks.documentId, documentId)).run();
 }
 
-/** A card made again: none yet, waiting for the worker (card-runner.ts), without its lease. */
+/** A card made again: none yet, waiting for the worker (card-runner.ts), without its lease. Its
+ *  person goes, and with it the document's people unless an editor set them (the trigger of
+ *  migration 0050). */
 export const CARD_RESET = {
   summary: null,
   facts: null,
@@ -665,6 +729,37 @@ export function setExcluded(db: Db, familyId: string, id: string, excluded: bool
     }
     // Its file on the server goes from the viewers' view, or is back in it.
     if (row.nodeId && excluded !== isExcluded) bumpNodes(tx, familyId, [row.nodeId], now);
+  });
+}
+
+/** Whose a document is, as an editor sets it (PATCH /knowledge/documents/{id} `people`): member ids
+ *  (an account's of the family or a person's), in order, duplicates dropped; 400 for anything
+ *  else, an unknown id or more than MAX_DOCUMENT_PEOPLE. */
+export function cleanPeople(db: Db, familyId: string, v: unknown): string[] {
+  if (!Array.isArray(v) || v.some((p) => typeof p !== "string")) throw new HttpError(400, "people must be a list of member ids");
+  const ids = [...new Set(v as string[])];
+  if (ids.length > MAX_DOCUMENT_PEOPLE) throw new HttpError(400, `people: at most ${MAX_DOCUMENT_PEOPLE}`);
+  const members = peopleOf(db, familyId);
+  if (ids.some((id) => !members.has(id))) throw new HttpError(400, "Unknown member");
+  return ids;
+}
+
+/** Sets whose a document is (`people`: cleaned by cleanPeople): from now on the card's person no
+ *  longer changes them. A linked folder's document too. */
+export function setDocumentPeople(db: Db, familyId: string, id: string, people: string[], now: Date): KnowledgeDocumentSummary {
+  const accounts = new Set([...peopleOf(db, familyId).values()].filter((p) => p.account).map((p) => p.id));
+  return changeDocument(db, familyId, id, (tx) => {
+    tx.delete(kbDocumentPeople).where(eq(kbDocumentPeople.documentId, id)).run();
+    if (people.length) {
+      tx.insert(kbDocumentPeople)
+        .values(
+          people.map((member, position) =>
+            accounts.has(member) ? { documentId: id, userId: member, position } : { documentId: id, personId: member, position },
+          ),
+        )
+        .run();
+    }
+    tx.update(kbDocuments).set({ peopleEdited: true, updatedAt: now }).where(eq(kbDocuments.id, id)).run();
   });
 }
 

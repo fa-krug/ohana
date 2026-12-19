@@ -49,7 +49,7 @@ nonisolated struct KnowledgeSpotlightEntry: Sendable, Equatable {
         title = (document.name as NSString).deletingPathExtension
         summary = document.summary?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var words: [String] = []
-        for word in document.keywords + document.tags + [document.person?.name ?? "", familyName]
+        for word in document.keywords + document.tags + document.people.map(\.name) + [familyName]
         where !word.isEmpty && !words.contains(word) {
             words.append(word)
         }
