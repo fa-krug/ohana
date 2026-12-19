@@ -107,6 +107,8 @@ async function tick(r: S3BackupRunner): Promise<boolean> {
   return started;
 }
 const state = () => db.select().from(backupState).get();
+/** A database copy's key (a file's path may hold "/db/" too: a hash starting with "db"). */
+const isCopy = (key: string) => key.startsWith("ohana/db/");
 /** What members get to see: the code for the app, the sentence for older ones. */
 const told = () => {
   const { error, problem } = state()!;
@@ -134,7 +136,7 @@ describe("a run", () => {
     expect(await tick(r)).toBe(true);
     expect(s3.keys()).toEqual(["db/ohana-2026-11-01.db", "media/members/f/a.webp", "media/recipes/1_1.webp", `media/${doc}`].sort());
     const puts = s3.requests.filter((q) => q.method !== "GET").map((q) => q.key);
-    expect(puts.findIndex((k) => k.includes("/db/"))).toBeGreaterThan(puts.findLastIndex((k) => k.includes("/media/")));
+    expect(puts.findIndex(isCopy)).toBeGreaterThan(puts.findLastIndex((k) => k.includes("/media/")));
     expect(state()).toMatchObject({ lastAt: now, lastDatabase: "ohana-2026-11-01.db", pending: 0, error: null, problem: null });
     expect(row(doc)).toMatchObject({ size: 2500, uploadedAt: now, goneSince: null });
 
@@ -639,7 +641,7 @@ describe("a database copy between the nights", () => {
     await tick(r);
     expect(copies()).toEqual(["ohana-2026-11-01.db", "ohana-2026-11-01T0501.db"]);
     const puts = s3.requests.filter((q) => q.method !== "GET").map((q) => q.key);
-    expect(puts.indexOf(`ohana/media/${third}`)).toBeLessThan(puts.findIndex((k) => k.includes("/db/")));
+    expect(puts.indexOf(`ohana/media/${third}`)).toBeLessThan(puts.findIndex(isCopy));
     expect(copyOf("ohana-2026-11-01T0501.db")).toEqual(["1.pdf", "2.pdf", "3.pdf"]);
     expect(state()).toMatchObject({ databaseAt: now, lastDatabase: "ohana-2026-11-01.db", pending: 0 });
     // Nothing is left beside the nightly copies here.
@@ -724,7 +726,7 @@ describe("a database copy between the nights", () => {
   it("isn't left behind when the storage fails", async () => {
     const r = runner();
     document("one", "1.pdf");
-    s3.intercept = (q) => (q.key.includes("/db/") ? s3Error(403, "AccessDenied") : undefined);
+    s3.intercept = (q) => (isCopy(q.key) ? s3Error(403, "AccessDenied") : undefined);
     await tick(r);
     expect(existsSync(backups) ? readdirSync(backups) : []).toEqual([]);
     expect(state()!.databaseAt).toBeNull();
