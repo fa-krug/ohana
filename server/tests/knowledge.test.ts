@@ -675,6 +675,38 @@ describe("knowledge: documents", () => {
     expect(seen[3]).toBe("Befund 100%.pdf");
   });
 
+  it("lists by the day it shows: the name's date, else the card's, else the file's", async () => {
+    const { edit, upload } = await setup();
+    const day = (iso: string) => Date.parse(`${iso}T12:00:00`);
+    await upload(file("Preisliste.pdf", "1", { mtime: day("2026-12-16") }));
+    await upload(file("2023-07-03_Michi_Leistungserhebung.pdf", "2", { mtime: day("2026-12-18") }));
+    await upload(file("2027-01-09_Michi_Geburtstag.pdf", "3", { mtime: day("2026-12-17") }));
+    await upload(file("Mietvertrag.pdf", "4", { mtime: day("2026-12-19") }));
+    await upload(file("2026-02-30_kein Datum.pdf", "5", { mtime: day("2026-12-15") }));
+    db.update(kbDocuments).set({ docDate: "2026-07-03" }).where(eq(kbDocuments.path, "2023-07-03_Michi_Leistungserhebung.pdf")).run();
+    db.update(kbDocuments).set({ docDate: "2026-12-07" }).where(eq(kbDocuments.path, "2027-01-09_Michi_Geburtstag.pdf")).run();
+    db.update(kbDocuments).set({ docDate: "2027-01-01" }).where(eq(kbDocuments.path, "Mietvertrag.pdf")).run();
+    const order = [
+      "2027-01-09_Michi_Geburtstag.pdf",
+      "Mietvertrag.pdf",
+      "Preisliste.pdf",
+      "2026-02-30_kein Datum.pdf",
+      "2023-07-03_Michi_Leistungserhebung.pdf",
+    ];
+    expect(names((await edit("GET", "/knowledge/documents")).data)).toEqual(order);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const res: { data: { documents: { name: string }[]; nextCursor: string | null } } = await edit(
+        "GET",
+        `/knowledge/documents?limit=2${cursor ? `&cursor=${cursor}` : ""}`,
+      );
+      seen.push(...names(res.data));
+      cursor = res.data.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(order);
+  });
+
   it("excludes and lets back in, reindexes, and counts tags", async () => {
     const { edit } = await three();
     const id = docByPath("Versicherungen/Hausrat.pdf")!.id;

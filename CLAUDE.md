@@ -650,8 +650,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   AI; agent tokens 403), `POST
   /knowledge/manifest {folderId, device?, files: [{path, size, mtime, hash | null, tags}]}` → `{upload: [path]}`, `PUT /knowledge/documents {folderId, path,
   hash, size, mtime, tags, pages}` → 202 `{id, status}` (≤ 2000 pages, ≤ 2 MB of text, else 413),
-  `GET /knowledge/documents?q=&tag=&folder=&person=&status=&new=&cursor=&limit=` (newest `mtime` first,
-  excluded ones only with `status=excluded`; DTOs carry `cardStatus`, `nodeId`, `isNew`, `unread`, `keywords`), `GET /knowledge/documents/{id}`
+  `GET /knowledge/documents?q=&tag=&folder=&person=&status=&new=&cursor=&limit=` (newest first by the day it's
+  filed under: a date the name starts with, else `doc_date`, else `mtime`'s; excluded ones only with `status=excluded`; DTOs carry `cardStatus`, `nodeId`, `isNew`, `unread`, `keywords`), `GET /knowledge/documents/{id}`
   (card: `facts` `[{text, quote, chunkId, page}]`, `chunks`), `POST …/{id}/card` (202: the card
   made again; 409 unless ready with text; DTOs carry `cardError` when failed), `POST
   …/{id}/reindex`, `POST …/{id}/exclude {excluded}`, `GET /knowledge/tags`. The manifest
@@ -1320,9 +1320,13 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`KnowledgeDocumentQuery`: a tag (from `/knowledge/tags` with counts: a list in a column beside the documents from `tagColumnFrom`, narrower one menu chip), a folder (subfolders of the paths
   seen), a person (`/household`'s members), *Show Left Out* = `status=excluded`, *New* (`new=1`, editors); `nextCursor` pages;
   no search field of its own: documents are found by the search page), a list in a 680 pt column
-  (`KnowledgeView.columnWidth`, the filter chips' bar as wide), rows with the name, whose it is
-  (`MemberIcon`) and the date (`docDate`, else the file's), the folder, two lines of the summary
-  (marked with a sparkle: the assistant's), tags and a badge unless ready; empty: no folder on this device nor on the server → Settings → Knowledge, else
+  (`KnowledgeView.columnWidth`, the filter chips' bar as wide), rows made to be skimmed
+  (`KnowledgeDocumentRow`): a title from the name (`KnowledgeWording.title`: no extension, no leading
+  date or family member's name, `_` as spaces) with the date (`KnowledgeWording.date`: a date the
+  name starts with, else `docDate`, else the file's; the list's order) beside it, one line of badges,
+  whose it is (`MemberIcon` and name), folder and tags (`context`: not the tag naming the person), then
+  three lines of the summary (an inline sparkle: the assistant's; the card prompt has its first
+  sentence say what the document is); empty: no folder on this device nor on the server → Settings → Knowledge, else
   "Nothing read yet". Another query starts from `.idle` (never the last one's documents under it),
   answers for an older query are dropped; a refresh asks for as many as are loaded (≤ 200,
   `KnowledgeDocumentsPage.refreshed`), so it keeps the pages; it reloads on becoming active, after the

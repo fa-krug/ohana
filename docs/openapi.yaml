@@ -3289,7 +3289,7 @@ paths:
       tags: [Knowledge base]
       operationId: listKnowledgeDocuments
       summary: The documents, newest first
-      description: By the file's modification time, then id. Excluded documents only with `status=excluded`.
+      description: By the day it is filed under (a YYYY-MM-DD date the file's name starts with, else `docDate`, else the day of `mtime`), then the file's modification time, then id. Excluded documents only with `status=excluded`.
       x-ohana-role: viewer
       parameters:
         - name: q

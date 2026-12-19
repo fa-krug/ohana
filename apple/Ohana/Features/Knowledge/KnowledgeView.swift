@@ -711,8 +711,9 @@ private struct KnowledgeNoFiles: View {
     }
 }
 
-/// A document as a row of the list: its icon, name, whose it is and date, its folder, the start of
-/// its summary, its tags and, while it isn't simply there, its status.
+/// A document as a row of the list, made to be skimmed: what it is (a title from its name, without
+/// the date, person and extension the row shows anyway) and its date, one quiet line with whose it
+/// is, its folder and tags, then what it says (the start of the assistant's summary).
 struct KnowledgeDocumentRow: View {
     let document: KnowledgeDocumentSummary
     let members: [KnowledgeMember]
@@ -723,88 +724,54 @@ struct KnowledgeDocumentRow: View {
 
     private var status: KnowledgeDocumentStatus { KnowledgeWording.status(document, unreadable: unreadable) }
     private var isNew: Bool { marksNew && document.isNew }
+    private var context: String {
+        KnowledgeWording.context(document, members: members)
+    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            TintedIcon(systemImage: document.kind.systemImage, tint: ModuleTint.knowledge, size: 30)
-            VStack(alignment: .leading, spacing: 3) {
-                // Name, person and date in one row where the whole name fits (wide windows);
-                // else the name on its own (up to two lines) and the others under it, so a
-                // phone shows more of it than "2026…i.pdf".
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        name.lineLimit(1)
-                        Spacer(minLength: 0)
-                        details
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        name
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            details
-                        }
-                    }
-                }
-                if let folder = KnowledgeWording.folder(document) {
-                    Text(verbatim: folder)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                }
-                if let summary = document.summary, !summary.isEmpty {
-                    // The assistant's summary: marked by a small sparkle.
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Image(systemName: "sparkles")
-                            .font(.caption2)
-                            .foregroundStyle(ModuleTint.knowledge)
-                            .accessibilityLabel(Text("By the assistant"))
-                        Text(verbatim: summary)
-                            .lineLimit(2)
-                    }
-                    .font(.callout)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: KnowledgeWording.title(document, members: members))
+                    .font(.body.weight(.semibold))
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                Text(verbatim: KnowledgeWording.dateText(document))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .accessibilityElement(children: .combine)
-                    .padding(.top, 1)
-                }
-                if status != .ready || !document.tags.isEmpty || isNew {
-                    RecipeFlowLayout(spacing: 4) {
-                        if isNew { KnowledgeNewBadge() }
-                        KnowledgeStatusBadge(status: status)
-                        ForEach(document.tags, id: \.self) { tag in
-                            Text(verbatim: tag)
-                                .font(.caption2)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(.secondary.opacity(0.15), in: .capsule)
-                        }
+                    .monospacedDigit()
+                    .fixedSize()
+            }
+            if document.person != nil || !context.isEmpty || isNew || status != .ready {
+                HStack(alignment: .center, spacing: 5) {
+                    if isNew { KnowledgeNewBadge() }
+                    KnowledgeStatusBadge(status: status)
+                    if let person = document.person {
+                        KnowledgePersonIcon(person: person, members: members, size: 16)
+                        Text(verbatim: KnowledgeWording.personName(person, members: members))
+                            .fixedSize()
                     }
-                    .padding(.top, 2)
+                    if !context.isEmpty {
+                        if document.person != nil { Text(verbatim: "·") }
+                        Text(verbatim: context)
+                            .lineLimit(1)
+                    }
                 }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+            if let summary = document.summary, !summary.isEmpty {
+                // The assistant's summary, marked by a small sparkle in the text (no indent).
+                (Text(Image(systemName: "sparkles")).foregroundStyle(ModuleTint.knowledge)
+                    + Text(verbatim: " " + summary))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .accessibilityLabel(Text(verbatim: summary))
+                    .accessibilityHint(Text("By the assistant"))
             }
         }
         .padding(.vertical, 4)
         .contentShape(.rect)
-    }
-
-    private var name: some View {
-        Text(fileName: document.name)
-            .font(.body.weight(.semibold))
-    }
-
-    /// Whose it is and its date.
-    @ViewBuilder
-    private var details: some View {
-        if let person = document.person {
-            KnowledgePersonIcon(person: person, members: members, size: 18)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-        }
-        Text(verbatim: KnowledgeWording.dateText(document))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .layoutPriority(1)
     }
 }
 
@@ -882,9 +849,61 @@ extension Text {
 
 /// How the knowledge base words a document's details.
 enum KnowledgeWording {
-    /// The document's own date (the card's), else its file's.
+    /// The day it was filed under (a date the name starts with, "2026-03-12_Anna_Befund.pdf"), else
+    /// the document's own date (the card's), else its file's. The server lists them by the same rule.
     static func date(_ document: KnowledgeDocumentSummary) -> Date {
-        document.docDate.flatMap { Day($0) }?.date ?? document.modified
+        (nameDay(document.name) ?? document.docDate.flatMap { Day($0) })?.date ?? document.modified
+    }
+
+    /// A real date (YYYY-MM-DD) at the start of a file's name.
+    static func nameDay(_ name: String) -> Day? {
+        let head = String(name.prefix(10))
+        guard head.wholeMatch(of: /\d{4}-\d{2}-\d{2}/) != nil, let day = Day(head),
+              DateComponents(year: day.year, month: day.month, day: day.day).isValidDate(in: Day.calendar)
+        else { return nil }
+        return day
+    }
+
+    /// What the list calls a document: its name without the extension, and without a leading date
+    /// and the name of whose it is ("2023-07-03_Michi_2._Leistungserhebung.pdf" →
+    /// "2. Leistungserhebung"), underscores as spaces.
+    static func title(_ document: KnowledgeDocumentSummary, members: [KnowledgeMember]) -> String {
+        let full = document.name
+        var name = full
+        if let dot = name.lastIndex(of: "."), name.distance(from: dot, to: name.endIndex) <= 6, dot != name.startIndex {
+            name = String(name[..<dot])
+        }
+        let separators = CharacterSet(charactersIn: "_- ")
+        var rest = Substring(name)
+        if nameDay(full) != nil {
+            rest = rest.dropFirst(10).drop { $0.unicodeScalars.allSatisfy(separators.contains) }
+            let family = NameMatch.firstNames([document.person.map { personName($0, members: members) }]
+                .compactMap { $0 } + members.map(\.name))
+            if let end = rest.firstIndex(where: { $0 == "_" || $0 == " " }),
+               family.contains(where: { NameMatch.isVariant(String(rest[..<end]), of: $0, family: family) }) {
+                let after = rest[end...].drop { $0.unicodeScalars.allSatisfy(separators.contains) }
+                if !after.isEmpty { rest = after }
+            }
+        }
+        let title = rest.replacingOccurrences(of: "_", with: " ")
+            .split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        return title.isEmpty ? name : title
+    }
+
+    /// Whose it is, by the name the family knows them by.
+    static func personName(_ person: KnowledgePerson, members: [KnowledgeMember]) -> String {
+        members.first { $0.id == person.id }?.name ?? person.name
+    }
+
+    /// Where it is and how it is tagged, as one line: the folder, then the tags (not the one naming
+    /// whose it is: the row shows them).
+    static func context(_ document: KnowledgeDocumentSummary, members: [KnowledgeMember]) -> String {
+        let family = NameMatch.firstNames(members.map(\.name))
+        let person = document.person.flatMap { NameMatch.firstNames([personName($0, members: members)]).first }
+        let tags = document.tags.filter { tag in
+            person.map { !NameMatch.isVariant(tag, of: $0, family: family) } ?? true
+        }
+        return ([folder(document)].compactMap { $0 } + tags).joined(separator: " · ")
     }
 
     static func dateText(_ document: KnowledgeDocumentSummary) -> String {

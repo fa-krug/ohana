@@ -164,6 +164,38 @@ struct KnowledgeListTests {
         let top = try decode(KnowledgeDocumentSummary.self, #"{"id": "d", "path": "c.pdf", "mtime": 0}"#)
         #expect(KnowledgeWording.dateText(top) == Date(timeIntervalSince1970: 0).formatted(date: .abbreviated, time: .omitted))
         #expect(KnowledgeWording.folder(top) == nil)
+        let filed = try decode(KnowledgeDocumentSummary.self,
+                               #"{"id": "d", "path": "2023-07-03_Michi_Test.pdf", "docDate": "2026-07-03", "mtime": 0}"#
+        )
+        #expect(KnowledgeWording.dateText(filed)
+            == Day(year: 2023, month: 7, day: 3).date.formatted(date: .abbreviated, time: .omitted))
+        #expect(KnowledgeWording.nameDay("2026-02-30_x.pdf") == nil)
+        #expect(KnowledgeWording.nameDay("2026-3-12_x.pdf") == nil)
+        #expect(KnowledgeWording.nameDay("Preisliste.pdf") == nil)
+    }
+
+    @MainActor
+    @Test func rowTitleAndContext() throws {
+        let members = [KnowledgeMember(id: "m", name: "Michael", color: nil, photo: nil),
+                       KnowledgeMember(id: "s", name: "Sascha", color: nil, photo: nil)]
+        func doc(_ path: String, person: String? = nil, tags: [String] = []) throws -> KnowledgeDocumentSummary {
+            let who = person.map { #", "person": {"id": "\#($0)", "name": "x"}"# } ?? ""
+            let tagList = tags.map { "\"\($0)\"" }.joined(separator: ", ")
+            return try decode(KnowledgeDocumentSummary.self,
+                              #"{"id": "d", "path": "\#(path)", "mtime": 0, "tags": [\#(tagList)]\#(who)}"#)
+        }
+        let school = try doc("Schule/2023-07-03_Michi_2._Leistungserhebung_Sachunterricht.pdf",
+                             person: "m", tags: ["Michi", "Grundschule"])
+        #expect(KnowledgeWording.title(school, members: members) == "2. Leistungserhebung Sachunterricht")
+        #expect(KnowledgeWording.context(school, members: members) == "Schule · Grundschule")
+        #expect(KnowledgeWording.title(try doc("Michis Sterne-Preisliste.pdf"), members: members)
+            == "Michis Sterne-Preisliste")
+        #expect(KnowledgeWording.title(try doc("2027-01-01_Sascha_Garagen-Mietvertrag_Nr._11.pdf"), members: members)
+            == "Garagen-Mietvertrag Nr. 11")
+        #expect(KnowledgeWording.title(try doc("2026-05-01_Steuer_Bescheid.pdf"), members: members)
+            == "Steuer Bescheid")
+        #expect(KnowledgeWording.title(try doc("2026-05-01_Michi.pdf"), members: members) == "Michi")
+        #expect(KnowledgeWording.title(try doc("2026-05-01.pdf"), members: members) == "2026-05-01")
     }
 }
 
