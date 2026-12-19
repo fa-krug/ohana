@@ -186,7 +186,7 @@ struct FinanceSettingsForm: View {
                 }
                 .swipeActions {
                     if store.canEdit {
-                        Button("Delete", systemImage: "trash", role: .destructive) { deletingAccount = a }
+                        SwipeDeleteButton { deletingAccount = a }
                     }
                 }
             }
@@ -277,7 +277,12 @@ struct FinanceSettingsForm: View {
         }
         .swipeActions {
             if store.canEdit {
-                Button("Delete", systemImage: "trash", role: .destructive) { deletingCategory = c }
+                SwipeDeleteButton { deletingCategory = c }
+            }
+        }
+        .swipeActions(edge: .leading) {
+            if store.canEdit {
+                Button("Add subcategory", systemImage: "plus") { sheet = .newCategory(parent: c) }
             }
         }
     }

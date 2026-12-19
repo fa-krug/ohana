@@ -67,7 +67,7 @@ struct HealthRecordSheet: View {
                                 if record.status == .skipped { Text("Skipped").foregroundStyle(.secondary) }
                             }
                             .swipeActions {
-                                Button("Delete", systemImage: "trash", role: .destructive) { delete(record) }
+                                SwipeDeleteButton { delete(record) }
                             }
                             .contextMenu {
                                 Button("Delete", systemImage: "trash", role: .destructive) { delete(record) }

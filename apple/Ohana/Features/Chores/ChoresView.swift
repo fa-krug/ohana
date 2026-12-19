@@ -317,7 +317,7 @@ struct ChoresView: View {
             }
             .swipeActions(edge: .trailing) {
                 if canEdit {
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = item }
+                    SwipeDeleteButton { deleting = item }
                     Button("Edit", systemImage: "pencil") { open(item.choreId) }
                         .tint(ModuleTint.chores)
                 }

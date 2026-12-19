@@ -75,3 +75,23 @@ private struct DiscardGuard: ViewModifier {
             }
     }
 }
+
+/// A swipe action's delete (or remove, sign out, revoke) button, red as the system draws it: the
+/// app's tint (`.tint(.ohana)` at its root) colors swipe buttons too, `role: .destructive` or not.
+/// Use it for every destructive swipe action.
+struct SwipeDeleteButton: View {
+    let title: LocalizedStringKey
+    var systemImage = "trash"
+    let action: () -> Void
+
+    init(_ title: LocalizedStringKey = "Delete", systemImage: String = "trash", action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
+        Button(title, systemImage: systemImage, role: .destructive, action: action)
+            .tint(.red)
+    }
+}

@@ -184,19 +184,33 @@ struct AdminUsersView: View {
         }
         .contextMenu {
             Button("Edit", systemImage: "pencil") { editing = AdminUserEdit(user: user) }
-            Button("New setup link", systemImage: "link.badge.plus") {
-                confirmation = .newSetupLink(for: user) {
-                    perform { link = try await calls.newSetupLink(user) }
-                }
-            }
+            Button("New setup link", systemImage: "link.badge.plus") { newSetupLink(user) }
             if !isSelf {
                 Divider()
-                Button("Delete user", systemImage: "trash", role: .destructive) {
-                    confirmation = .delete(user) {
-                        perform { try await calls.delete(user) }
-                    }
-                }
+                Button("Delete user", systemImage: "trash", role: .destructive) { delete(user) }
             }
+        }
+        .swipeActions {
+            if !isSelf {
+                SwipeDeleteButton("Delete user") { delete(user) }
+            }
+            Button("Edit", systemImage: "pencil") { editing = AdminUserEdit(user: user) }
+        }
+        .swipeActions(edge: .leading) {
+            Button("New setup link", systemImage: "link.badge.plus") { newSetupLink(user) }
+                .tint(.indigo)
+        }
+    }
+
+    private func delete(_ user: AdminUser) {
+        confirmation = .delete(user) {
+            perform { try await calls.delete(user) }
+        }
+    }
+
+    private func newSetupLink(_ user: AdminUser) {
+        confirmation = .newSetupLink(for: user) {
+            perform { link = try await calls.newSetupLink(user) }
         }
     }
 }

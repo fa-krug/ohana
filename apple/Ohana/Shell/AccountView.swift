@@ -313,6 +313,14 @@ private struct AccountForm: View {
             }
         }
         .contextMenu { passkeyActions(passkey, canDelete: canDelete) }
+        .swipeActions {
+            if canDelete {
+                SwipeDeleteButton {
+                    confirmation = .deletePasskey(passkey) { deletePasskey(passkey) }
+                }
+            }
+            Button("Rename", systemImage: "pencil") { sheet = .renamePasskey(passkey) }
+        }
     }
 
     @ViewBuilder
@@ -377,6 +385,9 @@ private struct AccountForm: View {
         .contextMenu {
             Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmDelete(token) }
         }
+        .swipeActions {
+            SwipeDeleteButton("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { confirmDelete(token) }
+        }
     }
 
     private static var thisDeviceIcon: String {
@@ -440,6 +451,9 @@ private struct AccountForm: View {
         }
         .contextMenu {
             Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete(token) }
+        }
+        .swipeActions {
+            SwipeDeleteButton { confirmDelete(token) }
         }
     }
 
