@@ -19,8 +19,9 @@ nonisolated struct FolderMoveJob: Codable, Equatable, Sendable {
 
 /// The linked knowledge folder's files go to the server once the server keeps the family's files (started
 /// by `KnowledgeServerFiles` without asking), each original into the Trash after the server confirmed it,
-/// with its folders and Finder tags; the server's documents keep their text and summaries (`source:
-/// folder`). Once everything that can go went, the folder isn't the knowledge folder any more and becomes
+/// with its Finder tags and the names of the folders it was in as tags (the server keeps no folders); the
+/// server's documents keep their text and summaries (`source: folder`). Once everything that can go went,
+/// the folder isn't the knowledge folder any more and becomes
 /// the family's inbox on this device (`emptied`): what stayed in it is the inbox's to import. What it
 /// still has to do is kept on the device, so it goes on after an interruption or a relaunch.
 @Observable

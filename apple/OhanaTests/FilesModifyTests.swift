@@ -83,21 +83,34 @@ nonisolated struct FilesModifyTests {
         #expect(isProviderError(error, .localVersionConflictingWithServer) && server.names() == ["a.txt"])
     }
 
-    @Test func renamesMovesAndTagsInOne() async throws {
+    @Test func renamesAndTagsInOne() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
         let node = server.add("a.txt", "x")
         let outcome = try await server.provider().modify(
-            template(node, "b.txt", in: itemID(folder), tags: ["Neu"]), base: baseVersion("x"),
-            fields: [.filename, .parentItemIdentifier, .tagData, .lastUsedDate, .fileSystemFlags], contents: nil)
+            template(node, "b.txt", tags: ["Neu"]), base: baseVersion("x"),
+            fields: [.filename, .tagData, .lastUsedDate, .fileSystemFlags], contents: nil)
         #expect(outcome.pending == [.lastUsedDate, .fileSystemFlags])
-        #expect(outcome.item?.filename == "b.txt" && outcome.item?.parentItemIdentifier.rawValue == folder)
+        #expect(outcome.item?.filename == "b.txt" && outcome.item?.parentItemIdentifier == .rootContainer)
         #expect(server.node(node)?.tags == ["Neu"] && server.count("PATCH") == 1)
-        // Back to the top, by the root's real id.
-        _ = try await server.provider().modify(
-            template(node, "b.txt", tags: []), base: baseVersion("x"), fields: [.parentItemIdentifier, .tagData],
-            contents: nil)
-        #expect(server.node(node)?.parent == "r0" && server.node(node)?.tags == [])
+    }
+
+    @Test func aMoveIntoAFolderComesBackToTheRoot() async throws {
+        let server = FakeFiles()
+        let node = server.add("a.txt", "x")
+        // Into a folder only this device has: nothing is sent, the answer has it in the root.
+        let moved = try await server.provider().modify(
+            template(node, "a.txt", in: itemID("folder-on-device")), base: baseVersion("x"),
+            fields: .parentItemIdentifier, contents: nil)
+        #expect(moved.item?.parentItemIdentifier == .rootContainer && moved.pending.isEmpty)
+        #expect(server.count("PATCH") == 0 && server.node(node)?.parent == "r0")
+        // With a new name and tags: those go, the place doesn't.
+        let renamed = try await server.provider().modify(
+            template(node, "b.txt", in: itemID("folder-on-device"), tags: ["Auto"]), base: baseVersion("x"),
+            fields: [.parentItemIdentifier, .filename, .tagData], contents: nil)
+        #expect(renamed.item?.parentItemIdentifier == .rootContainer && renamed.item?.filename == "b.txt")
+        #expect(server.node(node)?.tags == ["Auto"] && server.node(node)?.name == "b.txt")
+        let sent = try #require(server.requests.last(where: { $0.line == "PATCH /items/\(node)" }))
+        #expect((try JSONSerialization.jsonObject(with: sent.body) as? [String: Any])?["parentId"] == nil)
     }
 
     @Test func onlyLocalFieldsStayPending() async throws {
@@ -120,7 +133,7 @@ nonisolated struct FilesModifyTests {
             outcome.pending == .tagData && server.node(node)?.tags == ["Auto"] && server.node(node)?.name == "b.txt")
     }
 
-    @Test func aTakenNameAndAMoveIntoItself() async throws {
+    @Test func aTakenName() async throws {
         let server = FakeFiles()
         let node = server.add("a.txt", "x")
         server.add("b.txt", "y")
@@ -130,27 +143,22 @@ nonisolated struct FilesModifyTests {
                     _ = try await server.provider().modify(
                         template(node, "B.txt"), base: baseVersion("x"), fields: .filename, contents: nil)
                 }, .filenameCollision))
-        let outer = server.add("Außen"), inner = server.add("Innen", in: outer)
-        let outcome = try await server.provider().modify(
-            template(outer, "Außen", in: itemID(inner)), base: baseVersion(nil), fields: .parentItemIdentifier,
-            contents: nil)
-        #expect(outcome.item?.parentItemIdentifier == .rootContainer)
     }
 
     @Test func intoTheTrashAndBack() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
         let node = server.add("a.txt", "x")
         let trashed = try await server.provider().modify(
             template(node, "a 10.23.txt", in: .trashContainer), base: baseVersion("x"),
             fields: [.parentItemIdentifier, .filename], contents: nil)
-        #expect(trashed.item?.parentItemIdentifier == .trashContainer && server.node(node)?.trashedWith == node)
+        #expect(trashed.item?.parentItemIdentifier == .trashContainer && server.node(node)?.trashed == true)
         #expect(trashed.item?.filename == "a.txt")
+        // Out of the trash into a folder: into the root.
         let back = try await server.provider().modify(
-            template(node, "c.txt", in: itemID(folder)), base: baseVersion("x"),
+            template(node, "c.txt", in: itemID("folder-on-device")), base: baseVersion("x"),
             fields: [.parentItemIdentifier, .filename], contents: nil)
         #expect(
-            back.item?.parentItemIdentifier.rawValue == folder && server.node(node)?.trashedWith == nil
+            back.item?.parentItemIdentifier == .rootContainer && server.node(node)?.trashed == false
                 && server.node(node)?.name == "c.txt")
     }
 
@@ -164,23 +172,21 @@ nonisolated struct FilesModifyTests {
         #expect(renamed.item?.parentItemIdentifier == .trashContainer && server.node(node)?.name == "a.txt")
         _ = try await server.provider().modify(
             template(node, "a.txt"), base: baseVersion("eins"), fields: .contents, contents: filesTemp("zwei"))
-        #expect(server.node(node)?.trashedWith == nil && server.data(node) == "zwei")
+        #expect(server.node(node)?.trashed == false && server.data(node) == "zwei")
     }
 
     @Test func anEditOfADeletedFileIsKept() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
-        let node = server.add("a.txt", "eins", in: folder)
-        server.purge(folder)
+        let node = server.add("a.txt", "eins")
+        server.purge(node)
         for _ in 0..<2 {
             let error = await filesProblem {
                 _ = try await server.provider().modify(
-                    template(node, "a.txt", in: itemID(folder)), base: baseVersion("eins"), fields: .contents,
-                    contents: filesTemp("zwei"))
+                    template(node, "a.txt"), base: baseVersion("eins"), fields: .contents, contents: filesTemp("zwei"))
             }
             #expect(isProviderError(error, .noSuchItem))
         }
-        // In the root, its folder is gone too; once.
+        // A new file; once.
         #expect(server.names() == ["a.txt"] && server.data(server.named("a.txt")!.id) == "zwei")
     }
 

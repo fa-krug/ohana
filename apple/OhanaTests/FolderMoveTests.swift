@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import Ohana
 
-/// The linked folder emptied onto the server by itself once the server keeps the family's files (with its
-/// subfolders and tags, what the server knows of its files kept), the folder then the inbox, what stays,
+/// The linked folder emptied onto the server by itself once the server keeps the family's files (its
+/// subfolders' names and Finder tags as tags, what the server knows of its files kept), the folder then the
+/// inbox, what stays,
 /// interruptions, and what the other devices that share the folder do.
 @MainActor
 struct FolderMoveTests {
@@ -44,10 +45,11 @@ struct FolderMoveTests {
         for text in ["deep", "note", "top"] { device.server.knows(text) }
         // No one asks: the next round of work moves it.
         await parts.sync()
-        #expect(Set(device.server.files.map(\.path))
-            == ["Finanzen/Steuer/2026/Belege/beleg.txt", "Schule/Anna/Zeugnis.txt", "Liste.txt"])
-        #expect(device.server.file("Finanzen/Steuer/2026/Belege/beleg.txt")?.tags == ["Steuer", "2026"])
-        #expect(device.server.file("Schule/Anna/Zeugnis.txt")?.tags == ["Schule"])
+        // No folders on the server: their names are tags (each once).
+        #expect(Set(device.server.files.map(\.path)) == ["beleg.txt", "Zeugnis.txt", "Liste.txt"])
+        #expect(device.server.file("beleg.txt")?.tags == ["Steuer", "2026", "Finanzen", "Belege"])
+        #expect(device.server.file("Zeugnis.txt")?.tags == ["Schule", "Anna"])
+        #expect(device.server.file("Liste.txt")?.tags == [])
         // What the server knows of them stays: they come from the folder (their documents keep text and
         // summary), aren't *New* and aren't read again.
         #expect(device.server.files.allSatisfy { $0.source == "folder" && !$0.isNew && $0.adopted })
@@ -59,7 +61,37 @@ struct FolderMoveTests {
         // What lands in it later is imported as the inbox's.
         try device.write("later", "Neu/Brief.txt")
         await parts.sync()
-        #expect(device.server.file("Neu/Brief.txt")?.isNew == true && !device.exists("Neu/Brief.txt"))
+        #expect(device.server.file("Brief.txt")?.isNew == true && !device.exists("Neu/Brief.txt"))
+        #expect(device.server.file("Brief.txt")?.tags == ["Neu"])
+    }
+
+    @Test func aFileTakenBeforeAnInterruptionIsntSentAgain() async throws {
+        let linked = try linked()
+        let device = linked.device, parts = linked.parts
+        defer { device.clean() }
+        // The server took it with its folders as tags, but the original stayed (an answer was lost).
+        device.server.add("a.txt", "one", tags: ["Vertr\u{00E4}ge", "Auto"])
+        // The same contents as another file: sent, so that the server gives it the folder's document.
+        device.server.add("b.txt", "two")
+        try device.write("one", "Vertr\u{00E4}ge/Auto/a.txt")
+        try device.write("two", "Andere/b.txt")
+        try await move(parts)
+        #expect(device.server.requests(Self.uploadLine).map { $0.query["name"] } == ["b.txt"])
+        #expect(device.server.files.count == 2)
+        #expect(!device.exists("Vertr\u{00E4}ge/Auto/a.txt") && !device.exists("Andere/b.txt"))
+    }
+
+    @Test func whichOfTheServersFilesIsThisOne() {
+        func item(_ name: String, path: String? = nil, tags: [String]) -> FilesItem {
+            FilesItem(id: "n", parentId: "r", kind: .file, name: name, path: path ?? name, tags: tags)
+        }
+        let nested = "Vertr\u{00E4}ge/Auto/a.txt"
+        #expect(FileImporter.isTaken(item("a.txt", tags: ["vertr\u{00E4}ge", "AUTO", "Wichtig"]), from: nested))
+        #expect(FileImporter.isTaken(item("A.TXT", tags: []), from: "a.txt"))
+        #expect(!FileImporter.isTaken(item("a.txt", tags: ["Auto"]), from: "Vertr\u{00E4}ge/Auto/a.txt"))
+        #expect(!FileImporter.isTaken(item("a 2.txt", tags: ["Vertr\u{00E4}ge", "Auto"]), from: nested))
+        // A server that still keeps folders says the very path.
+        #expect(FileImporter.isTaken(item("a.txt", path: nested, tags: []), from: nested))
     }
 
     @Test func aChosenInboxStays() async throws {
@@ -95,7 +127,10 @@ struct FolderMoveTests {
         try device.write("two", "b.txt")
         try device.write("", "empty.txt")
         try await move(parts)
-        #expect(Set(device.server.files.map(\.path)) == ["Vertr\u{00E4}ge/Auto/a.txt", "b.txt", "empty.txt"])
+        #expect(Set(device.server.files.map(\.path)) == ["a.txt", "b.txt", "empty.txt"])
+        #expect(device.server.file("a.txt")?.tags == ["Vertr\u{00E4}ge", "Auto"])
+        // With the linked folder's path, by which the server finds its document.
+        #expect(device.server.requests(Self.uploadLine).contains { $0.query["folder"] == "Vertr\u{00E4}ge/Auto" })
         // Their documents keep what they have: not read here, not *New*.
         #expect(device.server.files.allSatisfy { $0.source == "folder" && !$0.isNew && $0.pages == nil })
         #expect(device.server.requests(Self.movedLine).first?.json["folderId"] as? String == "k1")

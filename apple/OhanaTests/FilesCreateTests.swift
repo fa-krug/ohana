@@ -17,16 +17,15 @@ nonisolated struct FilesCreateTests {
 
     @Test func aFile() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
         let outcome = try await server.provider().create(
-            template("U\u{308}ber.txt", in: itemID(folder), tags: ["Auto"]),
+            template("U\u{308}ber.txt", tags: ["Auto"]),
             fields: [
                 .contents, .filename, .parentItemIdentifier, .tagData, .contentModificationDate, .lastUsedDate,
                 .extendedAttributes, .creationDate
             ],
             contents: filesTemp("Hallo"))
         let item = try #require(outcome.item)
-        #expect(item.parentItemIdentifier.rawValue == folder && item.filename == "Über.txt" && !outcome.fetch)
+        #expect(item.parentItemIdentifier == .rootContainer && item.filename == "Über.txt" && !outcome.fetch)
         #expect(outcome.pending == [.lastUsedDate, .extendedAttributes])
         #expect(server.data(item.itemIdentifier.rawValue) == "Hallo")
         #expect(server.node(item.itemIdentifier.rawValue)?.tags == ["Auto"])
@@ -40,9 +39,29 @@ nonisolated struct FilesCreateTests {
         let again = try await server.provider().create(
             template("a.txt"), fields: .contents, contents: filesTemp("Hallo"))
         #expect(first.item?.itemIdentifier == again.item?.itemIdentifier && server.names() == ["a.txt"])
-        let folder = try await server.provider().create(template("F", type: .folder), fields: .filename, contents: nil)
-        let same = try await server.provider().create(template("f", type: .folder), fields: .filename, contents: nil)
-        #expect(folder.item?.itemIdentifier == same.item?.itemIdentifier && server.names() == ["F", "a.txt"])
+    }
+
+    @Test func aFolderStaysOnTheDevice() async throws {
+        let server = FakeFiles()
+        for options: NSFileProviderCreateItemOptions in [[], .mayAlreadyExist] {
+            let error = await filesProblem {
+                _ = try await server.provider().create(
+                    template("Auto", type: .folder), fields: [.filename, .tagData], contents: nil, options: options)
+            }
+            #expect(isProviderError(error, .cannotSynchronize))
+            #expect(error?.localizedDescription.contains("“Auto”") == true)
+        }
+        #expect(server.requests.isEmpty && server.names().isEmpty)
+    }
+
+    @Test func aFileMadeInAFolderGoesToTheRoot() async throws {
+        let server = FakeFiles()
+        // A folder only this device has (refused), or one from before the server had none.
+        let outcome = try await server.provider().create(
+            template("a.txt", in: itemID("folder-on-device"), tags: ["Auto"]), fields: [.contents, .tagData],
+            contents: filesTemp("x"))
+        #expect(outcome.item?.parentItemIdentifier == .rootContainer && server.names() == ["a.txt"])
+        #expect(server.named("a.txt")?.tags == ["Auto"])
     }
 
     @Test func aTakenNameIsTheSystemsToSettle() async throws {
@@ -110,20 +129,6 @@ nonisolated struct FilesCreateTests {
         #expect(server.requests.isEmpty)
     }
 
-    @Test func aFolderThatIsGoneIsMadeAgain() async throws {
-        let server = FakeFiles()
-        func create(in parent: String) async -> NSError? {
-            await filesProblem {
-                _ = try await server.provider().create(
-                    template("a.txt", in: itemID(parent)), fields: .contents, contents: filesTemp("x"))
-            }
-        }
-        #expect(isProviderError(await create(in: "nope"), .noSuchItem))
-        let folder = server.add("Auto")
-        server.trash(folder)
-        #expect(isProviderError(await create(in: folder), .noSuchItem))
-    }
-
     @Test func aViewersFileStaysWithAnError() async throws {
         let server = FakeFiles()
         server.canEdit = false
@@ -170,25 +175,17 @@ nonisolated struct FilesReadDeleteTests {
 
     @Test func refusedDeletions() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
-        let node = server.add("a.txt", "x", in: folder)
-        #expect(
-            isProviderError(
-                await filesProblem {
-                    try await server.provider().delete(itemID(folder), base: baseVersion(nil), recursive: false)
-                }, .directoryNotEmpty))
+        let node = server.add("a.txt", "x")
         server.edit(node, "neu")
         #expect(
             isProviderError(
-                await filesProblem {
-                    try await server.provider().delete(itemID(node), base: baseVersion("x"), recursive: false)
-                }, .deletionRejected))
+                await filesProblem { try await server.provider().delete(itemID(node), base: baseVersion("x")) },
+                .deletionRejected))
         server.canEdit = false
         #expect(
             isProviderError(
-                await filesProblem {
-                    try await server.provider().delete(itemID(folder), base: baseVersion(nil), recursive: true)
-                }, .deletionRejected))
-        #expect(server.node(node)?.trashedWith == nil)
+                await filesProblem { try await server.provider().delete(itemID(node), base: baseVersion("neu")) },
+                .deletionRejected))
+        #expect(server.node(node)?.trashed == false)
     }
 }

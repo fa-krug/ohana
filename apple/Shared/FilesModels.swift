@@ -2,34 +2,33 @@ import Foundation
 
 // What the routes of the family's files take and answer (`FilesAPI`).
 
-/// A folder or file of the family, as every route answers it.
+/// A file of the family, or its root, as every route answers it. The family's files have no folders:
+/// every file is in the root (what folders a file came from are its tags).
 nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
     nonisolated enum Kind: String, Decodable, Sendable {
-        case folder, file
+        /// Only the root.
+        case folder
+        case file
     }
 
     var id: String
-    /// Nil only for the family's root folder.
+    /// The root's id; nil only for the root itself.
     var parentId: String?
     var kind: Kind
     /// NFC; may be empty for the root.
     var name: String
-    /// From the root, "/"-separated.
+    /// The name (the server keeps no folders).
     var path: String
-    /// SHA-256 of the contents, lowercase hex: the content's version. Nil for a folder.
+    /// SHA-256 of the contents, lowercase hex: the content's version. Nil for the root.
     var hash: String?
     var size: Int64
     /// Modification date, in ms since 1970.
     var mtime: Int64
     var createdAt: Date?
     var tags: [String]
-    /// In the trash (itself, or with a folder above it).
+    /// In the trash.
     var trashed: Bool
-    /// The item whose trashing took it there: its own id, or that of a folder above it. Nil outside
-    /// the trash, and from a server that doesn't say.
-    var trashedWith: String?
-    /// When it was put in the trash; nil outside it, for what only lies in a trashed folder, and from a
-    /// server that doesn't say.
+    /// When it was put in the trash; nil outside it, and from a server that doesn't say.
     var trashedAt: Date?
     /// Brought by an inbox, no editor has looked yet.
     var isNew: Bool
@@ -42,20 +41,19 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
     /// Changes with the metadata.
     var version: String
 
-    var isFolder: Bool { kind == .folder }
-    /// The family's root folder.
-    var isRoot: Bool { parentId == nil && kind == .folder }
+    /// The family's root, which holds every file.
+    var isRoot: Bool { parentId == nil }
     var modified: Date { Date(timeIntervalSince1970: Double(mtime) / 1000) }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedWith, trashedAt, isNew,
+        case id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedAt, isNew,
             documentId, excluded, canEdit, version
     }
 
     init(
         id: String, parentId: String?, kind: Kind, name: String, path: String = "", hash: String? = nil,
         size: Int64 = 0, mtime: Int64 = 0, createdAt: Date? = nil, tags: [String] = [], trashed: Bool = false,
-        trashedWith: String? = nil, trashedAt: Date? = nil, isNew: Bool = false, documentId: String? = nil,
+        trashedAt: Date? = nil, isNew: Bool = false, documentId: String? = nil,
         excluded: Bool = false, canEdit: Bool = true, version: String = ""
     ) {
         self.id = id
@@ -69,7 +67,6 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         self.createdAt = createdAt
         self.tags = tags
         self.trashed = trashed
-        self.trashedWith = trashedWith
         self.trashedAt = trashedAt
         self.isNew = isNew
         self.documentId = documentId
@@ -78,13 +75,14 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         self.version = version
     }
 
-    /// Strict about what an item can't do without (id, kind, name), lenient about the rest.
-    /// Without `canEdit` it is read-only.
+    /// Strict about what an item can't do without (id, name), lenient about the rest: a kind it
+    /// doesn't know (or none) is the root's without a parent, else a file's. Without `canEdit` it is
+    /// read-only.
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
         parentId = try values.decodeIfPresent(String.self, forKey: .parentId)
-        kind = try values.decode(Kind.self, forKey: .kind)
+        kind = (try? values.decodeIfPresent(Kind.self, forKey: .kind)) ?? (parentId == nil ? .folder : .file)
         name = try values.decode(String.self, forKey: .name)
         path = (try? values.decodeIfPresent(String.self, forKey: .path)) ?? ""
         hash = try values.decodeIfPresent(String.self, forKey: .hash)
@@ -93,7 +91,6 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         createdAt = FilesDate.decode(values, .createdAt)
         tags = (try? values.decodeIfPresent([String].self, forKey: .tags)) ?? []
         trashed = (try? values.decodeIfPresent(Bool.self, forKey: .trashed)) ?? false
-        trashedWith = try? values.decodeIfPresent(String.self, forKey: .trashedWith)
         trashedAt = FilesDate.decode(values, .trashedAt)
         isNew = (try? values.decodeIfPresent(Bool.self, forKey: .isNew)) ?? false
         documentId = try? values.decodeIfPresent(String.self, forKey: .documentId)
@@ -124,7 +121,7 @@ nonisolated enum FilesDate {
     }
 }
 
-/// A page of a folder's children, or of the trash.
+/// A page of the root's files, or of the trash.
 nonisolated struct FilesPage: Decodable, Equatable, Sendable {
     var items: [FilesItem]
     /// Nil on the last page.
@@ -210,17 +207,16 @@ nonisolated struct FilesHistory: Decodable, Equatable, Sendable {
     var versions: [FilesVersion]
 }
 
-/// A file to upload (`FilesAPI.upload`).
+/// A file to upload (`FilesAPI.upload`): always into the root.
 nonisolated struct FilesUpload: Equatable, Sendable {
-    /// `FilesAPI.root` or a folder's id.
-    var parentID: String = FilesAPI.root
     var name: String
     /// SHA-256 of the bytes, lowercase hex.
     var hash: String
     /// In ms since 1970.
     var mtime: Int64
     var tags: [String] = []
-    /// A path below the parent, made as needed ("Insurance/Car").
+    /// Where the device has it ("Insurance/Car"): the server adds its folders' names to the tags, and
+    /// with `source` folder the linked folder's document at this path and `name` is the file's.
     var folder: String?
     /// A file with the same contents answers instead of being stored twice.
     var ifNew = false
@@ -233,7 +229,7 @@ nonisolated struct FilesUpload: Equatable, Sendable {
         /// An inbox folder: marked *New*.
         case inbox
         /// The family's linked knowledge folder, which moves to the server: its document at
-        /// `folder` + `name` becomes this file's.
+        /// `folder` + `name` becomes this file's (the folders become tags).
         case folder
     }
 }
@@ -264,7 +260,6 @@ nonisolated struct FilesUploadResult: Decodable, Equatable, Sendable {
 /// What to change about an item; nil fields stay.
 nonisolated struct FilesPatch: Encodable, Equatable, Sendable {
     var name: String?
-    var parentId: String?
     var tags: [String]?
     var mtime: Int64?
     /// An editor looked at it: no longer *New*.
@@ -282,7 +277,7 @@ nonisolated struct FilesTextUpload: Encodable, Equatable, Sendable {
     var pages: [String]
     var reread: Bool?
     var scansChecked: Bool?
-    /// The pages are the file's name, folders and tags, until a device that reads it sends its text.
+    /// The pages are the file's name and tags, until a device that reads it sends its text.
     var byName: Bool?
 }
 

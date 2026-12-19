@@ -51,18 +51,12 @@ struct KnowledgeTrashView: View {
 
     private func row(_ item: FilesItem) -> some View {
         HStack(spacing: 12) {
-            TintedIcon(systemImage: item.isFolder ? "folder" : KnowledgeFileKind(path: item.name).systemImage,
+            TintedIcon(systemImage: KnowledgeFileKind(path: item.name).systemImage,
                        tint: ModuleTint.knowledge, size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(fileName: item.name)
                     .lineLimit(2)
                     .truncationMode(.middle)
-                if let folder = KnowledgePath.parent(item.path) {
-                    Text(verbatim: KnowledgePath.breadcrumb(folder))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
                 if let deleted = item.deletedText() {
                     Text(verbatim: deleted)
                         .font(.caption)

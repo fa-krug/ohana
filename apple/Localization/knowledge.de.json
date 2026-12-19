@@ -26,7 +26,6 @@
     "other": "%lld Seiten"
   },
   "(version of %@)": "(Version vom %@)",
-  "All Folders": "Alle Ordner",
   "All Tags": "Alle Tags",
   "and %lld more": "und %lld weitere",
   "Another device now reads a different folder.": "Ein anderes Gerät liest jetzt einen anderen Ordner.",
@@ -143,7 +142,6 @@
   "Choose an inbox: what lands in it is imported. Or scan a letter.": "Wähle einen Eingang: Was darin landet, wird importiert. Oder scanne einen Brief.",
   "Delete “%@” for good?": "„%@“ endgültig löschen?",
   "Deleted for good after 30 days.": "Nach 30 Tagen endgültig gelöscht.",
-  "Everything in this folder is imported into the family’s files, then put in the Trash.": "Alles in diesem Ordner kommt zu den Dateien der Familie, danach in den Papierkorb.",
   "Files": "Dateien",
   "Files that stayed: %lld": "Liegen geblieben: %lld",
   "Filing the family’s files": "Die Dateien der Familie ablegen",
@@ -170,12 +168,9 @@
   "Last import": "Letzter Import",
   "Looking through the family’s files": "Die Dateien der Familie durchsehen",
   "Mark as Reviewed": "Als gesehen markieren",
-  "Move": "Bewegen",
-  "Move Here": "Hierher bewegen",
   "Move to Trash": "In den Papierkorb legen",
   "Move “%@” to the trash?": "„%@“ in den Papierkorb legen?",
   "Moving to the server": "Wird auf den Server bewegt",
-  "New Folder": "Neuer Ordner",
   "New from the inbox": "Neu aus dem Eingang",
   "New: %lld": "Neu: %lld",
   "No files yet": "Noch keine Dateien",
@@ -276,5 +271,6 @@
   "On the Server": "Auf dem Server",
   "Size": "Größe",
   "Being read": "Wird gelesen",
-  "The folder chosen before goes to the server with its subfolders and tags, and what Ohana knows of its files stays. Then it is the inbox.": "Der bisher gewählte Ordner kommt mit seinen Unterordnern und Tags auf den Server, und was Ohana über seine Dateien weiß, bleibt erhalten. Danach ist er der Eingang."
+  "Everything in this folder is imported into the family’s files, then put in the Trash. The names of its subfolders become tags.": "Alles in diesem Ordner kommt zu den Dateien der Familie, danach in den Papierkorb. Die Namen seiner Unterordner werden zu Tags.",
+  "The folder chosen before goes to the server: its files with their tags, the names of its subfolders becoming tags too, and what Ohana knows of them stays. Then it is the inbox.": "Der bisher gewählte Ordner kommt auf den Server: seine Dateien mit ihren Tags, auch die Namen seiner Unterordner werden zu Tags, und was Ohana über sie weiß, bleibt erhalten. Danach ist er der Eingang."
 }

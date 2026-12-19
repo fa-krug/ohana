@@ -6,19 +6,22 @@ import Testing
 
 // What the tests of the family's files share: a small server in memory, and how a call fails.
 
-/// The routes of server/lib/knowledge/files/ as far as the tests need them.
+/// The routes of server/lib/knowledge/files/ as far as the tests need them. No folders: every file is
+/// in the root ("r0").
 nonisolated final class FakeFiles: @unchecked Sendable {
     struct Node {
         var id: String
+        /// Nil for the root.
         var parent: String?
-        var folder: Bool
         var name: String
         var hash: String?
         var size = 0
         var mtime: Int64 = 1_700_000_000_000
         var tags: [String] = []
-        var trashedWith: String?
+        var trashed = false
         var change = 0
+
+        var isRoot: Bool { parent == nil }
     }
 
     struct Request {
@@ -36,7 +39,7 @@ nonisolated final class FakeFiles: @unchecked Sendable {
     private let lock = NSRecursiveLock()
     var state = State()
     struct State {
-        var nodes: [String: Node] = ["r0": Node(id: "r0", parent: nil, folder: true, name: "")]
+        var nodes: [String: Node] = ["r0": Node(id: "r0", parent: nil, name: "")]
         var contents: [String: Data] = [:]
         var requests: [Request] = []
         var change = 1
@@ -44,7 +47,6 @@ nonisolated final class FakeFiles: @unchecked Sendable {
         var deleted: [(Int, String)] = []
         var canEdit = true
         var offline = false
-        var saysWhere = true
         /// Answers these instead, by "METHOD /path" from /files on; used up from the front.
         var answers: [String: [(Int, String)]] = [:]
         var extra: [String: String] = [:]
@@ -64,11 +66,6 @@ nonisolated final class FakeFiles: @unchecked Sendable {
     var offline: Bool {
         get { lock.withLock { state.offline } }
         set { lock.withLock { state.offline = newValue } }
-    }
-    /// Whether items say with what they were trashed.
-    var saysWhere: Bool {
-        get { lock.withLock { state.saysWhere } }
-        set { lock.withLock { state.saysWhere = newValue } }
     }
     var requests: [Request] { lock.withLock { state.requests } }
     var lines: [String] { requests.map(\.line) }
@@ -95,22 +92,21 @@ nonisolated final class FakeFiles: @unchecked Sendable {
             String(bytes: $0, encoding: .utf8)
         }
     }
-    func names(in parent: String = "r0") -> [String] {
-        lock.withLock {
-            state.nodes.values.filter { $0.parent == parent && $0.trashedWith == nil }.map(\.name).sorted()
-        }
+    /// The root's files.
+    func names() -> [String] {
+        lock.withLock { state.nodes.values.filter { !$0.isRoot && !$0.trashed }.map(\.name).sorted() }
     }
     func named(_ name: String) -> Node? { lock.withLock { state.nodes.values.first { $0.name == name } } }
 
     static func sha(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 
     @discardableResult
-    func add(_ name: String, _ text: String? = nil, in parent: String = "r0", tags: [String] = []) -> String {
+    func add(_ name: String, _ text: String, tags: [String] = []) -> String {
         lock.withLock {
             let id = "n\(state.next)"
             state.next += 1
-            var node = Node(id: id, parent: parent, folder: text == nil, name: name, tags: tags)
-            if let text { store(Data(text.utf8), in: &node) }
+            var node = Node(id: id, parent: "r0", name: name, tags: tags)
+            store(Data(text.utf8), in: &node)
             node.change = bump()
             state.nodes[id] = node
             return id
@@ -128,37 +124,28 @@ nonisolated final class FakeFiles: @unchecked Sendable {
 
     func trash(_ id: String) {
         lock.withLock {
-            for each in below(id) where state.nodes[each]?.trashedWith == nil {
-                let change = bump()
-                state.nodes[each]?.trashedWith = id
-                state.nodes[each]?.change = change
-            }
+            guard state.nodes[id]?.trashed == false else { return }
+            let change = bump()
+            state.nodes[id]?.trashed = true
+            state.nodes[id]?.change = change
         }
     }
 
-    /// Out of the trash, where it was.
+    /// Out of the trash, into the root.
     func restore(_ id: String) {
         lock.withLock {
-            for each in below(id) {
-                let change = bump()
-                state.nodes[each]?.trashedWith = nil
-                state.nodes[each]?.change = change
-            }
+            let change = bump()
+            state.nodes[id]?.trashed = false
+            state.nodes[id]?.change = change
         }
     }
 
     func purge(_ id: String) {
         lock.withLock {
-            for each in below(id) {
-                state.nodes[each] = nil
-                let change = bump()
-                state.deleted.append((change, each))
-            }
+            state.nodes[id] = nil
+            let change = bump()
+            state.deleted.append((change, id))
         }
-    }
-
-    func below(_ id: String) -> [String] {
-        [id] + state.nodes.values.filter { $0.parent == id }.map(\.id).sorted().flatMap(below)
     }
 
     func bump() -> Int {
@@ -174,17 +161,15 @@ nonisolated final class FakeFiles: @unchecked Sendable {
     }
 
     func json(_ node: Node) -> [String: Any] {
-        var item: [String: Any] = [
-            "id": node.id, "parentId": node.parent ?? NSNull(), "kind": node.folder ? "folder" : "file",
+        [
+            "id": node.id, "parentId": node.parent ?? NSNull(), "kind": node.isRoot ? "folder" : "file",
             "name": node.name,
             "path": node.name, "hash": node.hash ?? NSNull(), "size": node.size, "mtime": node.mtime,
-            "createdAt": "2026-03-01T10:00:00.000Z", "tags": node.tags, "trashed": node.trashedWith != nil,
+            "createdAt": "2026-03-01T10:00:00.000Z", "tags": node.tags, "trashed": node.trashed,
             "isNew": false,
-            "documentId": node.folder ? NSNull() : "d-\(node.id)", "excluded": false, "canEdit": state.canEdit,
+            "documentId": node.isRoot ? NSNull() : "d-\(node.id)", "excluded": false, "canEdit": state.canEdit,
             "version": "\(node.change)"
         ]
-        if state.saysWhere { item["trashedWith"] = node.trashedWith ?? NSNull() }
-        return item
     }
 
     func encode(_ object: Any) -> Data { (try? JSONSerialization.data(withJSONObject: object)) ?? Data() }
@@ -193,10 +178,10 @@ nonisolated final class FakeFiles: @unchecked Sendable {
         (status, encode(node.map { ["error": message, "item": json($0)] } ?? ["error": message]))
     }
 
-    func taken(_ name: String, in parent: String, but id: String? = nil) -> Node? {
+    func taken(_ name: String, but id: String? = nil) -> Node? {
         let key = FilesAPI.nameKey(name)
         return state.nodes.values.first {
-            $0.parent == parent && $0.trashedWith == nil && $0.id != id && FilesAPI.nameKey($0.name) == key
+            !$0.isRoot && !$0.trashed && $0.id != id && FilesAPI.nameKey($0.name) == key
         }
     }
 

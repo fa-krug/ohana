@@ -21,6 +21,8 @@ nonisolated enum FilesRefusal: LocalizedError, Equatable, Sendable {
     case package(String)
     case symbolicLink(String)
     case tooLarge(String)
+    /// The family's files have no folders: tags take their place.
+    case folder(String)
 
     var errorDescription: String? {
         switch self {
@@ -34,6 +36,12 @@ nonisolated enum FilesRefusal: LocalizedError, Equatable, Sendable {
             String(localized: "“\(name)” only points to another file. Put the file itself here instead.")
         case let .tooLarge(name):
             String(localized: "“\(name)” is too large: Ohana takes files of up to 100 MB. It stays on this device.")
+        case let .folder(name):
+            String(
+                localized: """
+                    “\(name)” is a folder, and Ohana has no folders: put the files themselves here and give them \
+                    tags instead. It stays on this device.
+                    """)
         }
     }
 }
@@ -97,8 +105,8 @@ nonisolated enum FilesConflictName {
 /// The position in the family's changes as the system keeps it: the server's anchor (which expires
 /// by itself when the account's role changes), with the version of how items are shown.
 nonisolated struct FilesAnchor: Equatable, Sendable {
-    /// Raised when an item's mapping changes: every device then reads its list again.
-    static let version = "1"
+    /// Raised when an item's mapping changes: every device then reads its list again. 2: no folders.
+    static let version = "2"
 
     var server: String
 

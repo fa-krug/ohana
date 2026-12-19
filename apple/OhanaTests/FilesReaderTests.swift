@@ -37,16 +37,16 @@ struct FilesReaderTests {
         #expect(again.unreadable.isEmpty)
     }
 
-    @Test func aFileNoDeviceReadsIsFoundByItsNameFoldersAndTags() async throws {
+    @Test func aFileNoDeviceReadsIsFoundByItsNameAndTags() async throws {
         let device = try ImportDevice()
         defer { device.clean() }
-        device.server.add("Steuer/2026/Einkommen_Anna-final.numbers", "PK")
+        device.server.add("Einkommen_Anna-final.numbers", "PK", tags: ["Steuer", "2026"])
         // A Word file: a Mac reads it, so an iPhone leaves it to one.
         device.server.add("Brief.docx", "PK")
         let reader = try reader(device)
         _ = await reader.run { false }
-        #expect(device.server.file("Steuer/2026/Einkommen_Anna-final.numbers")?.pages
-            == ["Einkommen_Anna-final.numbers\nEinkommen Anna final\nSteuer / 2026"])
+        #expect(device.server.file("Einkommen_Anna-final.numbers")?.pages
+            == ["Einkommen_Anna-final.numbers\nEinkommen Anna final\nSteuer, 2026"])
         #if os(macOS)
         #expect(device.server.file("Brief.docx")?.pages != nil)
         #else
@@ -73,11 +73,11 @@ struct FilesReaderTests {
         let words = NSAttributedString(string: "Sehr geehrte Damen und Herren")
         let docx = try words.data(from: NSRange(location: 0, length: words.length),
                                   documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
-        device.server.addByName("Briefe/Brief.docx", docx, pages: ["Brief.docx\nBrief\nBriefe"])
+        device.server.addByName("Brief.docx", docx, pages: ["Brief.docx\nBrief\nBriefe"])
         let reader = try reader(device)
         _ = await reader.run { false }
         #expect(device.server.requests("GET /knowledge/files/unread").first?.query["reads"] == "doc,docx,odt,rtf")
-        let file = try #require(device.server.file("Briefe/Brief.docx"))
+        let file = try #require(device.server.file("Brief.docx"))
         #expect(file.pages?.first?.contains("Sehr geehrte Damen und Herren") == true && !file.byName)
         #endif
     }

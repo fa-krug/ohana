@@ -90,7 +90,7 @@ enum AssistantToolLabels {
              "book_appointment_slot":
             "stethoscope"
         case "search_knowledge", "read_knowledge", "knowledge_values": "books.vertical"
-        case "list_knowledge_files", "change_knowledge_files": "folder"
+        case "list_knowledge_files", "change_knowledge_files": "doc.on.doc"
         case "edit_knowledge_notes", "write_knowledge_notes": "note.text"
         case "view_knowledge_pages": "doc.viewfinder"
         case "edit_memories": "brain"

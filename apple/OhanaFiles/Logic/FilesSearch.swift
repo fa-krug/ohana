@@ -26,7 +26,7 @@ nonisolated struct FilesSearch: Sendable {
             }
             var found: [(Int, FilesItem)] = []
             for try await (index, item) in group {
-                if let item, !item.trashed, !item.isFolder { found.append((index, item)) }
+                if let item, !item.trashed, !item.isRoot { found.append((index, item)) }
             }
             return found.sorted { $0.0 < $1.0 }.map(\.1)
         }

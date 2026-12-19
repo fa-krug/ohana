@@ -24,49 +24,47 @@ nonisolated struct FilesSafetyTests {
         let provider = server.provider()
         let base = try await provider.item(for: itemID(node)).itemVersion
         // The answer to the first got lost: the system asks again with the version it had.
-        for _ in 0..<3 { try await provider.delete(itemID(node), base: base, recursive: false) }
-        #expect(server.node(node)?.trashedWith == node && server.count("DELETE") == 0)
+        for _ in 0..<3 { try await provider.delete(itemID(node), base: base) }
+        #expect(server.node(node)?.trashed == true && server.count("DELETE") == 0)
     }
 
     @Test func emptyingTheTrashLeavesTheFamilysAlone() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
-        let inside = server.add("a.txt", "x", in: folder)
+        let node = server.add("a.txt", "x")
         let other = server.add("b.txt", "y")
-        server.trash(folder)
+        server.trash(node)
         server.trash(other)
         let provider = server.provider()
         let anchor = try await provider.anchor()
-        for node in [folder, other] {
-            let base = try await provider.item(for: itemID(node)).itemVersion
-            for _ in 0..<2 { try await provider.delete(itemID(node), base: base, recursive: true) }
+        for each in [node, other] {
+            let base = try await provider.item(for: itemID(each)).itemVersion
+            for _ in 0..<2 { try await provider.delete(itemID(each), base: base) }
         }
         // Still there for everyone, and restorable.
-        #expect(server.count("DELETE") == 0 && server.node(folder)?.trashedWith == folder && server.data(inside) == "x")
+        #expect(server.count("DELETE") == 0 && server.node(node)?.trashed == true && server.data(node) == "x")
         // Out of sight on this device.
         #expect(try await provider.trash(cursor: nil, limit: 50).items.isEmpty)
-        #expect(isProviderError(await filesProblem { _ = try await provider.item(for: itemID(folder)) }, .noSuchItem))
+        #expect(isProviderError(await filesProblem { _ = try await provider.item(for: itemID(node)) }, .noSuchItem))
         #expect(try await server.provider().trash(cursor: nil, limit: 50).items.count == 2)
-        // Restored in Ohana, it is back here too, with what is in it.
-        server.restore(folder)
+        // Restored in Ohana, it is back here too.
+        server.restore(node)
         let changes = try await provider.changes(since: anchor.data, limit: 50)
-        #expect(Set(changes.items.map(\.itemIdentifier.rawValue)) == [folder, inside] && changes.deleted.isEmpty)
+        #expect(changes.items.map(\.itemIdentifier.rawValue) == [node] && changes.deleted.isEmpty)
         // Put in the trash another time, it shows there again.
-        server.trash(folder)
-        #expect(try await provider.trash(cursor: nil, limit: 50).items.map(\.filename) == ["Auto"])
+        server.trash(node)
+        #expect(try await provider.trash(cursor: nil, limit: 50).items.map(\.filename) == ["a.txt"])
     }
 
-    @Test func whatIsInADismissedFolderStaysAway() async throws {
+    @Test func aDismissedFileLeavesTheDevicesList() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
-        let inside = server.add("a.txt", "x", in: folder)
+        let node = server.add("a.txt", "x")
         let provider = server.provider()
         let anchor = try await provider.anchor()
-        server.trash(folder)
-        let base = try await provider.item(for: itemID(folder)).itemVersion
-        try await provider.delete(itemID(folder), base: base, recursive: true)
+        server.trash(node)
+        let base = try await provider.item(for: itemID(node)).itemVersion
+        try await provider.delete(itemID(node), base: base)
         let changes = try await provider.changes(since: anchor.data, limit: 50)
-        #expect(changes.items.isEmpty && Set(changes.deleted.map(\.rawValue)) == [folder, inside])
+        #expect(changes.items.isEmpty && changes.deleted.map(\.rawValue) == [node])
     }
 
     @Test func aRestoredFileIsNotDeletedWithTheTrash() async throws {
@@ -76,9 +74,9 @@ nonisolated struct FilesSafetyTests {
         let provider = server.provider()
         let base = try await provider.item(for: itemID(node)).itemVersion
         server.restore(node)
-        let error = await filesProblem { try await provider.delete(itemID(node), base: base, recursive: false) }
+        let error = await filesProblem { try await provider.delete(itemID(node), base: base) }
         #expect(isProviderError(error, .deletionRejected))
-        #expect(server.node(node)?.trashedWith == nil && server.node(node) != nil)
+        #expect(server.node(node)?.trashed == false)
     }
 
     // MARK: Edits
@@ -102,7 +100,7 @@ nonisolated struct FilesSafetyTests {
         server.meanwhile("PUT /items/\(node)/content") { $0.trash(node) }
         let outcome = try await server.provider().modify(
             template(node, "a.txt"), base: baseVersion("eins"), fields: .contents, contents: filesTemp("zwei"))
-        #expect(server.data(node) == "zwei" && server.node(node)?.trashedWith == nil && !outcome.fetch)
+        #expect(server.data(node) == "zwei" && server.node(node)?.trashed == false && !outcome.fetch)
     }
 
     @Test func anEditOfAFileInTheTrashSurvivesThere() async throws {
@@ -133,22 +131,24 @@ nonisolated struct FilesSafetyTests {
 
     // MARK: Long lists
 
-    @Test func aPageEndsBeforeTheSystemLosesPatience() async throws {
+    @Test func aLongListGoesPageByPage() async throws {
         let server = FakeFiles()
-        for number in 0..<60 { server.add(String(format: "F%02d", number)) }
+        for number in 0..<450 { server.add(String(format: "%03d.txt", number), "x") }
+        for number in 0..<3 { server.trash(server.add("weg\(number).txt", "x")) }
         let enumerator = FilesEnumerator(.workingSet) { server.provider() }
         let observer = FilesObserver()
         var page = NSFileProviderPage(NSFileProviderPage.initialPageSortedByName as Data), pages = 0
         while true {
-            let before = server.count("GET /items/")
+            let before = server.count("GET /items/root/children") + server.count("GET /trash")
             enumerator.enumerateItems(for: observer, startingAt: page)
             let end = await observer.end()
             #expect(end.error == nil)
-            #expect(server.count("GET /items/") - before <= 21)
+            // One request a page, two where the root's list ends and the trash's begins.
+            #expect(server.count("GET /items/root/children") + server.count("GET /trash") - before <= 2)
             pages += 1
             guard let next = end.page else { break }
             page = next
         }
-        #expect(observer.items.count == 60 && pages >= 3)
+        #expect(observer.items.count == 453 && Set(observer.names).count == 453 && pages >= 3)
     }
 }

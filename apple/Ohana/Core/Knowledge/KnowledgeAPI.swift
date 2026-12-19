@@ -94,7 +94,7 @@ nonisolated struct KnowledgeStatusInfo: Codable, Equatable, OffMainDecodable {
         var configured = false
         /// When the files' last went through.
         var lastAt: String?
-        /// When the newest copy of the database went up: the files' names and folders are in it.
+        /// When the newest copy of the database went up: the files' names and tags are in it.
         var databaseAt: String?
         /// Files that wait for it.
         var pending: Int?

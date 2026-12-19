@@ -1,7 +1,8 @@
 import Foundation
 
-// The family's files on the server (docs/plan.md, phase 14; server/lib/knowledge/files/): folders
-// and files under /api/v1/families/{id}/knowledge/files. Compiled into the app and its extensions
+// The family's files on the server (docs/plan.md, phase 14; server/lib/knowledge/files/): files,
+// all in one root and told apart by tags, under /api/v1/families/{id}/knowledge/files. Compiled into the app
+// and its extensions
 // (the File Provider extension is its main user): Foundation only, no app code, nothing on the
 // main actor.
 
@@ -14,7 +15,7 @@ nonisolated struct FilesItemAnswer: Decodable, Sendable {
 /// files on disk, never through memory; `progress` gets the transfer as a child. Cancelling the
 /// task cancels the request (`CancellationError`). Every other failure is a `FilesError`.
 nonisolated struct FilesAPI: Sendable {
-    /// Works as the id of the family's root folder.
+    /// Works as the id of the family's root, which holds every file.
     static let root = "root"
     /// The server takes files up to this size (blobs.ts `MAX_FILE_BYTES`).
     static let maxFileSize: Int64 = 100 * 1024 * 1024
@@ -58,12 +59,12 @@ nonisolated struct FilesAPI: Sendable {
             query: [("cursor", cursor), ("limit", limit.map(String.init))])
     }
 
-    /// The child of `folder` called `name`, compared as the server does (NFC, case ignored).
-    func child(named name: String, in folder: String) async throws -> FilesItem? {
+    /// The file called `name`, compared as the server does (NFC, case ignored); not one in the trash.
+    func child(named name: String) async throws -> FilesItem? {
         let key = Self.nameKey(name)
         var cursor: String?
         repeat {
-            let page = try await children(of: folder, cursor: cursor)
+            let page = try await children(of: Self.root, cursor: cursor)
             if let found = page.items.first(where: { Self.nameKey($0.name) == key }) { return found }
             cursor = page.items.isEmpty ? nil : page.nextCursor
         } while cursor != nil
@@ -298,11 +299,11 @@ nonisolated extension FilesAPI {
         }
     }
 
-    /// Stores a new file. 409 (a taken name without `rename`): `FilesError.conflict`.
+    /// Stores a new file in the root. 409 (a taken name without `rename`): `FilesError.conflict`.
     @discardableResult
     func upload(_ file: URL, as upload: FilesUpload, progress: Progress? = nil) async throws -> FilesUploadResult {
         var query: [(String, String?)] = [
-            ("parentId", upload.parentID), ("name", upload.name), ("hash", upload.hash), ("mtime", String(upload.mtime))
+            ("parentId", Self.root), ("name", upload.name), ("hash", upload.hash), ("mtime", String(upload.mtime))
         ]
         if !upload.tags.isEmpty {
             query.append(("tags", String(bytes: try JSONEncoder().encode(upload.tags), encoding: .utf8)))
@@ -344,10 +345,6 @@ nonisolated extension FilesAPI {
 // MARK: - Changing
 
 nonisolated extension FilesAPI {
-    func createFolder(_ name: String, in parentID: String = FilesAPI.root) async throws -> FilesItem {
-        try await itemAnswer("POST", "/folders", body: JSONEncoder().encode(["parentId": parentID, "name": name]))
-    }
-
     @discardableResult
     func update(_ id: String, _ patch: FilesPatch) async throws -> FilesItem {
         try await itemAnswer("PATCH", "/items/\(Self.segment(id))", body: JSONEncoder().encode(patch))
@@ -358,7 +355,7 @@ nonisolated extension FilesAPI {
         try await itemAnswer("POST", "/items/\(Self.segment(id))/trash")
     }
 
-    /// Out of the trash, back where it was.
+    /// Out of the trash, back in the root.
     @discardableResult
     func restore(_ id: String) async throws -> FilesItem {
         try await itemAnswer("POST", "/items/\(Self.segment(id))/restore")

@@ -83,7 +83,6 @@ struct KnowledgeDocumentDecodingTests {
         #expect(document.status == .ready && document.cardStatus == .ready)
         #expect(document.person == KnowledgePerson(id: "u1", name: "Anna", account: true))
         #expect(document.docDate == "2026-01-01")
-        #expect(document.folderParts == ["Versicherungen", "Auto"])
         #expect(document.kind == .pdf)
         #expect(document.modified == Date(timeIntervalSince1970: 1_767_225_600))
         // A fact without its text is left out.
@@ -127,43 +126,32 @@ struct KnowledgeDocumentDecodingTests {
     }
 }
 
-/// What the list asks for, and how paths read.
+/// What the list asks for, and how documents read.
 struct KnowledgeListTests {
     @Test func queries() {
         #expect(KnowledgeDocumentQuery().items() == ["limit": "50"])
         #expect(!KnowledgeDocumentQuery().isFiltered)
-        var query = KnowledgeDocumentQuery(tag: "Auto", folder: "Versicherungen/Auto", person: "u1")
+        var query = KnowledgeDocumentQuery(tag: "Auto", person: "u1")
         #expect(query.isFiltered)
-        #expect(query.items(cursor: "c2") == ["limit": "50", "tag": "Auto", "folder": "Versicherungen/Auto",
-                                             "person": "u1", "cursor": "c2"])
+        #expect(query.items(cursor: "c2") == ["limit": "50", "tag": "Auto", "person": "u1", "cursor": "c2"])
         query = KnowledgeDocumentQuery(excluded: true)
         #expect(query.isFiltered)
         #expect(query.items() == ["limit": "50", "status": "excluded"])
     }
 
-    @Test func breadcrumbsAndFolders() {
+    @Test func breadcrumbs() {
         #expect(KnowledgePath.breadcrumb("Versicherungen/Auto/Police.pdf") == "Versicherungen › Auto › Police.pdf")
         #expect(KnowledgePath.breadcrumb("Police.pdf") == "Police.pdf")
-        #expect(KnowledgePath.folderName("Versicherungen/Auto") == "Auto")
-        #expect(KnowledgePath.parent("Versicherungen/Auto") == "Versicherungen")
-        #expect(KnowledgePath.parent("Versicherungen") == nil)
-        let paths = ["Versicherungen/Auto/Police.pdf", "Versicherungen/Haus/Police.pdf", "Versicherungen/Brief.pdf",
-                     "Ärzte/Befund.pdf", "Notiz.txt"]
-        #expect(KnowledgePath.subfolders(of: paths, under: nil) == ["Ärzte", "Versicherungen"])
-        #expect(KnowledgePath.subfolders(of: paths, under: "Versicherungen") == ["Versicherungen/Auto", "Versicherungen/Haus"])
-        #expect(KnowledgePath.subfolders(of: paths, under: "Versicherungen/Auto").isEmpty)
     }
 
     @MainActor
-    @Test func datesAndFolders() throws {
+    @Test func dates() throws {
         let document = try decode(KnowledgeDocumentSummary.self,
-                                  #"{"id": "d", "path": "A/B/c.pdf", "docDate": "2026-03-12", "mtime": 0}"#)
+                                  #"{"id": "d", "path": "c.pdf", "docDate": "2026-03-12", "mtime": 0}"#)
         let date = Day(year: 2026, month: 3, day: 12).date.formatted(date: .abbreviated, time: .omitted)
         #expect(KnowledgeWording.dateText(document) == date)
-        #expect(KnowledgeWording.folder(document) == "A › B")
         let top = try decode(KnowledgeDocumentSummary.self, #"{"id": "d", "path": "c.pdf", "mtime": 0}"#)
         #expect(KnowledgeWording.dateText(top) == Date(timeIntervalSince1970: 0).formatted(date: .abbreviated, time: .omitted))
-        #expect(KnowledgeWording.folder(top) == nil)
         let filed = try decode(KnowledgeDocumentSummary.self,
                                #"{"id": "d", "path": "2023-07-03_Michi_Test.pdf", "docDate": "2026-07-03", "mtime": 0}"#
         )
@@ -184,10 +172,10 @@ struct KnowledgeListTests {
             return try decode(KnowledgeDocumentSummary.self,
                               #"{"id": "d", "path": "\#(path)", "mtime": 0, "tags": [\#(tagList)]\#(who)}"#)
         }
-        let school = try doc("Schule/2023-07-03_Michi_2._Leistungserhebung_Sachunterricht.pdf",
-                             person: "m", tags: ["Michi", "Grundschule"])
+        let school = try doc("2023-07-03_Michi_2._Leistungserhebung_Sachunterricht.pdf",
+                             person: "m", tags: ["Michi", "Grundschule", "Schule"])
         #expect(KnowledgeWording.title(school, members: members) == "2. Leistungserhebung Sachunterricht")
-        #expect(KnowledgeWording.context(school, members: members) == "Schule · Grundschule")
+        #expect(KnowledgeWording.context(school, members: members) == "Grundschule · Schule")
         #expect(KnowledgeWording.title(try doc("Michis Sterne-Preisliste.pdf"), members: members)
             == "Michis Sterne-Preisliste")
         #expect(KnowledgeWording.title(try doc("2027-01-01_Sascha_Garagen-Mietvertrag_Nr._11.pdf"), members: members)

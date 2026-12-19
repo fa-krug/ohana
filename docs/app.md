@@ -301,7 +301,7 @@ already): what stayed in it is listed with the reason and imported later, like a
 ### Finder and the Files app
 
 Each of your families has a place of its own in **Finder** (in the sidebar) and in the **Files**
-app (under *Browse*). Use it like any folder: open, drag in, rename, move, tag. Changes go to the
+app (under *Browse*). Open, drag in, rename and tag files there. There are no folders: every file is at the top, and tags take their place (a folder can't be made there). Changes go to the
 server and show on the others' devices, usually within seconds. *Show in Finder* or *Show in
 Files* on a document takes you there.
 
@@ -352,7 +352,7 @@ files there are, how many are new and how many are still being read.
 ### The documents
 
 The page lists the documents newest first with their date, whose they are, their tags and a short
-summary. Narrow the list by folder, person or tag. A document shows its summary and the facts in
+summary. Narrow the list by person or tag. A document shows its summary and the facts in
 it, each with the passage it comes from, and its text page by page.
 
 - **Open Original** opens the file itself, a PDF at the page of the fact you tapped, with its

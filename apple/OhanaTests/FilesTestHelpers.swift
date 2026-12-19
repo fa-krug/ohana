@@ -49,10 +49,7 @@ extension FilesProvider {
             Edit(template: template, base: FilesBase(base), fields: fields, contents: contents, options: options))
     }
 
-    nonisolated func delete(
-        _ identifier: NSFileProviderItemIdentifier, base: NSFileProviderItemVersion,
-        recursive: Bool
-    ) async throws {
-        try await delete(identifier, base: FilesBase(base), recursive: recursive)
+    nonisolated func delete(_ identifier: NSFileProviderItemIdentifier, base: NSFileProviderItemVersion) async throws {
+        try await delete(identifier, base: FilesBase(base))
     }
 }

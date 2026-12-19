@@ -28,16 +28,12 @@ nonisolated final class FilesDismissed: Sendable {
     /// Gone on the server.
     func forget(_ ids: [String]) { change { items in ids.forEach { items[$0] = nil } } }
 
-    /// Whether this device leaves the item out: dismissed as it is, or in the trash with a folder that
-    /// was. One that changed since is forgotten, so ask for a folder before what is in it (as the
-    /// server lists them).
+    /// Whether this device leaves the item out: dismissed as it is. One that changed since is forgotten.
     func hides(_ item: FilesItem) -> Bool {
-        let (own, above) = items.withLock { items in
-            (items[item.id], item.trashedWith.map { items[$0] != nil } ?? false)
-        }
+        let own = items.withLock { $0[item.id] }
         if item.trashed, own == item.version { return true }
         if own != nil { forget([item.id]) }
-        return item.trashed && above && item.trashedWith != item.id
+        return false
     }
 
     private func change(_ work: (inout [String: String]) -> Void) {

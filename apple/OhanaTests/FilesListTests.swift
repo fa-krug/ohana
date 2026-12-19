@@ -62,21 +62,20 @@ nonisolated struct FilesEnumeratorTests {
         }
     }
 
-    @Test func aFolderPageByPage() async throws {
+    @Test func theRootPageByPage() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
-        for number in 0..<50 { server.add("\(number).txt", "x", in: folder) }
-        let (names, pages) = try await all(enumerator(itemID(folder), server), size: 20)
+        for number in 0..<50 { server.add("\(number).txt", "x") }
+        let (names, pages) = try await all(enumerator(.rootContainer, server), size: 20)
         #expect(names.count == 50 && Set(names).count == 50 && pages == 3)
     }
 
     @Test func theTrashAndAnOpenFile() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
-        let node = server.add("a.txt", "x", in: folder)
+        let node = server.add("a.txt", "x")
         #expect(try await all(enumerator(itemID(node), server)).names == ["a.txt"])
-        server.trash(folder)
-        #expect(try await all(enumerator(.trashContainer, server)).names == ["Auto"])
+        #expect(server.count("GET /items/\(node)/children") == 0)
+        server.trash(node)
+        #expect(try await all(enumerator(.trashContainer, server)).names == ["a.txt"])
         await #expect { _ = try await all(enumerator(itemID("nope"), server)) } throws: {
             isProviderError($0 as NSError, .noSuchItem)
         }
@@ -84,14 +83,10 @@ nonisolated struct FilesEnumeratorTests {
 
     @Test func theWorkingSetIsEverything() async throws {
         let server = FakeFiles()
-        for number in 0..<5 {
-            let folder = server.add("F\(number)")
-            for inside in 0..<10 { server.add("\(number)-\(inside).txt", "x", in: folder) }
-            server.add("Tief", in: server.add("Unter\(number)", in: folder))
-        }
+        for number in 0..<45 { server.add("\(number).txt", "x") }
         server.trash(server.add("weg.txt", "x"))
         let (names, pages) = try await all(enumerator(.workingSet, server), size: 20)
-        #expect(names.count == 5 + 50 + 10 + 1 && names.contains("weg.txt") && pages > 1)
+        #expect(names.count == 46 && names.contains("weg.txt") && pages > 1)
         // A page from another process.
         let observer = FilesObserver()
         enumerator(.workingSet, server).enumerateItems(
@@ -101,7 +96,6 @@ nonisolated struct FilesEnumeratorTests {
 
     @Test func changesFromAnAnchor() async throws {
         let server = FakeFiles()
-        let folder = server.add("Auto")
         let gone = server.add("weg.txt", "x")
         let enumerator = enumerator(.workingSet, server)
         let anchor = try #require(
@@ -111,7 +105,7 @@ nonisolated struct FilesEnumeratorTests {
                     done.resume(returning: anchor)
                 }
             })
-        for number in 0..<25 { server.add("\(number).txt", "x", in: folder) }
+        for number in 0..<25 { server.add("\(number).txt", "x") }
         server.purge(gone)
         let observer = FilesObserver(size: 20)
         enumerator.enumerateChanges(for: observer, from: anchor)
@@ -120,7 +114,7 @@ nonisolated struct FilesEnumeratorTests {
         enumerator.enumerateChanges(for: observer, from: try #require(end.anchor))
         let last = await observer.end()
         #expect(!last.more && observer.items.count == 25 && observer.deleted == [gone])
-        #expect(observer.items.allSatisfy { $0.parentItemIdentifier.rawValue == folder })
+        #expect(observer.items.allSatisfy { $0.parentItemIdentifier == .rootContainer })
     }
 
     @Test func anAnchorTheServerCantContinueFrom() async {

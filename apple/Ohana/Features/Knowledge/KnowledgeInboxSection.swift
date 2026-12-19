@@ -36,11 +36,14 @@ struct KnowledgeInboxSection: View {
         } footer: {
             if moving != nil, server.move.job != nil {
                 Text("""
-                    The folder chosen before goes to the server with its subfolders and tags, and what Ohana \
-                    knows of its files stays. Then it is the inbox.
+                    The folder chosen before goes to the server: its files with their tags, the names of its \
+                    subfolders becoming tags too, and what Ohana knows of them stays. Then it is the inbox.
                     """)
             } else {
-                Text("Everything in this folder is imported into the family’s files, then put in the Trash.")
+                Text("""
+                    Everything in this folder is imported into the family’s files, then put in the Trash. The \
+                    names of its subfolders become tags.
+                    """)
             }
         }
         .task(id: inbox.revision) { await refresh() }

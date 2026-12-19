@@ -8,7 +8,7 @@ nonisolated enum FilesError: LocalizedError, Equatable, Sendable {
     case forbidden(String?)
     /// 404.
     case notFound(String?)
-    /// 409: a taken name, a folder moved into itself, or (`item`) contents newer than the base.
+    /// 409: a taken name, or (`item`) contents newer than the base.
     case conflict(String?, item: FilesItem?)
     /// 410: the anchor can't be continued from.
     case expired
@@ -83,9 +83,9 @@ nonisolated enum FilesError: LocalizedError, Equatable, Sendable {
     }
 
     private static func refusal(_ status: Int, _ message: String?) -> String {
-        // Files and folders are refused for their name, or for how long it is with their folders' names.
+        // Files are refused for their name.
         if status == 400 {
-            return String(localized: "The server doesn’t take this name. With its folders it may be too long.")
+            return String(localized: "The server doesn’t take this name.")
         }
         if status < 500, let message { return message }
         return String(localized: "The server answered with an error (\(status)).")

@@ -117,7 +117,7 @@ final class FilesReader {
     /// `byName`). A refusal of one file doesn't stop the rest.
     /// `marks`: the server keeps a name standing in apart from text.
     private func readOne(_ item: FilesItem, marks: Bool) async throws -> KnowledgeIndexer.Unreadable? {
-        guard !item.isFolder, let hash = item.hash else { return nil }
+        guard let hash = item.hash else { return nil }
         let reader = KnowledgeText.reader(forPath: item.name)
         guard KnowledgeText.canRead(URL(filePath: "/" + item.name)) else {
             return try await byName(item, hash: hash, failed: nil, reason: .format, marks: marks)
