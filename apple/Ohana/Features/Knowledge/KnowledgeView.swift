@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The knowledge base: the family's documents (the files of its knowledge folder the server has
 /// read), newest first, as a list in a readable column (`columnWidth`): each row with its date,
-/// whose it is, the start of its summary and its tags; narrowed by person (a menu in a bar under
+/// whose it is and its tags; narrowed by person (a menu in a bar under
 /// the navigation bar, as wide as the list) and tag (a list beside it on a wide page,
 /// `tagColumnFrom`, else a menu in the bar), the left-out ones on request. (Searching them is
 /// the search page's: its `knowledge` hits.) A row opens the document
@@ -89,7 +89,7 @@ private struct KnowledgeList: View {
     private var cursor: String? { state.isSaved ? nil : state.value?.nextCursor }
 
     /// Something shown waits for the server's worker (its text, or its first card where cards are
-    /// made; one written again keeps showing its earlier card, so it's no reason to poll).
+    /// made: that may bring its date and whose it is; one written again is no reason to poll).
     private var waiting: Bool {
         documents.contains {
             ($0.status == .pending && !$0.unread)
@@ -711,8 +711,8 @@ private struct KnowledgeNoFiles: View {
 }
 
 /// A document as a row of the list, made to be skimmed: what it is (a title from its name, without
-/// the date, person and extension the row shows anyway) and its date, one quiet line with whose it
-/// is and its tags, then what it says (the start of the assistant's summary).
+/// the date, person and extension the row shows anyway) and its date, then one quiet line with
+/// whose it is and its tags. Nothing more: the summary is on the document's page.
 struct KnowledgeDocumentRow: View {
     let document: KnowledgeDocumentSummary
     let members: [KnowledgeMember]
@@ -756,16 +756,6 @@ struct KnowledgeDocumentRow: View {
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            }
-            if let summary = document.summary, !summary.isEmpty {
-                // The assistant's summary, marked by a small sparkle in the text (no indent).
-                (Text(Image(systemName: "sparkles")).foregroundStyle(ModuleTint.knowledge)
-                    + Text(verbatim: " " + summary))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-                    .accessibilityLabel(Text(verbatim: summary))
-                    .accessibilityHint(Text("By the assistant"))
             }
         }
         .padding(.vertical, 4)

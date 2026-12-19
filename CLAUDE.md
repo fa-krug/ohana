@@ -1361,9 +1361,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`KnowledgeDocumentRow`): a title from the name (`KnowledgeWording.title`: no extension, no leading
   date or family member's name, `_` as spaces) with the date (`KnowledgeWording.date`: a date the
   name starts with, else `docDate`, else the file's; the list's order) beside it, one line of badges,
-  whose it is (`MemberIcon` and name) and tags (`context`: not the tag naming the person), then
-  three lines of the summary (an inline sparkle: the assistant's; the card prompt has its first
-  sentence say what the document is); empty: no folder on this device nor on the server → Settings → Knowledge, else
+  whose it is (`MemberIcon` and name) and tags (`context`: not the tag naming the person); nothing
+  more (the summary is on the document's page); empty: no folder on this device nor on the server → Settings → Knowledge, else
   "Nothing read yet". Another query starts from `.idle` (never the last one's documents under it),
   answers for an older query are dropped; a refresh asks for as many as are loaded (≤ 200,
   `KnowledgeDocumentsPage.refreshed`), so it keeps the pages; it reloads on becoming active, after the
