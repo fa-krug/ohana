@@ -82,6 +82,8 @@ private struct KnowledgeList: View {
     @State private var selection: Set<String>?
     /// A row's *Edit*.
     @State private var editing: KnowledgeDocumentSummary?
+    /// A row's *Move to Trash*, waiting for the alert's answer.
+    @State private var trashing: KnowledgeFileActions.Target?
 
     private var documents: [KnowledgeDocumentSummary] { state.value?.documents ?? [] }
 
@@ -194,6 +196,14 @@ private struct KnowledgeList: View {
         .navigationDestination(item: $pushed) { KnowledgeDocumentView(target: $0).id($0).shellPageItems() }
         .navigationDestination(isPresented: $showsTrash) { KnowledgeTrashView().shellPageItems() }
         .sheet(item: $editing) { KnowledgeDocumentEditor(document: $0) }
+        .alert("Move “\(trashing?.name ?? "")” to the trash?",
+               isPresented: Binding(get: { trashing != nil }, set: { if !$0 { trashing = nil } }),
+               presenting: trashing) { target in
+            Button("Move to Trash", role: .destructive) { trash(target) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It can be restored for 30 days.")
+        }
     }
 
     // MARK: Loading
@@ -353,6 +363,9 @@ private struct KnowledgeList: View {
                 .contextMenu { rowMenu(document) }
                 .swipeActions(edge: .leading) { reviewedButton(document) }
                 .swipeActions(edge: .trailing) {
+                    if let target = trashTarget(document) {
+                        SwipeDeleteButton("Move to Trash") { trashing = target }
+                    }
                     if family.knowledgeEditable, !state.isSaved {
                         Button("Edit", systemImage: "pencil") { editing = document }
                     }
@@ -374,6 +387,26 @@ private struct KnowledgeList: View {
         if family.knowledgeEditable {
             Button("Edit", systemImage: "pencil") { editing = document }
                 .disabled(state.isSaved)
+        }
+        if let target = trashTarget(document) {
+            Section {
+                Button("Move to Trash", systemImage: "trash", role: .destructive) { trashing = target }
+            }
+        }
+    }
+
+    /// What *Move to Trash* takes: an editor's document whose file is on the server, while the list
+    /// isn't the device's copy.
+    private func trashTarget(_ document: KnowledgeDocumentSummary) -> KnowledgeFileActions.Target? {
+        guard family.files != nil, family.knowledgeEditable, !state.isSaved else { return nil }
+        return KnowledgeFileActions.Target(document)
+    }
+
+    private func trash(_ target: KnowledgeFileActions.Target) {
+        perform {
+            guard let files = family.files else { return }
+            try await files.trash(target.node)
+            family.didChange(.knowledge)
         }
     }
 
