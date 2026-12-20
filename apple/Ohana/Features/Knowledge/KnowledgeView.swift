@@ -363,11 +363,9 @@ private struct KnowledgeList: View {
                 .contextMenu { rowMenu(document) }
                 .swipeActions(edge: .leading) { reviewedButton(document) }
                 .swipeActions(edge: .trailing) {
+                    // "Delete" (asked first, to the trash): as short as Share, so both are round.
                     if let target = trashTarget(document) {
-                        SwipeDeleteButton("Move to Trash") { trashing = target }
-                    }
-                    if family.knowledgeEditable, !state.isSaved {
-                        Button("Edit", systemImage: "pencil") { editing = document }
+                        SwipeDeleteButton { trashing = target }
                     }
                     Button("Share", systemImage: "square.and.arrow.up") {
                         opener.share(family.original(of: document), name: document.name)
@@ -386,7 +384,6 @@ private struct KnowledgeList: View {
         }
         if family.knowledgeEditable {
             Button("Edit", systemImage: "pencil") { editing = document }
-                .disabled(state.isSaved)
         }
         if let target = trashTarget(document) {
             Section {
@@ -395,10 +392,11 @@ private struct KnowledgeList: View {
         }
     }
 
-    /// What *Move to Trash* takes: an editor's document whose file is on the server, while the list
-    /// isn't the device's copy.
+    /// What *Move to Trash* takes: an editor's document whose file is on the server. Also while the
+    /// list is the device's copy (shown silently, often for long): the action names the file by its
+    /// id, and a file gone meanwhile is the server's refusal in the banner.
     private func trashTarget(_ document: KnowledgeDocumentSummary) -> KnowledgeFileActions.Target? {
-        guard family.files != nil, family.knowledgeEditable, !state.isSaved else { return nil }
+        guard family.files != nil, family.knowledgeEditable else { return nil }
         return KnowledgeFileActions.Target(document)
     }
 
