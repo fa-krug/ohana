@@ -3,8 +3,10 @@ import SwiftUI
 /// The Cancel button of an editor sheet (`ToolbarItem(placement: .cancellationAction)`): with
 /// unsaved changes it asks before throwing them away. Pair it with `.discardGuard(hasChanges:)`
 /// on the sheet's content, so the sheet can't be swiped away with them either; the guard also
-/// asks the question: a dialog hung on a toolbar item never shows on the Mac, where a sheet's
-/// toolbar is its bottom bar.
+/// asks the question (a dialog hung on a toolbar item never shows on the Mac, where a sheet's
+/// toolbar is its bottom bar) and closes the sheet: a toolbar item's own `dismiss` inside the
+/// sheet's `NavigationStack` did nothing on the Mac when the stack had a
+/// `navigationDestination(isPresented:)`.
 struct CancelButton: View {
     var title: LocalizedStringKey = "Cancel"
     let hasChanges: Bool
@@ -16,11 +18,11 @@ struct CancelButton: View {
 
     var body: some View {
         Button(title, role: .cancel) {
-            if !hasChanges {
+            if let discardChanges {
+                discardChanges.cancel(hasChanges, onCancel)
+            } else if !hasChanges {
                 onCancel()
                 dismiss()
-            } else if let discardChanges {
-                discardChanges.ask(onCancel)
             } else {
                 asking = true
             }
@@ -37,9 +39,10 @@ struct CancelButton: View {
     }
 }
 
-/// `CancelButton` asking the sheet's `discardGuard` to confirm: what to run before it closes.
+/// `CancelButton` handing Cancel to the sheet's `discardGuard`: with changes it asks first, then
+/// runs `onCancel` and closes the sheet.
 struct DiscardChangesAction {
-    let ask: (_ onDiscard: @escaping () -> Void) -> Void
+    let cancel: (_ hasChanges: Bool, _ onCancel: @escaping () -> Void) -> Void
 }
 
 extension EnvironmentValues {
@@ -61,9 +64,14 @@ private struct DiscardGuard: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.discardChanges, DiscardChangesAction {
-                onDiscard = $0
-                asking = true
+            .environment(\.discardChanges, DiscardChangesAction { changes, onCancel in
+                if changes {
+                    onDiscard = onCancel
+                    asking = true
+                } else {
+                    onCancel()
+                    dismiss()
+                }
             })
             .interactiveDismissDisabled(hasChanges)
             .alert("Discard your changes?", isPresented: $asking) {
@@ -73,6 +81,39 @@ private struct DiscardGuard: ViewModifier {
                 }
                 Button("Keep Editing", role: .cancel) {}
             }
+    }
+}
+
+/// The delete (or remove) button of an editor sheet or a page in one: a toolbar item like Cancel
+/// and Save, red; on the Mac at the leading end of the sheet's bottom bar, on iOS in the bottom
+/// bar. Never a section of its own at the form's end. It only starts: the question before
+/// deleting hangs on the form, not here (a dialog on a toolbar item never shows on the Mac).
+struct DeleteToolbarItem: ToolbarContent {
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    init(_ title: LocalizedStringKey = "Delete", action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some ToolbarContent {
+        #if os(macOS)
+        ToolbarItem(placement: .destructiveAction) { button }
+        #else
+        ToolbarItem(placement: .bottomBar) { button }
+        #endif
+    }
+
+    private var button: some View {
+        Button(role: .destructive, action: action) {
+            Label(title, systemImage: "trash")
+        }
+        #if os(macOS)
+        .labelStyle(.titleOnly)
+        #endif
+        .tint(.red)
+        .foregroundStyle(.red)
     }
 }
 

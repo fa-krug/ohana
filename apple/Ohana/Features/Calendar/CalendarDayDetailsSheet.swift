@@ -271,11 +271,6 @@ struct CalendarEventPage: View {
                         Text("Booked from an appointment search.")
                     }
                 }
-                if !store.readOnly {
-                    Section {
-                        Button("Delete event", role: .destructive) { deleting = event }
-                    }
-                }
             }
         }
         .navigationTitle(CalendarText.day(ref.day))
@@ -287,6 +282,7 @@ struct CalendarEventPage: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Edit") { edit(event) }
                 }
+                DeleteToolbarItem("Delete event") { deleting = event }
             }
         }
         .calendarDeleteEventDialog($deleting, store: store) { dismiss() }

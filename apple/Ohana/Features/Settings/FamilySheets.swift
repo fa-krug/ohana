@@ -7,12 +7,14 @@ import AppKit
 
 /// The frame of the settings' small editors: a grouped form in a sheet with Cancel (asking
 /// before it throws `hasChanges` away; the sheet can't be swiped away with them either) and a
-/// confirm button; the save runs here and a failure shows in the form.
+/// confirm button; the save runs here and a failure shows in the form. `delete` adds the red
+/// delete item to the toolbar (it only starts: the caller asks).
 struct FamilySheetForm<Content: View>: View {
     let title: LocalizedStringKey
     var confirmTitle: LocalizedStringKey = "Save"
     let canSave: Bool
     let hasChanges: Bool
+    var delete: (title: LocalizedStringKey, action: () -> Void)?
     let save: () async throws -> Void
     @ViewBuilder var content: Content
 
@@ -50,6 +52,9 @@ struct FamilySheetForm<Content: View>: View {
                             .disabled(!canSave)
                             .keyboardShortcut(.defaultAction)
                     }
+                }
+                if let delete {
+                    DeleteToolbarItem(delete.title, action: delete.action)
                 }
             }
         }
@@ -333,6 +338,15 @@ struct FamilyChannelSheet: View {
         FamilySheetForm(title: channel == nil ? "New channel" : "Edit channel",
                         canSave: input.canSave(hasToken: hasToken),
                         hasChanges: input != original,
+                        delete: channel == nil ? nil : deletion.map { deletion in
+                            ("Delete channel", {
+                                confirmation = FamilyConfirmation(title: deletion.title, button: deletion.button,
+                                                                  message: deletion.message) {
+                                    deletion.action()
+                                    dismiss()
+                                }
+                            })
+                        },
                         save: { try await save(input) }) {
             Section {
                 TextField("Name", text: $input.name, prompt: Text("e.g. Sascha’s phone"))
@@ -381,33 +395,22 @@ struct FamilyChannelSheet: View {
             Section {
                 Toggle("Active", isOn: $input.enabled)
             }
-            if channel != nil, test != nil || deletion != nil {
+            if channel != nil, let test {
                 Section {
-                    if let test {
-                        Button {
-                            testing = true
-                            Task {
-                                await test()
-                                testing = false
-                            }
-                        } label: {
-                            HStack {
-                                Label("Send test message", systemImage: "paperplane")
-                                Spacer(minLength: 8)
-                                if testing { ProgressView().controlSize(.small) }
-                            }
+                    Button {
+                        testing = true
+                        Task {
+                            await test()
+                            testing = false
                         }
-                        .disabled(testing || input != original)
-                    }
-                    if let deletion {
-                        Button("Delete channel", role: .destructive) {
-                            confirmation = FamilyConfirmation(title: deletion.title, button: deletion.button,
-                                                              message: deletion.message) {
-                                deletion.action()
-                                dismiss()
-                            }
+                    } label: {
+                        HStack {
+                            Label("Send test message", systemImage: "paperplane")
+                            Spacer(minLength: 8)
+                            if testing { ProgressView().controlSize(.small) }
                         }
                     }
+                    .disabled(testing || input != original)
                 }
             }
         }
