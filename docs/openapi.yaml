@@ -3719,6 +3719,16 @@ paths:
         or the file is in the trash (only `tags` alone change there: the family's tags are renamed in
         the trash too, and the assistant's undo of that gives them back); 400 for the top, and for a
         `parentId` other than the top's.
+
+
+        `finderTags` (not with `tags`) is the list Finder shows, the tags and the people's names together,
+        as the user left it. Names are compared NFC, trimmed, case ignored. Each name is a tag when the
+        file has a tag of that name (Finder's spelling is kept); else, the name of one of its people, it
+        keeps them; else, a member's name, it adds that member (the first of several of one name); else it
+        is a new tag. People whose name isn't in the list any more are taken off (a tag and a person of one
+        name stay or go together). The people change only when they differ, as
+        `PATCH /knowledge/documents/{id}` sets them (the card no longer does then); those added come after
+        the others, at most 20. Without a document every name is a tag; in the trash only the tags change.
       x-ohana-role: editor
       requestBody:
         required: true
@@ -3730,6 +3740,11 @@ paths:
                 name: {type: string, maxLength: 255}
                 parentId: {type: string, deprecated: true, description: "Only the top's id or `root` (no change): there are no folders. Older apps still send it."}
                 tags: {type: array, maxItems: 50, items: {type: string, maxLength: 100}}
+                finderTags:
+                  type: array
+                  maxItems: 70
+                  items: {type: string, maxLength: 100}
+                  description: "Tags and people's names as Finder shows them (see above); at most 50 of them tags."
                 mtime: {type: integer, description: "ms since 1970."}
                 reviewed: {type: boolean, description: "true: an imported file isn't *New* any more (also without it once it is renamed); false: it is again."}
       responses:
@@ -4062,7 +4077,18 @@ paths:
           schema: {type: integer}
         - name: tags
           in: query
-          description: 'A JSON list of tags, e.g. `["Auto"]`.'
+          description: 'A JSON list of tags, e.g. `["Auto"]`. Ignored when `finderTags` is given.'
+          schema: {type: string}
+        - name: finderTags
+          in: query
+          description: >-
+            A JSON list as Finder shows a file's tags: the tags and the names of whose it is together, e.g.
+            `["Auto", "Anna"]`. An app sends it together with `tags` (the same list, which an older server
+            stores as tags); this one then uses `finderTags` and ignores `tags`. The name of a family member
+            (case and spacing ignored; the first of that name) makes them one of the new file's people, after
+            those its document has already (one of a linked folder taken over), as an editor sets them; the
+            rest are tags (at most 50, else 400). No member named: the people aren't touched (the card may
+            still guess them). A duplicate (`ifNew`) changes nothing on the file there.
           schema: {type: string}
         - name: ifNew
           in: query
@@ -9046,7 +9072,7 @@ components:
         replacedAt: {type: [string, "null"], format: date-time, description: When others took their place; null for the contents the file has.}
     FileItem:
       type: object
-      required: [id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedAt, trashedWith, isNew, documentId, excluded, canEdit, version]
+      required: [id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, people, trashed, trashedAt, trashedWith, isNew, documentId, excluded, canEdit, version]
       properties:
         id: {type: string}
         parentId: {type: [string, "null"], description: "The top's id; null for the top itself."}
@@ -9058,6 +9084,18 @@ components:
         mtime: {type: integer, description: "ms since 1970."}
         createdAt: {type: string, format: date-time}
         tags: {type: array, items: {type: string}}
+        people:
+          type: array
+          description: >-
+            Whose it is: its document's people in order, by the family's name for them (an account's name,
+            else its email's first part); empty for the top and a file without a document. Finder shows them
+            as tags beside `tags`. A change to them (or to their names) changes the file in `/changes`.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: {type: string, description: "The member's id: an account's or a person's."}
+              name: {type: string}
         trashed: {type: boolean, description: "In the trash."}
         trashedAt: {type: [string, "null"], format: date-time, description: "When it was put there."}
         trashedWith: {type: [string, "null"], description: "Its own id in the trash, null outside it."}

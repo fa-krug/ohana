@@ -138,7 +138,9 @@ nonisolated struct FileImporter: Sendable {
         let parts = KnowledgePath.parts(file.path)
         var upload = FilesUpload(name: parts.last ?? file.path, hash: print.hash, mtime: max(0, print.mtime))
         upload.folder = parts.count > 1 ? parts.dropLast().joined(separator: "/") : nil
-        upload.tags = KnowledgeTags.cleaned(file.tags + reading.tags)
+        let tags = KnowledgeTags.cleaned(file.tags + reading.tags)
+        // A new file's Finder tags may name its people; the folder's move keeps its documents' people.
+        if source == .inbox { upload.setFinderTags(tags) } else { upload.tags = tags }
         upload.ifNew = true
         upload.rename = true
         upload.source = source == .inbox ? .inbox : .folder

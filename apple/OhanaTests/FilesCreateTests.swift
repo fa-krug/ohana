@@ -32,6 +32,18 @@ nonisolated struct FilesCreateTests {
         #expect(server.node(item.itemIdentifier.rawValue)?.mtime == 1_760_000_000_000)
     }
 
+    @Test func peopleNamedInFinderBecomeTheFilesPeople() async throws {
+        // A ⌘D duplicate: Finder's tags with the people's names among them.
+        let server = FakeFiles()
+        server.with { $0.state.members = ["u1": "Mia"] }
+        let outcome = try await server.provider().create(
+            template("a.txt", tags: ["Auto", "Mia"]), fields: [.contents, .tagData], contents: filesTemp("Hallo"))
+        let id = try #require(outcome.item?.itemIdentifier.rawValue)
+        let sent = try #require(server.requests.last(where: { $0.line == "PUT /upload" }))
+        #expect(sent.query["finderTags"] == #"["Auto","Mia"]"# && sent.query["tags"] == #"["Auto","Mia"]"#)
+        #expect(server.node(id)?.tags == ["Auto"] && server.node(id)?.people == ["u1"])
+    }
+
     @Test func againAfterACrashMakesNoSecondOne() async throws {
         let server = FakeFiles()
         let first = try await server.provider().create(

@@ -160,6 +160,7 @@ describe("files: uploading", () => {
         mtime: 1_700_000_000_123,
         createdAt: NOW.toISOString(),
         tags: ["Auto"],
+        people: [],
         trashed: false,
         trashedAt: null,
         trashedWith: null,
@@ -170,7 +171,7 @@ describe("files: uploading", () => {
         version: expect.any(String),
       },
     });
-    expect(root).toMatchObject({ parentId: null, kind: "folder", name: "", path: "", hash: null, documentId: null });
+    expect(root).toMatchObject({ parentId: null, kind: "folder", name: "", path: "", hash: null, documentId: null, people: [] });
     expect(disk()).toEqual({ blobs: [sha(content)], temps: 0 });
     expect((await edit("GET", `${F}/items/${res.item.id}/content`)).bytes.equals(content)).toBe(true);
   });

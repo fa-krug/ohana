@@ -614,7 +614,15 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   hash of a document without a node takes that document over (id, text, card, person, left out);
   `source=folder` also by its very path when the contents changed (text and card go); `POST
   …/folder-moved` drops the folder's documents whose file was gone before. `items.ts` is what the API
-  answers (`versionsOf`: `{current, versions}` with `author` by `familyNames`, null for who isn't in the family); **viewers never see what is left out** (`visible`, `visibleNode`: not listed, 404, `deleted` in the
+  answers (`versionsOf`: `{current, versions}` with `author` by `familyNames`, null for who isn't in the family; every
+  item's `people` [{id, name}]: its document's, by `familyNames`, which Finder shows as tags); **People in Finder**
+  (`finder-tags.ts`): `PATCH …/items/{id} {finderTags}` (never with `tags`) is the list as Finder shows it, split by
+  `splitFinderTags` (case ignored): a current tag's name stays a tag, a current person's name keeps them, another
+  member's adds them, the rest are new tags; people missing from it go (`setDocumentPeople`, edited, only when they
+  change; a trashed file takes only the tags); `PUT …/upload?finderTags=` the same for a new file (members named
+  become its people, after a taken-over document's; `tags` then ignored: the app sends both, so an older server keeps them as tags). The triggers of `drizzle/0052_file_people.sql` bump a file whenever a
+  `kb_document_people` row of its document changes, and a person's or account's name change touches those rows, so
+  the changes feed tells the devices; **viewers never see what is left out** (`visible`, `visibleNode`: not listed, 404, `deleted` in the
   changes). Routes `routes.ts` (the list at its top; GET members, the rest editors, agents GET only);
   contents ≤ 100 MiB (the app stops at 100 000 000 bytes), always an attachment, `Range` / ETag; 422 wrong
   hash, 507 disk full (`diskFull`). `http/index.ts` gives a request 30 min. A deleted family is marked in
@@ -655,7 +663,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   step by triggers: hand-written SQL at the end of `drizzle/0025_knowledge.sql`), `kb_document_people` (whose a document is,
   what is shown, filtered and searched: document, `user_id` | `person_id`, `position`; while `people_edited` is off the
   trigger `kb_documents_card_person` (hand-written in `drizzle/0050_document_people.sql`) makes them the card's person
-  whenever `person_*` is written; invite acceptance moves a person's rows to the account, member removal deletes theirs). `routes.ts`
+  whenever `person_*` changes (since `0052`; `setDocumentPeople` leaves the same people's rows alone); invite acceptance moves a person's rows to the account, member removal deletes theirs;
+  every change of a row bumps the document's file, `0052`). `routes.ts`
   `handleKnowledge`, **members read (the GET routes), editors change: viewers get 403 on every
   other method and never see excluded documents** (not listed, `status=excluded` 403, 404 by id): `GET/POST
   /knowledge/folder` (created on first use; `{replace: true}`: a new id, the old folder's documents
@@ -1279,7 +1288,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   is lost (changed on both sides: the server's stays, the device's becomes "Name (Conflict Device Date)"; an
   edit of a deleted file goes up as a new one; deleting outside the Trash trashes, emptying the Trash only hides
   it on that device: the extension never calls `DELETE`), and every call can be
-  repeated (the system replays them after a crash). No folders: making one is refused (`FilesRefusal.folder`, it stays on the device), a move into another folder isn't sent and the item is answered back at the root (`FilesAnchor.version` 2). `noSuchItem` takes the file off the device: only
+  repeated (the system replays them after a crash). No folders: making one is refused (`FilesRefusal.folder`, it stays on the device), a move into another folder isn't sent and the item is answered back at the root (`FilesAnchor.version` 2).
+  An item's tags are its tags, then its people's names that aren't a tag already (`FilesItem.finderTags`, no color);
+  a tag edit is sent as `finderTags` (`FilesPatch`) when the server sends `people`, else as `tags`; uploads of new
+  files, copies (a conflict copy with the item's `finderTags`), scans and the inbox send the list as both
+  (`FilesUpload.setFinderTags`), the folder move only `tags`. `noSuchItem` takes the file off the device: only
   once `missing` has asked whether the family's files are there at all (a 404 may be the module off).
   Which error lets a change wait, retry or stay: `FilesProblem`, `FilesRecovery`. `FilesAnchor.version` up when an item's mapping
   changes. The app adds one domain per family (`Core/Files/`: `FilesDomains`, the rules in `FilesPlaces`,

@@ -27,6 +27,7 @@ nonisolated struct FilesLocal: Sendable {
 /// What a new file is called, and how it's tagged (it goes into the root).
 nonisolated struct FilesSpot: Sendable {
     var name: String
+    /// As Finder shows them: tags and people's names (sent as `finderTags`).
     var tags: [String] = []
 }
 
@@ -105,7 +106,8 @@ nonisolated extension FilesProvider {
     /// Uploads a new file. One of the same name and contents there already is it: this very upload,
     /// before a crash.
     private func store(_ local: FilesLocal, at spot: FilesSpot, progress: Progress?) async throws -> Stored {
-        let upload = FilesUpload(name: spot.name, hash: local.hash, mtime: local.mtime, tags: spot.tags)
+        var upload = FilesUpload(name: spot.name, hash: local.hash, mtime: local.mtime)
+        upload.setFinderTags(spot.tags)
         do {
             return .stored(try await api.upload(local.url, as: upload, progress: progress).item)
         } catch FilesError.notFound {
@@ -153,10 +155,9 @@ nonisolated extension FilesProvider {
             }
             if case .stored = try await store(local, at: candidate, progress: progress) { return changed() }
         }
-        try await api.upload(
-            local.url,
-            as: FilesUpload(name: spot.name, hash: local.hash, mtime: local.mtime, tags: spot.tags, rename: true),
-            progress: progress)
+        var upload = FilesUpload(name: spot.name, hash: local.hash, mtime: local.mtime, rename: true)
+        upload.setFinderTags(spot.tags)
+        try await api.upload(local.url, as: upload, progress: progress)
         changed()
     }
 }

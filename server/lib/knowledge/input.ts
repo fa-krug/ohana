@@ -57,13 +57,13 @@ export function cleanCount(v: unknown, field: string): number {
 }
 
 /** Finder tags: trimmed, NFC, without empty ones and duplicates (missing: none). */
-export function cleanTags(v: unknown, field = "tags"): string[] {
+export function cleanTags(v: unknown, field = "tags", max = MAX_TAGS): string[] {
   if (v === undefined || v === null) return [];
   if (!Array.isArray(v) || v.some((t) => typeof t !== "string")) {
     throw new HttpError(400, `${field} must be a list of strings`);
   }
   const tags = [...new Set((v as string[]).map((t) => t.normalize("NFC").trim()).filter(Boolean))];
-  if (tags.length > MAX_TAGS) throw new HttpError(400, `${field}: at most ${MAX_TAGS} tags`);
+  if (tags.length > max) throw new HttpError(400, `${field}: at most ${max} tags`);
   if (tags.some((t) => t.length > MAX_TAG_LENGTH)) throw new HttpError(400, `${field}: a tag is too long (max. ${MAX_TAG_LENGTH})`);
   return tags;
 }

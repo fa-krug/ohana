@@ -10,10 +10,27 @@ nonisolated enum FinderTags {
     }
 
     /// The value with the color of the system's own color tags ("Red", "Rot"), which the server's
-    /// names leave out; nil without tags. What a File Provider item says of its tags (`tagData`).
-    static func tagData(_ tags: [String]) -> Data? {
-        guard !tags.isEmpty else { return nil }
-        return try? encode(tags.map { tag in colors[tag.lowercased()].map { "\(tag)\n\($0)" } ?? tag })
+    /// names leave out, then `plain` without one (people's names: someone called "Rot" isn't red); nil
+    /// without either. What a File Provider item says of its tags (`tagData`).
+    static func tagData(_ tags: [String], plain: [String] = []) -> Data? {
+        guard !tags.isEmpty || !plain.isEmpty else { return nil }
+        return try? encode(tags.map { tag in colors[tag.lowercased()].map { "\(tag)\n\($0)" } ?? tag } + plain)
+    }
+
+    /// `names` trimmed and NFC, without empty ones and those already in `tags` or before them, case
+    /// ignored.
+    static func names(_ names: [String], besides tags: [String]) -> [String] {
+        func key(_ name: String) -> String {
+            name.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        var seen = Set(tags.map(key))
+        var result: [String] = []
+        for name in names {
+            let clean = name.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty, seen.insert(key(clean)).inserted else { continue }
+            result.append(clean)
+        }
+        return result
     }
 
     /// Finder's number of each of the system's color tags, by its English and German name.

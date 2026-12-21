@@ -111,7 +111,8 @@ final class ScanOutbox {
         if nodeID == nil {
             let file = Self.folder(of: scan, in: directory).appending(path: Self.fileName)
             var upload = FilesUpload(name: scan.name, hash: scan.hash, mtime: scan.mtime)
-            upload.tags = KnowledgeTags.cleaned(scan.tags)
+            // A member's name among them (whose letter it is) makes them its person.
+            upload.setFinderTags(KnowledgeTags.cleaned(scan.tags))
             upload.ifNew = true
             upload.rename = true
             let item = try await files.upload(file, as: upload).item

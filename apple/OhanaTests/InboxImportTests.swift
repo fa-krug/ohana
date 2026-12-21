@@ -35,6 +35,9 @@ struct InboxImportTests {
         let sent = try #require(device.server.requests(Self.uploadLine).first)
         #expect(sent.query["ifNew"] == "1" && sent.query["rename"] == "1")
         #expect(sent.query["folder"] == "Haus/K\u{00FC}che")
+        // Finder's tags may name its people.
+        #expect(sent.query["finderTags"] == #"["Wichtig","Rechnung"]"#)
+        #expect(sent.query["tags"] == sent.query["finderTags"])
         #expect(Int64(sent.query["mtime"] ?? "") ?? 0 > 1_000_000_000_000)
         // The file, then its emptied folders; the inbox stays.
         let gone = device.trashed.names.map(\.precomposedStringWithCanonicalMapping)

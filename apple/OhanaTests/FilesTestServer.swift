@@ -18,6 +18,8 @@ nonisolated final class FakeFiles: @unchecked Sendable {
         var size = 0
         var mtime: Int64 = 1_700_000_000_000
         var tags: [String] = []
+        /// Ids of the family's members it is of (`State.members`); nil: answered as an older server would.
+        var people: [String]?
         var trashed = false
         var change = 0
 
@@ -47,6 +49,8 @@ nonisolated final class FakeFiles: @unchecked Sendable {
         var deleted: [(Int, String)] = []
         var canEdit = true
         var offline = false
+        /// The family's members by id: their names.
+        var members: [String: String] = [:]
         /// Answers these instead, by "METHOD /path" from /files on; used up from the front.
         var answers: [String: [(Int, String)]] = [:]
         var extra: [String: String] = [:]
@@ -169,7 +173,9 @@ nonisolated final class FakeFiles: @unchecked Sendable {
             "isNew": false,
             "documentId": node.isRoot ? NSNull() : "d-\(node.id)", "excluded": false, "canEdit": state.canEdit,
             "version": "\(node.change)"
-        ]
+        ].merging(node.people.map { ["people": $0.map { ["id": $0, "name": state.members[$0] ?? ""] }] } ?? [:]) {
+            $1
+        }
     }
 
     func encode(_ object: Any) -> Data { (try? JSONSerialization.data(withJSONObject: object)) ?? Data() }

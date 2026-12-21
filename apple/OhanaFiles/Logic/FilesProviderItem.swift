@@ -61,7 +61,7 @@ nonisolated final class FilesProviderItem: NSObject, NSFileProviderItem, @unchec
         contentModificationDate = modified
         // The server's is when it got the file; the file itself is at least as old as its contents.
         creationDate = [item.createdAt, modified].compactMap(\.self).min()
-        tagData = FinderTags.tagData(item.tags)
+        tagData = FinderTags.tagData(item.tags, plain: item.peopleTags)
         itemVersion = NSFileProviderItemVersion(
             contentVersion: Self.contentVersion(item),
             metadataVersion: FilesBase.metadata(item))

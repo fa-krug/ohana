@@ -7,7 +7,7 @@ import type { Db } from "@/lib/db";
 import { kbDocuments, kbFilesState, kbNodes, kbNodeTombstones, kbVersions } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import { familyNames } from "@/lib/families/people";
-import { parseJsonArray, UNREAD } from "../documents";
+import { documentPeopleIds, parseJsonArray, UNREAD } from "../documents";
 import { hasBlob } from "./blobs";
 import { entriesOf, entryOf, unreadFiles } from "./entries";
 import { nameKey } from "./names";
@@ -30,6 +30,9 @@ export interface FileItem {
   mtime: number;
   createdAt: string;
   tags: string[];
+  /** Whose it is: its document's people in order, by the family's name for them (Finder shows them as
+   *  tags beside `tags`); [] for the root and a file without a document. */
+  people: FilePerson[];
   /** In the trash. */
   trashed: boolean;
   /** When it was put in the trash. */
@@ -45,6 +48,12 @@ export interface FileItem {
   version: string;
 }
 
+export interface FilePerson {
+  /** The member's id: an account's or a person's. */
+  id: string;
+  name: string;
+}
+
 /** Who looks: `edit` sees and changes everything, a viewer reads what isn't left out. */
 export interface Viewer {
   canEdit: boolean;
@@ -57,6 +66,7 @@ export const isNewNode = (n: Pick<NodeRow, "importedAt" | "reviewedAt">) => n.im
 
 export function itemsOf(db: Db, nodes: NodeRow[], viewer: Viewer): FileItem[] {
   const entries = entriesOf(db, nodes.filter((n) => n.kind === "file").map((n) => n.id));
+  const people = peopleOfEntries(db, nodes[0]?.familyId, [...entries.values()].map((e) => e.documentId));
   return nodes.map((n) => {
     const entry = entries.get(n.id);
     return {
@@ -70,6 +80,7 @@ export function itemsOf(db: Db, nodes: NodeRow[], viewer: Viewer): FileItem[] {
       mtime: n.mtime,
       createdAt: n.createdAt.toISOString(),
       tags: parseJsonArray<string>(n.tags) ?? [],
+      people: (entry && people.get(entry.documentId)) || [],
       trashed: n.trashedWith !== null,
       trashedAt: n.trashedAt?.toISOString() ?? null,
       trashedWith: n.trashedWith,
@@ -80,6 +91,17 @@ export function itemsOf(db: Db, nodes: NodeRow[], viewer: Viewer): FileItem[] {
       version: String(n.change),
     };
   });
+}
+
+/** Each document's people with their names; members who aren't in the family (any more) left out.
+ *  The nodes of one call are one family's. */
+function peopleOfEntries(db: Db, familyId: string | undefined, documentIds: string[]): Map<string, FilePerson[]> {
+  const ids = documentPeopleIds(db, documentIds);
+  if (!familyId || !ids.size) return new Map();
+  const names = new Map(familyNames(db, familyId).map(({ id, name }) => [id, name]));
+  return new Map(
+    [...ids].map(([documentId, members]) => [documentId, members.flatMap((id) => (names.has(id) ? [{ id, name: names.get(id)! }] : []))]),
+  );
 }
 
 export const itemOf = (db: Db, node: NodeRow, viewer: Viewer): FileItem => itemsOf(db, [node], viewer)[0];

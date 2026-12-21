@@ -26,6 +26,9 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
     var mtime: Int64
     var createdAt: Date?
     var tags: [String]
+    /// Whose it is: its document's people, in order. Nil from a server that doesn't say: then Finder shows
+    /// only the tags.
+    var people: [FilesPerson]?
     /// In the trash.
     var trashed: Bool
     /// When it was put in the trash; nil outside it, and from a server that doesn't say.
@@ -46,14 +49,14 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
     var modified: Date { Date(timeIntervalSince1970: Double(mtime) / 1000) }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, trashed, trashedAt, isNew,
-            documentId, excluded, canEdit, version
+        case id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, people, trashed, trashedAt,
+            isNew, documentId, excluded, canEdit, version
     }
 
     init(
         id: String, parentId: String?, kind: Kind, name: String, path: String = "", hash: String? = nil,
-        size: Int64 = 0, mtime: Int64 = 0, createdAt: Date? = nil, tags: [String] = [], trashed: Bool = false,
-        trashedAt: Date? = nil, isNew: Bool = false, documentId: String? = nil,
+        size: Int64 = 0, mtime: Int64 = 0, createdAt: Date? = nil, tags: [String] = [], people: [FilesPerson]? = nil,
+        trashed: Bool = false, trashedAt: Date? = nil, isNew: Bool = false, documentId: String? = nil,
         excluded: Bool = false, canEdit: Bool = true, version: String = ""
     ) {
         self.id = id
@@ -66,6 +69,7 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         self.mtime = mtime
         self.createdAt = createdAt
         self.tags = tags
+        self.people = people
         self.trashed = trashed
         self.trashedAt = trashedAt
         self.isNew = isNew
@@ -90,6 +94,7 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         mtime = (try? values.decodeIfPresent(Double.self, forKey: .mtime)).map { Int64($0) } ?? 0
         createdAt = FilesDate.decode(values, .createdAt)
         tags = (try? values.decodeIfPresent([String].self, forKey: .tags)) ?? []
+        people = try? values.decodeIfPresent([FilesPerson].self, forKey: .people)
         trashed = (try? values.decodeIfPresent(Bool.self, forKey: .trashed)) ?? false
         trashedAt = FilesDate.decode(values, .trashedAt)
         isNew = (try? values.decodeIfPresent(Bool.self, forKey: .isNew)) ?? false
@@ -98,6 +103,21 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         canEdit = (try? values.decodeIfPresent(Bool.self, forKey: .canEdit)) ?? false
         version = (try? values.decodeIfPresent(String.self, forKey: .version)) ?? ""
     }
+}
+
+/// A family member a file is of (an account or a person).
+nonisolated struct FilesPerson: Decodable, Equatable, Sendable {
+    var id: String
+    var name: String
+}
+
+nonisolated extension FilesItem {
+    /// Its people's names as Finder shows them after the tags: those that aren't a tag already (case
+    /// ignored), each once.
+    var peopleTags: [String] { FinderTags.names(people?.map(\.name) ?? [], besides: tags) }
+
+    /// What Finder and Files show as its tags: the tags, then its people's names.
+    var finderTags: [String] { tags + peopleTags }
 }
 
 /// A date as the server writes it: ISO 8601 text, or ms since 1970.
@@ -215,6 +235,10 @@ nonisolated struct FilesUpload: Equatable, Sendable {
     /// In ms since 1970.
     var mtime: Int64
     var tags: [String] = []
+    /// Tags and people's names in one, as Finder shows them: a newer server makes the members named the
+    /// file's people and the rest its tags (a duplicate stays as it is); an older one reads `tags`, the
+    /// same list (`setFinderTags`).
+    var finderTags: [String]?
     /// Where the device has it ("Insurance/Car"): the server adds its folders' names to the tags, and
     /// with `source` folder the linked folder's document at this path and `name` is the file's.
     var folder: String?
@@ -231,6 +255,13 @@ nonisolated struct FilesUpload: Equatable, Sendable {
         /// The family's linked knowledge folder, which moves to the server: its document at
         /// `folder` + `name` becomes this file's (the folders become tags).
         case folder
+    }
+
+    /// `tags` and `finderTags` both: people's names among them become the file's people where the
+    /// server can tell, else tags as before.
+    mutating func setFinderTags(_ names: [String]) {
+        tags = names
+        finderTags = names
     }
 }
 
@@ -264,6 +295,9 @@ nonisolated struct FilesPatch: Encodable, Equatable, Sendable {
     var mtime: Int64?
     /// An editor looked at it: no longer *New*.
     var reviewed: Bool?
+    /// Tags and people's names in one, as Finder shows them (`FilesItem.finderTags`): the server keeps
+    /// the people named, adds the members named, and the rest are the tags. Never with `tags`.
+    var finderTags: [String]?
 
     var isEmpty: Bool { self == FilesPatch() }
 }

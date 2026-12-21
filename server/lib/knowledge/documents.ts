@@ -761,8 +761,10 @@ export function cleanPeople(db: Db, familyId: string, v: unknown): string[] {
 export function setDocumentPeople(db: Db, familyId: string, id: string, people: string[], now: Date, edited = true): KnowledgeDocumentSummary {
   const accounts = new Set([...peopleOf(db, familyId).values()].filter((p) => p.account).map((p) => p.id));
   return changeDocument(db, familyId, id, (tx) => {
-    tx.delete(kbDocumentPeople).where(eq(kbDocumentPeople.documentId, id)).run();
-    if (people.length) {
+    // The same people again: their rows stay (each written row tells the devices of the file).
+    const same = (documentPeopleIds(tx, [id]).get(id) ?? []).join() === people.join();
+    if (!same) tx.delete(kbDocumentPeople).where(eq(kbDocumentPeople.documentId, id)).run();
+    if (people.length && !same) {
       tx.insert(kbDocumentPeople)
         .values(
           people.map((member, position) =>

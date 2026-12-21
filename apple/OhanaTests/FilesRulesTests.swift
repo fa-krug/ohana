@@ -52,6 +52,50 @@ nonisolated struct FilesRulesTests {
         #expect(FilesTemplate(item).tags == ["Rot", "Auto"])
     }
 
+    @Test func peopleShowAsTagsAfterTheTags() throws {
+        let people = [
+            FilesPerson(id: "u1", name: "Mia"), FilesPerson(id: "p1", name: " Jo\u{0308}rg "),
+            FilesPerson(id: "p2", name: "auto"), FilesPerson(id: "p3", name: "Rot"), FilesPerson(id: "p4", name: "mia"),
+            FilesPerson(id: "p5", name: " ")
+        ]
+        let file = FilesItem(id: "n", parentId: "r", kind: .file, name: "a.pdf", tags: ["Auto", "Rot"], people: people)
+        // Trimmed and NFC; not again when a tag (or someone before) has the name, case ignored.
+        #expect(file.peopleTags == ["Mia", "Jörg"] && file.finderTags == ["Auto", "Rot", "Mia", "Jörg"])
+        let item = FilesProviderItem(file, identity: FilesIdentity(rootID: "r"), rootName: "Krug")
+        let raw = try PropertyListSerialization.propertyList(from: try #require(item.tagData), format: nil) as? [String]
+        // A tag keeps its color, a name gets none.
+        #expect(raw == ["Auto", "Rot\n6", "Mia", "Jörg"])
+        #expect(FinderTags.tagData([], plain: ["Rot"]).map(FinderTags.decode) == ["Rot"])
+        let red = FilesItem(
+            id: "n", parentId: "r", kind: .file, name: "a.pdf", people: [FilesPerson(id: "p", name: "Rot")])
+        let redRaw = try PropertyListSerialization.propertyList(
+            from: try #require(FilesProviderItem(red, identity: FilesIdentity(rootID: "r"), rootName: "").tagData),
+            format: nil) as? [String]
+        #expect(redRaw == ["Rot"])
+        // An older server: only the tags.
+        let older = FilesItem(id: "n", parentId: "r", kind: .file, name: "a.pdf", tags: ["Auto"])
+        #expect(older.people == nil && older.finderTags == ["Auto"])
+    }
+
+    @Test func peopleDecodeWhenTheServerSendsThem() throws {
+        func item(_ extra: String) throws -> FilesItem {
+            try JSONDecoder().decode(
+                FilesItem.self,
+                from: Data(#"{"id": "n", "parentId": "r", "name": "a.pdf", "tags": ["Auto"]\#(extra)}"#.utf8))
+        }
+        #expect(try item("").people == nil)
+        #expect(try item(#", "people": []"#).people == [])
+        #expect(
+            try item(#", "people": [{"id": "u1", "name": "Mia"}, {"id": "p1", "name": "Jörg"}]"#).people
+                == [FilesPerson(id: "u1", name: "Mia"), FilesPerson(id: "p1", name: "Jörg")])
+    }
+
+    @Test func aPatchSendsOnlyWhatItHas() throws {
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FilesPatch(finderTags: ["Mia"])))
+        #expect((sent as? [String: [String]]) == ["finderTags": ["Mia"]])
+        #expect(FilesPatch().isEmpty && !FilesPatch(finderTags: []).isEmpty)
+    }
+
     /// As fileproviderd (iOS 26.5) handed over "School" and "Red", a color tag.
     private static let systemTags = """
         YnBsaXN0MDDUAQIDBAUGBwpYJHZlcnNpb25ZJGFyY2hpdmVyVCR0b3BYJG9iamVjdHMSAAGGoF8QD05TS2V5ZWRBcmNoaXZlctEI\

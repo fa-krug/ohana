@@ -50,6 +50,8 @@ struct FolderMoveTests {
         #expect(device.server.file("beleg.txt")?.tags == ["Steuer", "2026", "Finanzen", "Belege"])
         #expect(device.server.file("Zeugnis.txt")?.tags == ["Schule", "Anna"])
         #expect(device.server.file("Liste.txt")?.tags == [])
+        // Their documents keep their people: tags only.
+        #expect(device.server.requests(Self.uploadLine).allSatisfy { $0.query["finderTags"] == nil })
         // What the server knows of them stays: they come from the folder (their documents keep text and
         // summary), aren't *New* and aren't read again.
         #expect(device.server.files.allSatisfy { $0.source == "folder" && !$0.isNew && $0.adopted })

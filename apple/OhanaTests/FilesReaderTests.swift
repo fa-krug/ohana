@@ -164,6 +164,9 @@ struct FilesReaderTests {
         #expect(await scans.flush() == .done)
         let stored = try #require(device.server.file("Brief.pdf"))
         #expect(stored.tags == ["Schule"] && stored.pages == ["Hallo"] && !stored.isNew)
+        // A member's name among them (whose letter it is) makes them its person on a newer server.
+        let sent = try #require(device.server.requests("PUT /knowledge/files/upload").first)
+        #expect(sent.query["finderTags"] == #"["Schule"]"# && sent.query["tags"] == #"["Schule"]"#)
         // Without any text a device reads it from the server.
         #expect(device.server.file("Leer.pdf") != nil && device.server.file("Leer.pdf")?.pages == nil)
         #expect(scans.waiting.isEmpty)

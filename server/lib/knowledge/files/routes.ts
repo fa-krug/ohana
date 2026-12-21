@@ -9,14 +9,19 @@
 // GET    /changes?since=&limit=               {items, deleted: [id], anchor, more}; 410: read everything anew
 // GET    /items/{id}/content[?version=<hash>] the bytes (Range, ETag: "<hash>", an attachment)
 // POST   /folders                             400: folders aren't used any more (older apps still ask)
-// PUT    /upload?name=&hash=&mtime=&tags=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
+// PUT    /upload?name=&hash=&mtime=&tags=&finderTags=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
 //                                             (always into the root; `folder`'s parts become tags; parentId
 //                                             is ignored, 400 when it names a file; source: inbox = *New*;
-//                                             folder = the linked folder moving here)
+//                                             folder = the linked folder moving here; finderTags, sent with
+//                                             `tags` and winning over it: a member's name makes them one of
+//                                             the new file's people (after its document's), the rest are tags;
+//                                             a duplicate changes nothing)
 // POST   /folder-moved                        {folderId} → {removed, left} (the linked folder is on the server now)
 // GET    /lookup?hash=                        {item} | 404
 // PUT    /items/{id}/content?base=&hash=&mtime=   (bytes) → {item}
-// PATCH  /items/{id}                          {name?, parentId? (only the root), tags?, mtime?, reviewed?} → {item}
+// PATCH  /items/{id}                          {name?, parentId? (only the root), tags? | finderTags?, mtime?, reviewed?} → {item}
+//                                             (finderTags: the tags and people's names as Finder shows them; a
+//                                             person's name keeps them, a member's adds them, the rest are tags)
 // POST   /items/{id}/trash | restore          {item} (trash {parentId: the root, name}: back in the trash as it was)
 // DELETE /items/{id}                          {ok} (only from the trash)
 // GET    /trash?cursor=&limit=                {items, nextCursor} (the latest first)
@@ -31,12 +36,13 @@
 
 import type { Ctx, Loaded } from "@/lib/api/family-api";
 import { HttpError, json } from "@/lib/api/http";
-import { cleanPages } from "../documents";
+import { MAX_DOCUMENT_PEOPLE, cleanPages } from "../documents";
 import { requireFolder } from "../folders";
-import { cleanCount, cleanFolderFilter, cleanHash, cleanReader, cleanTags, readLimitedBody } from "../input";
+import { MAX_TAGS, cleanCount, cleanFolderFilter, cleanHash, cleanReader, cleanTags, readLimitedBody } from "../input";
 import { receiveBody } from "./blobs";
 import { serveContents } from "./content";
 import { folderMoved, storeFileText } from "./entries";
+import { patchFinderTags, splitNewFinderTags } from "./finder-tags";
 import { DEFAULT_PAGE, MAX_PAGE, type Viewer, anchorOf, changesSince, childrenOf, itemOf, lookup, trashOf, unreadOf, versionsOf, visibleNode } from "./items";
 import { cleanNodeName } from "./names";
 import { FileConflict, type TrashPlace, addFile, patchNode, purgeNode, replaceContents, restoreNode, restoreVersion, trashNode } from "./store";
@@ -138,7 +144,11 @@ async function itemRoute(ctx: Ctx, familyId: string, id: string, viewer: Viewer)
   const { db, method, now } = ctx;
   only(ctx, "GET", "PATCH", "DELETE");
   if (method === "GET") return answer(ctx, visibleNode(db, familyId, id, viewer), viewer);
-  if (method === "PATCH") return answer(ctx, patchNode(db, familyId, id, cleanPatch(await readLimitedBody(ctx.req, 100_000)), now), viewer);
+  if (method === "PATCH") {
+    const { finderTags, ...patch } = cleanPatch(await readLimitedBody(ctx.req, 100_000));
+    const node = finderTags ? patchFinderTags(db, familyId, id, patch, finderTags, now) : patchNode(db, familyId, id, patch, now);
+    return answer(ctx, node, viewer);
+  }
   purgeNode(db, familyId, id, now);
   return json({ ok: true });
 }
@@ -194,16 +204,19 @@ function cleanId(v: unknown, field: string): string {
   return v;
 }
 
-function tagsParam(raw: string | null): string[] | undefined {
+function tagsParam(raw: string | null, field = "tags", max = MAX_TAGS): string[] | undefined {
   if (!raw) return undefined;
   let list: unknown;
   try {
     list = JSON.parse(raw);
   } catch {
-    throw new HttpError(400, "tags must be a JSON list of strings");
+    throw new HttpError(400, `${field} must be a JSON list of strings`);
   }
-  return cleanTags(list);
+  return cleanTags(list, field, max);
 }
+
+/** Upload's `finderTags`: tags and people's names together. */
+const finderTagsParam = (raw: string | null) => tagsParam(raw, "finderTags", MAX_TAGS + MAX_DOCUMENT_PEOPLE) ?? [];
 
 function cleanBoolean(v: unknown, field: string): boolean | undefined {
   if (v === undefined) return undefined;
@@ -212,8 +225,11 @@ function cleanBoolean(v: unknown, field: string): boolean | undefined {
 }
 
 function cleanPatch(body: Record<string, unknown>) {
-  const { name, parentId, tags, mtime, reviewed } = body;
+  const { name, parentId, tags, finderTags, mtime, reviewed } = body;
+  if (tags !== undefined && finderTags !== undefined) throw new HttpError(400, "tags or finderTags, not both");
   return {
+    // Tags and people's names together.
+    ...(finderTags !== undefined ? { finderTags: cleanTags(finderTags, "finderTags", MAX_TAGS + MAX_DOCUMENT_PEOPLE) } : {}),
     ...(name !== undefined ? { name: cleanNodeName(name) } : {}),
     ...(parentId !== undefined ? { parentId: cleanId(parentId, "parentId") } : {}),
     ...(tags !== undefined ? { tags: cleanTags(tags) } : {}),
@@ -241,11 +257,14 @@ async function uploadRoute(ctx: Ctx, familyId: string, viewer: Viewer): Promise<
   // Files go to the root: an older app's folder (gone now) says nothing, a file can't hold one.
   const parentId = p.get("parentId");
   if (parentId && findNode(ctx.db, familyId, cleanId(parentId, "parentId"))?.kind === "file") throw new HttpError(400, "The parent isn't a folder");
+  // Finder's list wins over `tags` (an app sends both: an older server takes the list as tags).
+  const finder = p.get("finderTags") !== null ? splitNewFinderTags(ctx.db, familyId, finderTagsParam(p.get("finderTags"))) : null;
   const input = {
     name: cleanNodeName(p.get("name")),
     folder: cleanFolderFilter(p.get("folder")),
     mtime: number(p, "mtime"),
-    tags: tagsParam(p.get("tags")),
+    tags: finder ? finder.tags : tagsParam(p.get("tags")),
+    people: finder?.people,
     ifNew: flag(p, "ifNew"),
     rename: flag(p, "rename"),
     source,

@@ -306,6 +306,9 @@ server and show on the others' devices, usually within seconds. *Show in Finder*
 Files* on a document takes you there.
 
 - On iPhone and iPad the place is **off at first**: open Files, tap it under *Browse* and turn it on.
+- Whose a document is shows as tags too, after its own tags: one per person. Add a family
+  member's name as a tag and the document is theirs; remove it and it no longer is. A new file, a scanned letter or a file from the inbox tagged
+  with a member's name is theirs the same way.
 - Viewers can open and copy files there, not change them.
 - If two people change the same file at once, nothing is lost: the second version gets a name of
   its own, with the device and the time in it.

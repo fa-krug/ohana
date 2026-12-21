@@ -150,12 +150,13 @@ describe("people: whose a document is", () => {
     expect((await edit("PATCH", `/knowledge/documents/${entry(item.id).id}`, { people: [] })).status).toBe(404);
   });
 
-  it("a file on the server's document too, without telling the devices", async () => {
+  it("a file on the server's document too, and the devices hear of it (Finder shows the people)", async () => {
     const item = await upload("a.pdf");
     const before = db.select().from(kbNodes).where(eq(kbNodes.id, item.id)).get()!.change;
     await edit("PATCH", `/knowledge/documents/${entry(item.id).id}`, { people: [viewerId] });
     expect(await peopleIds(entry(item.id).id)).toEqual([viewerId]);
-    expect(db.select().from(kbNodes).where(eq(kbNodes.id, item.id)).get()!.change).toBe(before);
+    expect(db.select().from(kbNodes).where(eq(kbNodes.id, item.id)).get()!.change).toBeGreaterThan(before);
+    expect((await edit("GET", `${F}/items/${item.id}`)).data.item.people).toEqual([{ id: viewerId, name: "Ben" }]);
   });
 
   it("the card's person is the people until an editor sets them; a card reset keeps theirs", async () => {

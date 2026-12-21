@@ -9,11 +9,11 @@ import { and, eq, inArray, lt, max, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { kbDocuments, kbFilesState, kbNodes, kbNodeTombstones, kbPageScans, kbVersions } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
-import { parseJsonArray } from "../documents";
+import { MAX_DOCUMENT_PEOPLE, documentPeopleIds, parseJsonArray, setDocumentPeople } from "../documents";
 import { deleteScanFiles, scanPaths } from "../scan-files";
 import { collectBlobs, discardTemp, diskFull, hasBlob, placeBlob, type TempFile } from "./blobs";
 import { bumpNodes, takeChanges, type FilesTx } from "./changes";
-import { addEntry, documentAtPath, dropLeftover, entryContentsChanged, knownDocument, updateEntry } from "./entries";
+import { addEntry, documentAtPath, dropLeftover, entryContentsChanged, entryOf, knownDocument, updateEntry } from "./entries";
 import { fileWithHash } from "./items";
 import { checkPathLength, freeName, joinPath, nameKey, withFolderTags } from "./names";
 import { type NodeRow, childByKey, findNode, pathOf, requireNode, requireRootId, requireVersion, rootOf } from "./tree";
@@ -109,6 +109,10 @@ export interface AddFile {
    *  path becomes the file's even when the contents are others by now. (Not for the inbox: an
    *  unrelated "scan.pdf" would take over the one before.) */
   source?: "inbox" | "folder" | null;
+  /** Members (ids) Finder's list named (upload `finderTags`): they become the file's people, after
+   *  those its document has already (one taken over from the linked folder), as an editor sets them.
+   *  None: the people are left alone (the card may still guess). */
+  people?: string[];
 }
 
 /** Adds a file with the contents received in `temp` (which is used up, whatever happens). */
@@ -160,13 +164,23 @@ export function addReceived(
         now,
       );
       dropped = addEntry(tx, node, { path, hash: temp.hash, size: temp.size, mtime, tags }, known, userId, now);
+      if (input.people?.length) addPeople(tx as unknown as Db, familyId, node.id, input.people, now);
       placeBlob(familyId, temp);
-      return { node, duplicate: false };
+      return { node: reload(tx, node.id), duplicate: false };
     },
     { behavior: "immediate" },
   );
   deleteScanFiles(dropped);
   return added;
+}
+
+/** Adds `people` (member ids) after the file's document's people, as an editor sets them. */
+function addPeople(tx: Db, familyId: string, nodeId: string, people: string[], now: Date) {
+  const entry = entryOf(tx, nodeId);
+  if (!entry) return;
+  const before = documentPeopleIds(tx, [entry.id]).get(entry.id) ?? [];
+  const after = [...new Set([...before, ...people])].slice(0, MAX_DOCUMENT_PEOPLE);
+  if (after.join() !== before.join()) setDocumentPeople(tx, familyId, entry.id, after, now);
 }
 
 /** The contents a file has now become an earlier version, with who wrote them and when; `hash` is

@@ -85,7 +85,8 @@ nonisolated extension FilesProvider {
     ) async throws {
         if edit.options.contains(.failOnConflict) { throw FilesProblem.make(.localVersionConflictingWithServer) }
         let name = FilesConflictName.make(item.name, device: device, date: local.modified)
-        try await keepCopy(local, at: FilesSpot(name: name, tags: item.tags), progress: progress)
+        // Its people too: the copy is theirs as well.
+        try await keepCopy(local, at: FilesSpot(name: name, tags: item.finderTags), progress: progress)
     }
 
     // MARK: Place and name
@@ -126,7 +127,14 @@ nonisolated extension FilesProvider {
     ) -> FilesPatch {
         var patch = FilesPatch()
         if fields.contains(.filename), template.name != current.name { patch.name = template.name }
-        if fields.contains(.tagData), template.tags != current.tags { patch.tags = template.tags }
+        if fields.contains(.tagData) {
+            if current.people == nil {
+                if template.tags != current.tags { patch.tags = template.tags }
+            } else if template.tags != FinderTags.cleaned(current.finderTags) {
+                // People's names among them: the server tells which are people.
+                patch.finderTags = template.tags
+            }
+        }
         if fields.contains(.contentModificationDate), let modified = template.modified {
             let mtime = FilesDate.milliseconds(modified)
             if mtime != current.mtime { patch.mtime = mtime }

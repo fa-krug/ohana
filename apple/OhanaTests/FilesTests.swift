@@ -56,6 +56,26 @@ nonisolated struct FilesAPITests {
         #expect(progress.fractionCompleted == 1)
     }
 
+    @Test func uploadsFinderTagsBesideTags() async throws {
+        let server = FakeFiles()
+        server.with { $0.state.members = ["u1": "Mia"] }
+        let file = try filesTemp("Brief")
+        var upload = FilesUpload(name: "Brief.pdf", hash: FakeFiles.sha(Data("Brief".utf8)), mtime: 1)
+        upload.setFinderTags(["Schule", "Mia"])
+        let result = try await server.api().upload(file, as: upload)
+        let query = try #require(server.requests.first).query
+        func list(_ key: String) -> [String]? {
+            query[key].flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) }
+        }
+        // An older server takes them all as tags; a newer one Mia as the file's person.
+        #expect(list("tags") == ["Schule", "Mia"] && list("finderTags") == ["Schule", "Mia"])
+        #expect(result.item.tags == ["Schule"] && result.item.people?.map(\.name) == ["Mia"])
+        // Without: as before.
+        _ = try await server.api().upload(
+            file, as: FilesUpload(name: "Zwei.pdf", hash: FakeFiles.sha(Data("Brief".utf8)), mtime: 1, tags: ["A"]))
+        #expect(server.requests.last?.query["finderTags"] == nil)
+    }
+
     @Test func downloadsToAFile() async throws {
         let server = FakeFiles()
         let node = server.add("a.txt", "Inhalt")

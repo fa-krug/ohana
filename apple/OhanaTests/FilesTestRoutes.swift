@@ -59,7 +59,24 @@ nonisolated extension FakeFiles {
         )
     }
 
+    /// As server/lib/knowledge/files does it: a current tag stays one, a member's name is that member, the
+    /// rest are tags.
+    private func split(_ names: [String], tags current: [String]) -> (tags: [String], people: [String]) {
+        let current = Set(current.map { $0.lowercased() })
+        var people: [String] = [], tags: [String] = []
+        for name in names {
+            let key = name.lowercased()
+            if !current.contains(key), let member = state.members.first(where: { $0.value.lowercased() == key })?.key {
+                if !people.contains(member) { people.append(member) }
+            } else {
+                tags.append(name)
+            }
+        }
+        return (tags, people)
+    }
+
     /// Into the root, whatever `parentId` says; `folder`'s names after the tags, each once whatever its case.
+    /// `finderTags` instead of `tags`: members named are its people.
     private func upload(_ call: Call) -> (Int, Data) {
         let query = call.query
         guard Self.sha(call.body) == query["hash"] else { return error(422, "wrong hash") }
@@ -69,7 +86,15 @@ nonisolated extension FakeFiles {
             name += " 2"
         }
         let id = add(name, String(bytes: call.body, encoding: .utf8) ?? "")
-        var tags = query["tags"].flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) } ?? []
+        func list(_ key: String) -> [String]? {
+            query[key].flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) }
+        }
+        var tags = list("tags") ?? []
+        if let names = list("finderTags") {
+            let split = split(names, tags: [])
+            tags = split.tags
+            state.nodes[id]?.people = split.people
+        }
         for part in (query["folder"] ?? "").split(separator: "/").map(String.init)
         where !tags.contains(where: { $0.lowercased() == part.lowercased() }) {
             tags.append(part)
@@ -144,6 +169,9 @@ nonisolated extension FakeFiles {
         if let other = taken(name, but: node.id) { return error(409, "taken", other) }
         node.name = name
         node.tags = input["tags"] as? [String] ?? node.tags
+        if let names = input["finderTags"] as? [String] {
+            (node.tags, node.people) = split(names, tags: node.tags)
+        }
         node.mtime = (input["mtime"] as? NSNumber)?.int64Value ?? node.mtime
         return saved(node)
     }

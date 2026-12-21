@@ -61,6 +61,22 @@ nonisolated struct FilesModifyTests {
         #expect(server.data(copy.id) == "Gerät" && copy.tags == ["Geld"] && copy.name.hasSuffix(").txt"))
     }
 
+    @Test func aConflictCopyKeepsThePeople() async throws {
+        let server = FakeFiles()
+        let node = server.add("a.txt", "eins", tags: ["Geld"])
+        server.with {
+            $0.state.members = ["u1": "Mia"]
+            $0.state.nodes[node]?.people = ["u1"]
+        }
+        server.edit(node, "Server")
+        _ = try await server.provider().modify(
+            template(node, "a.txt"), base: baseVersion("eins"), fields: .contents, contents: filesTemp("Gerät"))
+        let sent = try #require(server.requests.last(where: { $0.line == "PUT /upload" }))
+        #expect(sent.query["finderTags"] == #"["Geld","Mia"]"#)
+        let copy = try #require(server.named(server.names().first { $0.contains("(Conflict") } ?? ""))
+        #expect(copy.tags == ["Geld"] && copy.people == ["u1"])
+    }
+
     @Test func neverInSyncIsAConflictUnlessTheSame() async throws {
         let server = FakeFiles()
         let node = server.add("a.txt", "Server")
@@ -120,6 +136,43 @@ nonisolated struct FilesModifyTests {
             template(node, "a.txt"), base: baseVersion("x"), fields: [.lastUsedDate, .favoriteRank], contents: nil)
         // The very set that came: the system then stops sending them.
         #expect(outcome.pending == [.lastUsedDate, .favoriteRank] && outcome.item != nil && server.count("PATCH") == 0)
+    }
+
+    @Test func peopleNamedInFinderGoAsFinderTags() async throws {
+        let server = FakeFiles()
+        let node = server.add("a.txt", "x", tags: ["Auto"])
+        server.with {
+            $0.state.members = ["u1": "Mia", "p1": "Jörg"]
+            $0.state.nodes[node]?.people = ["u1"]
+        }
+        let provider = server.provider()
+        // Finder's list as it is: nothing to send.
+        let same = try await provider.modify(
+            template(node, "a.txt", tags: ["Auto", "Mia"]), base: baseVersion("x"), fields: .tagData, contents: nil)
+        #expect(server.count("PATCH") == 0 && same.item.map { FilesTemplate($0).tags } == ["Auto", "Mia"])
+        // Mia's name taken off, Jörg's put on, a tag added.
+        let changed = try await provider.modify(
+            template(node, "a.txt", tags: ["Auto", "Jörg", "Schule"]), base: baseVersion("x"), fields: .tagData,
+            contents: nil)
+        let sent = try #require(server.requests.last(where: { $0.line == "PATCH /items/\(node)" }))
+        let body = try #require(try JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+        #expect(body["finderTags"] as? [String] == ["Auto", "Jörg", "Schule"] && body["tags"] == nil)
+        #expect(server.node(node)?.tags == ["Auto", "Schule"] && server.node(node)?.people == ["p1"])
+        #expect(changed.item.map { FilesTemplate($0).tags } == ["Auto", "Schule", "Jörg"])
+    }
+
+    @Test func withoutPeopleTagsGoAsTags() async throws {
+        // An older server doesn't say whose a file is: as before.
+        let server = FakeFiles()
+        let node = server.add("a.txt", "x", tags: ["Auto"])
+        _ = try await server.provider().modify(
+            template(node, "a.txt", tags: ["Auto"]), base: baseVersion("x"), fields: .tagData, contents: nil)
+        #expect(server.count("PATCH") == 0)
+        _ = try await server.provider().modify(
+            template(node, "a.txt", tags: ["Auto", "Mia"]), base: baseVersion("x"), fields: .tagData, contents: nil)
+        let sent = try #require(server.requests.last(where: { $0.line == "PATCH /items/\(node)" }))
+        let body = try #require(try JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+        #expect(body["tags"] as? [String] == ["Auto", "Mia"] && body["finderTags"] == nil)
     }
 
     @Test func tagsInAnUnknownFormAreLeftAlone() async throws {

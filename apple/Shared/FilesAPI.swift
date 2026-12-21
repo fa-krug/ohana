@@ -308,6 +308,9 @@ nonisolated extension FilesAPI {
         if !upload.tags.isEmpty {
             query.append(("tags", String(bytes: try JSONEncoder().encode(upload.tags), encoding: .utf8)))
         }
+        if let names = upload.finderTags, !names.isEmpty {
+            query.append(("finderTags", String(bytes: try JSONEncoder().encode(names), encoding: .utf8)))
+        }
         if let folder = upload.folder, !folder.isEmpty { query.append(("folder", folder)) }
         if upload.ifNew { query.append(("ifNew", "1")) }
         if upload.rename { query.append(("rename", "1")) }
