@@ -42,7 +42,7 @@ jobs:
     - name: Build the pages' script
       run: npm run build
     - name: Run tests
-      run: npm install --no-save --no-audit --no-fund "@vitest/coverage-v8@$(node -p "require('vitest/package.json').version")" && mkdir -p "$GITHUB_WORKSPACE/.leuchtfeuer/tests/$LF_TEST_ID/junit" && npm run test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/.leuchtfeuer/tests/$LF_TEST_ID/junit/vitest-1.xml" --coverage.enabled --coverage.reporter=lcov
+      run: npm install --no-save --no-audit --no-fund "@vitest/coverage-v8@$(node -p "require('vitest/package.json').version")" && mkdir -p "$GITHUB_WORKSPACE/.leuchtfeuer/tests/$LF_TEST_ID/junit" && npm run test -- --coverage.reportOnFailure --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/.leuchtfeuer/tests/$LF_TEST_ID/junit/vitest-1.xml" --coverage.enabled --coverage.reporter=lcov
     - name: Collect the test reports for Leuchtfeuer
       if: always()
       shell: sh
@@ -81,7 +81,7 @@ jobs:
     - name: TypeScript check
       run: npm run typecheck
     - name: Run tests
-      run: npm install --no-save --no-audit --no-fund "@vitest/coverage-v8@$(node -p "require('vitest/package.json').version")" && mkdir -p "$GITHUB_WORKSPACE/.leuchtfeuer/tests/$LF_TEST_ID/junit" && npm run test -- --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/.leuchtfeuer/tests/$LF_TEST_ID/junit/vitest-1.xml" --coverage.enabled --coverage.reporter=lcov
+      run: npm install --no-save --no-audit --no-fund "@vitest/coverage-v8@$(node -p "require('vitest/package.json').version")" && mkdir -p "$GITHUB_WORKSPACE/.leuchtfeuer/tests/$LF_TEST_ID/junit" && npm run test -- --coverage.reportOnFailure --reporter=default --reporter=junit --outputFile.junit="$GITHUB_WORKSPACE/.leuchtfeuer/tests/$LF_TEST_ID/junit/vitest-1.xml" --coverage.enabled --coverage.reporter=lcov
     - name: Collect the test reports for Leuchtfeuer
       if: always()
       shell: sh
