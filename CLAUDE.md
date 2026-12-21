@@ -951,7 +951,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   hours, `getRpName`); the server loads them before each request (`http/app.ts`), the worker with each
   turn; `manageTimeZone()` (both processes) sets `process.env.TZ` from `timeZone` (default: the container's).
   `env.ts` `takeOverEnvironment` (both at start): an env value of a moved setting without a row and not the
-  default is written once (`ON CONFLICT DO NOTHING`) and logged, afterwards ignored with a warning. Runners
+  default is written once (`ON CONFLICT DO NOTHING`) and logged, afterwards ignored: a warning at each
+  start while its value isn't the one in effect, else a note (`differing` / `ignored`). Runners
   read their concurrency at each tick (a getter; tests pass `maxConcurrent`). Admin routes
   `lib/admin/settings-routes.ts`: `GET|PATCH /admin/settings` (`{settings, defaults}` / `{settings}`, 400
   `{error, fields}`), `POST /admin/settings/backup/test` (`{ok, problem}`), `GET /admin/backup`. Tests:

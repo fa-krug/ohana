@@ -204,6 +204,26 @@ describe("the environment", () => {
     expect(takeOverEnvironment(db, { env: { DIGEST_WEEKDAY: "5" }, log: () => {}, warn: null }).imported).toEqual([]);
     expect(getSettings(db, { force: true }).notifications.digestWeekday).toBe(3);
   });
+
+  it("left over with the value in effect is only noted, not warned about", () => {
+    // fa-krug's compose file before the settings moved into the app passed the defaults.
+    const logs: string[] = [];
+    const warnings: string[] = [];
+    const env = { WEBAUTHN_RP_NAME: "Ohana", BACKUP_KEEP: "14", NOTIFY_HOUR: "9" };
+    saveSettings(db, { notifications: { notifyHour: 9 } });
+    const result = takeOverEnvironment(db, { env, log: (m) => logs.push(m), warn: (m) => warnings.push(m) });
+    expect(result.imported).toEqual([]);
+    expect(result.ignored.sort()).toEqual(["BACKUP_KEEP", "NOTIFY_HOUR", "WEBAUTHN_RP_NAME"]);
+    expect(result.differing).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(logs.join("\n")).toContain("WEBAUTHN_RP_NAME is still set in the environment, to the value in effect");
+
+    // Once the app's value is another, the variable misleads: a warning.
+    saveSettings(db, { backup: { keep: 30 } });
+    const later = takeOverEnvironment(db, { env, log: () => {}, warn: (m) => warnings.push(m) });
+    expect(later.differing).toEqual(["BACKUP_KEEP"]);
+    expect(warnings).toEqual([expect.stringMatching(/^BACKUP_KEEP is set in the environment but no longer read, and the app's value is used/)]);
+  });
 });
 
 describe("two processes", () => {

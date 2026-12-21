@@ -2,7 +2,9 @@
 // variables. At start each one that has no row yet and whose value differs from the default is
 // written into `server_settings` (secrets sealed) and logged; a row is never overwritten (INSERT …
 // ON CONFLICT DO NOTHING, so the server and the worker starting together take it over once). From
-// then on the environment's value is ignored, with a warning at every start while it is still set.
+// then on the environment's value is ignored: a warning at every start while it is still set to
+// something else than the setting in effect (who set it may think it counts), a note when it holds
+// that very value (it changes nothing; a compose file not updated yet still passes the old default).
 
 import type { Db } from "@/lib/db";
 import { serverSettings as settingsTable } from "@/lib/db/schema";
@@ -17,6 +19,8 @@ export interface TakeOverResult {
   imported: string[];
   /** The variables still set but no longer read. */
   ignored: string[];
+  /** Of those, the ones set to something else than the setting in effect (warned about). */
+  differing: string[];
 }
 
 /** The variable's value for a setting taken from the environment; null when there is none to take. */
@@ -28,21 +32,21 @@ function envValue(leaf: (typeof LEAVES)[number], env: Env): string | null {
   return raw.trim() === "" && !leaf.key.startsWith("services.") ? null : raw;
 }
 
-/** One variable's value into its setting, unless it is the default: whether it was taken over, is
- *  invalid (warned about) or stays as it is. */
-function takeOver(
-  db: Db, leaf: (typeof LEAVES)[number], raw: string, now: Date, warn: ((msg: string) => void) | null,
-): "imported" | "invalid" | "set" {
+/** The variable's value as its setting would hold it, or why it can't. */
+function parseEnv(leaf: (typeof LEAVES)[number], raw: string): { ok: true; value: unknown } | { ok: false; message: string } {
   const fromEnv = leaf.fromEnv!(raw);
-  const checked = fromEnv === undefined ? null : checkLeaf(leaf, fromEnv);
-  if (!checked?.ok) {
-    warn?.(`${leaf.env} isn't valid (${checked && !checked.ok ? checked.message : "not a number"}) and isn't taken over: set it in the app`);
-    return "invalid";
-  }
-  if (JSON.stringify(checked.value) === JSON.stringify(getPath(DEFAULT_SETTINGS, leaf.key))) return "set";
-  const value = leaf.secret && typeof checked.value === "string" ? getSecretBox().seal(checked.value) : checked.value;
+  return fromEnv === undefined ? { ok: false, message: "not a number" } : checkLeaf(leaf, fromEnv);
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** One variable's value into its setting, unless it is the default: whether it was taken over or
+ *  stays as it is. */
+function takeOver(db: Db, leaf: (typeof LEAVES)[number], value: unknown, now: Date): "imported" | "set" {
+  if (same(value, getPath(DEFAULT_SETTINGS, leaf.key))) return "set";
+  const stored = leaf.secret && typeof value === "string" ? getSecretBox().seal(value) : value;
   const inserted = db.insert(settingsTable)
-    .values({ key: leaf.key, value: JSON.stringify(value), updatedAt: now, updatedById: null })
+    .values({ key: leaf.key, value: JSON.stringify(stored), updatedAt: now, updatedById: null })
     .onConflictDoNothing()
     .run();
   return inserted.changes > 0 ? "imported" : "set";
@@ -56,23 +60,38 @@ export function takeOverEnvironment(
   const now = opts.now ?? new Date();
   const log = opts.log ?? ((m) => console.log(`[settings] ${m}`));
   const warn = opts.warn === undefined ? (m: string) => console.warn(`[settings] ${m}`) : opts.warn;
-  const result: TakeOverResult = { imported: [], ignored: [] };
+  const result: TakeOverResult = { imported: [], ignored: [], differing: [] };
   const where = (name: string) => `${name} now lives in the app's administration (Settings → Administration)`;
 
   const existing = new Set(db.select({ key: settingsTable.key }).from(settingsTable).all().map((r) => r.key));
+  const leftOver: { leaf: (typeof LEAVES)[number] & { env: string }; parsed: ReturnType<typeof parseEnv> }[] = [];
   for (const leaf of LEAVES) {
     const raw = envValue(leaf, env);
     if (raw === null || !leaf.env) continue;
-    const taken = existing.has(leaf.key) ? "set" : takeOver(db, leaf, raw, now, warn);
-    if (taken === "invalid") continue;
-    if (taken === "imported") {
-      result.imported.push(leaf.env);
-      log(`${where(leaf.env)}; the environment value was taken over and is no longer read`);
+    const parsed = parseEnv(leaf, raw);
+    if (!existing.has(leaf.key)) {
+      if (!parsed.ok) {
+        warn?.(`${leaf.env} isn't valid (${parsed.message}) and isn't taken over: set it in the app`);
+        continue;
+      }
+      if (takeOver(db, leaf, parsed.value, now) === "imported") {
+        result.imported.push(leaf.env);
+        log(`${where(leaf.env)}; the environment value was taken over and is no longer read`);
+        continue;
+      }
+    }
+    leftOver.push({ leaf: leaf as (typeof LEAVES)[number] & { env: string }, parsed });
+  }
+  const settings = getSettings(db, { force: result.imported.length > 0 });
+  for (const { leaf, parsed } of leftOver) {
+    result.ignored.push(leaf.env);
+    const it = where(leaf.env).replace(/^\S+ /, "it ");
+    if (parsed.ok && same(parsed.value, getPath(settings, leaf.key))) {
+      log(`${leaf.env} is still set in the environment, to the value in effect, but no longer read: ${it}; it can be removed from the environment`);
       continue;
     }
-    result.ignored.push(leaf.env);
-    warn?.(`${leaf.env} is set in the environment but no longer read: ${where(leaf.env).replace(/^\S+ /, "it ")}; remove it from the environment`);
+    result.differing.push(leaf.env);
+    warn?.(`${leaf.env} is set in the environment but no longer read, and the app's value is used: ${it}; remove it from the environment`);
   }
-  if (result.imported.length) getSettings(db, { force: true });
   return result;
 }
