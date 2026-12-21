@@ -6,18 +6,12 @@ struct FamilySwitcher: View {
 
     var body: some View {
         FamilyPickerButton {
-            // Stacked, so the family's name has the sidebar's whole width (narrow by default on
-            // the Mac).
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    FamilyBadge(name: app.selectedFamily?.name ?? "", id: app.selectedFamilyID ?? "",
-                                photo: app.selectedFamily?.photo, size: 30)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
-                }
+            // One row across the card: photo, family and account, the chevron at the end. A long
+            // family name wraps onto a second line rather than pushing the chevron out (the Mac's
+            // sidebar is narrow by default).
+            HStack(spacing: 10) {
+                FamilyBadge(name: app.selectedFamily?.name ?? "", id: app.selectedFamilyID ?? "",
+                            photo: app.selectedFamily?.photo, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.selectedFamily?.name ?? "")
                         .font(.headline)
@@ -27,9 +21,16 @@ struct FamilySwitcher: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 24)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
+            .padding(.vertical, 10)
+            .padding(.leading, 10)
+            .padding(.trailing, 8)
             .contentShape(.rect(cornerRadius: 16))
             // A quiet fill, not glass: the sidebar is glass already, and glass on glass is what
             // Apple's design asks to avoid.
