@@ -423,9 +423,6 @@ struct CalendarTypeEditor: View {
                 } header: {
                     Text("Icon")
                 }
-                Section {
-                    Button("Delete type", role: .destructive) { confirmDelete = true }
-                }
             }
             .formStyle(.grouped)
             .readableWidth()
@@ -442,6 +439,7 @@ struct CalendarTypeEditor: View {
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                         .keyboardShortcut(.defaultAction)
                 }
+                DeleteToolbarItem("Delete type") { confirmDelete = true }
             }
             .alert("Delete “\(type.name)”?", isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {

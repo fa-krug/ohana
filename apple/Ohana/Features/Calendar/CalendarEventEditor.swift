@@ -176,11 +176,6 @@ struct CalendarEventSheet: View {
                         }
                     }
                 }
-                if let original = draft.original {
-                    Section {
-                        Button("Delete event", role: .destructive) { deleting = original }
-                    }
-                }
             }
             .formStyle(.grouped)
             .readableWidth()
@@ -196,6 +191,9 @@ struct CalendarEventSheet: View {
                     Button("Save") { save() }
                         .disabled(draft.problem != nil || saving)
                         .keyboardShortcut(.defaultAction)
+                }
+                if let original = draft.original {
+                    DeleteToolbarItem("Delete event") { deleting = original }
                 }
             }
             .alert("This is a repeating event.", isPresented: $askSpan) {
