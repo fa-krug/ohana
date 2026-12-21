@@ -675,6 +675,8 @@ export function mapCardTransaction(raw: unknown): BankRow | null {
 export const comdirect: BankProvider = {
   id: "comdirect",
   credentialFields: ["clientId", "clientSecret", "username", "pin"],
+  // The banking token after the TAN covers every account and card of the Zugangsnummer.
+  loginFields: ["clientId", "username"],
   async fetchStatement(req: SyncRequest): Promise<BankStatement> {
     const api = new Api(req);
     const token = await refreshed(api, req);

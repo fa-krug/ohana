@@ -145,7 +145,7 @@ struct FinanceBankSyncSheet: View {
         } else if let sync, sync.status == .done {
             done(sync.result)
         } else if let sync, sync.status == .tan, let challenge = sync.tan {
-            confirm(challenge)
+            FinanceBankChallengeSections(challenge: challenge, bank: bank, tan: $tan, sending: sending, send: send)
         } else {
             Section {
                 VStack(spacing: 12) {
@@ -182,88 +182,6 @@ struct FinanceBankSyncSheet: View {
             Label("Transactions already here with the same day and amount are kept and linked to the bank.",
                   systemImage: "link")
             Label("Only the ones missing are added.", systemImage: "plus.circle")
-        }
-    }
-
-    @ViewBuilder
-    private func confirm(_ challenge: FinanceBankSync.Challenge) -> some View {
-        switch challenge.type {
-        case .push:
-            Section {
-                VStack(spacing: 14) {
-                    Image(systemName: "iphone")
-                        .font(.system(size: 48))
-                        .foregroundStyle(ModuleTint.finance)
-                        .accessibilityHidden(true)
-                    Text("Confirm the login in the \(bank) app")
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                    if let hint = challenge.hint, !hint.isEmpty {
-                        Text(verbatim: hint).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    ProgressView()
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 20)
-            }
-        case .photo:
-            Section {
-                if let data = challenge.imageData, let image = PlatformImage(data: data) {
-                    photoTan(image)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                }
-                Text("Scan the graphic with the \(bank) app and enter the TAN it shows.")
-                    .foregroundStyle(.secondary)
-            }
-            tanSection
-        case .sms:
-            Section {
-                if let hint = challenge.hint, !hint.isEmpty {
-                    Label("Enter the TAN sent to \(hint).", systemImage: "message")
-                } else {
-                    Label("Enter the TAN from the text message.", systemImage: "message")
-                }
-            }
-            tanSection
-        case .other:
-            if let hint = challenge.hint, !hint.isEmpty {
-                Section { Text(verbatim: hint) }
-            }
-            tanSection
-        }
-    }
-
-    /// The graphic, large enough for the bank's app to scan from the screen.
-    private func photoTan(_ image: PlatformImage) -> some View {
-        #if canImport(UIKit)
-        let picture = Image(uiImage: image)
-        #else
-        let picture = Image(nsImage: image)
-        #endif
-        return picture
-            .resizable()
-            .interpolation(.none)
-            .scaledToFit()
-            .frame(maxWidth: 280, maxHeight: 280)
-            .accessibilityLabel(Text("photoTAN graphic"))
-    }
-
-    private var tanSection: some View {
-        Section {
-            HStack {
-                TextField("TAN", text: $tan)
-                    .monospacedDigit()
-                    #if os(iOS)
-                    .keyboardType(.numberPad)
-                    .textContentType(.oneTimeCode)
-                    #endif
-                    .onSubmit { send() }
-                Button("Send") { send() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(ModuleTint.finance)
-                    .disabled(sending || tan.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
         }
     }
 
@@ -371,5 +289,98 @@ struct FinanceBankSyncSheet: View {
             Task { await store.categorize(ids: ids) }
         }
         dismiss()
+    }
+}
+
+/// What the bank asks for to confirm the login, as form sections: approve it in the bank's app,
+/// or scan the photoTAN graphic / read the text message and type the TAN.
+struct FinanceBankChallengeSections: View {
+    let challenge: FinanceBankSync.Challenge
+    let bank: String
+    @Binding var tan: String
+    let sending: Bool
+    let send: () -> Void
+
+    var body: some View {
+        switch challenge.type {
+        case .push:
+            Section {
+                VStack(spacing: 14) {
+                    Image(systemName: "iphone")
+                        .font(.system(size: 48))
+                        .foregroundStyle(ModuleTint.finance)
+                        .accessibilityHidden(true)
+                    Text("Confirm the login in the \(bank) app")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    if let hint = challenge.hint, !hint.isEmpty {
+                        Text(verbatim: hint).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    ProgressView()
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 20)
+            }
+        case .photo:
+            Section {
+                if let data = challenge.imageData, let image = PlatformImage(data: data) {
+                    photoTan(image)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                Text("Scan the graphic with the \(bank) app and enter the TAN it shows.")
+                    .foregroundStyle(.secondary)
+            }
+            tanSection
+        case .sms:
+            Section {
+                if let hint = challenge.hint, !hint.isEmpty {
+                    Label("Enter the TAN sent to \(hint).", systemImage: "message")
+                } else {
+                    Label("Enter the TAN from the text message.", systemImage: "message")
+                }
+            }
+            tanSection
+        case .other:
+            if let hint = challenge.hint, !hint.isEmpty {
+                Section { Text(verbatim: hint) }
+            }
+            tanSection
+        }
+    }
+
+    /// The graphic, large enough for the bank's app to scan from the screen.
+    private func photoTan(_ image: PlatformImage) -> some View {
+        #if canImport(UIKit)
+        // swiftlint:disable:next accessibility_label_for_image - labelled below, on the returned view
+        let picture = Image(uiImage: image)
+        #else
+        // swiftlint:disable:next accessibility_label_for_image - labelled below, on the returned view
+        let picture = Image(nsImage: image)
+        #endif
+        return picture
+            .resizable()
+            .interpolation(.none)
+            .scaledToFit()
+            .frame(maxWidth: 280, maxHeight: 280)
+            .accessibilityLabel(Text("photoTAN graphic"))
+    }
+
+    private var tanSection: some View {
+        Section {
+            HStack {
+                TextField("TAN", text: $tan)
+                    .monospacedDigit()
+                    #if os(iOS)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    #endif
+                    .onSubmit(send)
+                Button("Send", action: send)
+                    .buttonStyle(.borderedProminent)
+                    .tint(ModuleTint.finance)
+                    .disabled(sending || tan.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
     }
 }

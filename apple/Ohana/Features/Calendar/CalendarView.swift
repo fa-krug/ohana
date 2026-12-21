@@ -394,9 +394,17 @@ struct CalendarPlannerView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        #if os(macOS)
+        // Beside the title: centred, it left too little room on its right in a narrower window,
+        // and the buttons (More among them) didn't show.
+        ToolbarItem(placement: .navigation) {
+            CalendarYearSwitcher(store: store)
+        }
+        #else
         ToolbarItem(placement: .principal) {
             CalendarYearSwitcher(store: store)
         }
+        #endif
         if !monthList {
             ToolbarItem {
                 Picker("View", selection: $mode) {

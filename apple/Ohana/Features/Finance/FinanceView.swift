@@ -54,6 +54,8 @@ struct FinanceScreen: View {
     @State private var choosingFile = false
     /// The linked account the sync sheet syncs.
     @State private var syncing: FinanceAccount?
+    /// The sheet syncing every linked account (Sync All).
+    @State private var syncingAll = false
     /// What the file picker is for: a receipt (a photo or PDF), else a bank statement.
     @State private var choosingReceipt = false
     @State private var scanningReceipt = false
@@ -119,7 +121,7 @@ struct FinanceScreen: View {
             }
             // Not on the iPhone: its search button took the assistant's place at the top right
             // (the search tab finds transactions too).
-            .financeSearch(compact ? nil : $query)
+            .financeSearch(compact ? nil : $query, shown: tab == .transactions)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -137,6 +139,7 @@ struct FinanceScreen: View {
             }
             .sheet(item: $importing) { file in FinanceImportSheet(store: store, file: file) }
             .sheet(item: $syncing) { account in FinanceBankSyncSheet(store: store, account: account) }
+            .sheet(isPresented: $syncingAll) { FinanceBankSyncAllSheet(store: store, accounts: store.linkedAccounts) }
             .sheet(isPresented: $findingTransfers) { FinanceTransferSheet(store: store) }
             // One file picker for both (two on one view don't both work).
             .fileImporter(isPresented: $choosingFile,
@@ -338,9 +341,15 @@ struct FinanceScreen: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        #if os(macOS)
+        // Beside the title: centred, it left too little room on its right in a narrower window,
+        // and the page's buttons (the More menu among them) didn't show.
+        ToolbarItem(placement: .navigation) { viewPicker.fixedSize() }
+        #else
         if !compact {
             ToolbarItem(placement: .principal) { viewPicker.fixedSize() }
         }
+        #endif
         #if os(iOS)
         if selecting && tab == .transactions {
             selectionToolbar
@@ -362,8 +371,8 @@ struct FinanceScreen: View {
                     Label("New Transaction", systemImage: "plus")
                 }
                 .help("New Transaction (⌘N)")
-                // On the iPhone these are in More.
-                if !compact { addFromMenu }
+                // On the iPhone and the Mac these are in More.
+                if !intakeInMore { addFromMenu }
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
         }
@@ -425,7 +434,17 @@ struct FinanceScreen: View {
     }
     #endif
 
-    /// Bringing transactions in (iPad, Mac): one menu of the receipt scan and the intake.
+    /// The intake's items are a section of More (the iPhone; the Mac, whose toolbar has little
+    /// room beside the search fields), else a menu of their own (iPad).
+    private var intakeInMore: Bool {
+        #if os(macOS)
+        true
+        #else
+        compact
+        #endif
+    }
+
+    /// Bringing transactions in (iPad): one menu of the receipt scan and the intake.
     private var addFromMenu: some View {
         Menu {
             intakeItems
@@ -435,9 +454,9 @@ struct FinanceScreen: View {
         .help("Add transactions from a receipt or the bank")
     }
 
-    /// Bringing transactions in, as menu items (the iPhone's More menu, the Add from menu): a
-    /// receipt; then Import CSV, for a linked account shown its sync instead, with linked
-    /// accounts elsewhere both (`FinanceIntake`).
+    /// Bringing transactions in, as menu items (More on the iPhone and the Mac, the Add from
+    /// menu): a receipt; then Import CSV, for a linked account shown its sync instead, with linked
+    /// accounts elsewhere both (`FinanceIntake`); with several linked accounts Sync All.
     @ViewBuilder
     private var intakeItems: some View {
         Button("Scan Receipt", systemImage: "doc.text.viewfinder") { scanReceipt() }
@@ -453,6 +472,9 @@ struct FinanceScreen: View {
                 Button("Sync \(account.name)", systemImage: "arrow.triangle.2.circlepath") { syncing = account }
             }
         }
+        if store.linkedAccounts.count > 1 {
+            Button("Sync All Accounts", systemImage: "arrow.triangle.2.circlepath") { syncingAll = true }
+        }
     }
 
     /// Everything the toolbar has no button for, in one list: selecting, adding, tidying up,
@@ -467,7 +489,7 @@ struct FinanceScreen: View {
                 }
             }
             #endif
-            if compact {
+            if intakeInMore {
                 Section { intakeItems }
             }
             Section { editActions }
@@ -533,6 +555,10 @@ struct FinanceScreen: View {
                     Button("Sync \(account.name)") { syncing = account }
                 }
             }
+            if store.linkedAccounts.count > 1 {
+                Button("Sync All Accounts") { syncingAll = true }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+            }
             Button("Scan Receipt") { scanReceipt() }
                 .disabled(readingReceipt)
             Button("Find Transfers") { findingTransfers = true }
@@ -548,11 +574,12 @@ struct FinanceScreen: View {
 }
 
 private extension View {
-    /// The list's search field, when there is one.
+    /// The list's search field, when there is one (on the Mac only while the list shows: it
+    /// filters the list, and the toolbar has little room).
     @ViewBuilder
-    func financeSearch(_ query: Binding<String>?) -> some View {
+    func financeSearch(_ query: Binding<String>?, shown: Bool) -> some View {
         if let query {
-            pageSearchable(text: query, prompt: Text("Search payee, description, note"))
+            pageSearchable(text: query, prompt: Text("Search payee, description, note"), shown: shown)
         } else {
             self
         }

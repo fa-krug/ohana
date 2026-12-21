@@ -298,7 +298,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `routes.ts` (from `handleFinance`): `PUT/DELETE /finance/accounts/{id}/bank` (blank secrets
   keep the stored ones; saving resets the guards; `iban` or `card` (last 4 digits kept, 400 for
   both / fewer digits; a changed one restarts the history)), `POST/GET/DELETE …/bank/sync`,
-  `POST …/bank/sync/tan`; the account DTO's `bank` ({provider, iban, card, lastSyncAt, balanceCents,
+  `POST …/bank/sync/tan`, `POST|GET|DELETE /finance/bank/sync` (*Sync All*: every linked account's sync,
+  `{syncs}`; a guard's refusal becomes a failed sync); the account DTO's `bank` ({provider, iban, card, lastSyncAt, balanceCents,
   balanceAt}, from
   `listAccounts`' join); a linked account refuses `POST /finance/import` (409). Syncs are
   `fin_bank_syncs` rows (`queue.ts`: waiting → running → tan → done | failed, `step`, `tan`
@@ -308,7 +309,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   after 5 unconfirmed TAN challenges or 3 wrong TANs): validate and the TAN PATCH are never
   retried, a lost lease or a stopping worker marks the sync failed ("Interrupted"), never re-run;
   each challenge is counted before it is asked for, a confirmed TAN resets it, no sync starts at
-  3 or after a refused login until the link is saved again. Which days: later syncs from
+  3 or after a refused login until the link is saved again. **One login, one TAN:** links with the same
+  provider `loginFields` (comdirect: client ID + Zugangsnummer, `links.ts` `loginKey` / `linksOfLogin`) are one
+  bank login: the runner never runs two of its syncs side by side (the next takes over the session, which
+  every link of the login keeps: comdirect's refresh token changes with each use), the guards are counted,
+  reset and set on all of them (saving one lifts them for all), and when one's login fails at the TAN or is
+  refused the waiting others fail with `LOGIN_FAILED_MESSAGE` instead of asking again. Which days: later syncs from
   `synced_through` − 14 days but never before `synced_from`, the first of an account with
   transactions from its latest day on, of an empty one 2 years back (saving another IBAN / card /
   provider clears both; links synced before it existed got `synced_through` as their floor); on
@@ -338,8 +344,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   fields; one field "IBAN or card number"; "Balance differs: Bank … · Ohana …" when the link's
   `balanceCents` isn't the account's balance; after *Import All* the opening field takes the new
   value), `FinanceIntake` (pure: Import CSV, Sync of the shown
-  account; with Scan Receipt first they're the iPad / Mac toolbar's *Add from* menu and the
-  import section of the iPhone's More; the CSV sheet leaves linked accounts out; an import always
+  account; with Scan Receipt first, and *Sync All Accounts* with several linked, they're the iPad toolbar's
+  *Add from* menu and the import section of More on the iPhone and the Mac (whose toolbar has the view
+  picker beside the title and the list's search field only on Transactions, or the buttons didn't fit);
+  `FinanceBankSyncAllSheet` lists each account's state under the one TAN, an older server's accounts one
+  after the other; the CSV sheet leaves linked accounts out; an import always
   remembers its format and sorts into categories, no toggles), `FinanceBankSyncSheet`
   (starts the sync, polls it every second: push / photoTAN / SMS TAN, then the CSV import's sort
   into categories; `full`: the account editor's *Import All Transactions*, after a confirmation,
@@ -1067,6 +1076,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   More as a submenu, so a full page leaves something out instead (no page's own search field
   there); segmented pickers go under the navigation bar there (`safeAreaBar`, as in
   Meals and Finance), not in it (they can't shrink).
+  On the Mac nothing goes in the toolbar's centre (`.principal`): a page's picker or switcher goes
+  beside the title (`.navigation`, as in Finance, Meals and the Calendar), since a centred one leaves
+  only half the width for the page's buttons and the search fields, and the buttons that don't fit
+  (More among them) don't show in a narrower window.
   Drag and drop (iPad, Mac) carries the payloads of `Core/Support/DragItems.swift` (own UTTypes,
   declared in `project.yml`, each naming its family): a recipe or a planned meal onto a day of the
   meal plan (`MealPlanDrop`; the plan's recipe column, `MealPlanRecipeColumn.swift`), a calendar

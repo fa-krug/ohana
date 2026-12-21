@@ -197,4 +197,23 @@ struct FinanceBankTests {
         #expect(FinanceIntake.of([cash, giro, card], shownAccount: "cash") == .choice(linked: [giro, card]))
         #expect(FinanceIntake.of([cash, giro], shownAccount: "none") == .choice(linked: [giro]))
     }
+
+    @Test func decodesSyncAllAndAddsUpItsResults() throws {
+        struct Syncs: Decodable { var syncs: [FinanceBankSync] }
+        let answer = try decode(Syncs.self, """
+        {"syncs": [
+          {"id": "s1", "accountId": "giro", "status": "tan", "full": false, "step": "tan",
+           "tan": {"type": "push", "image": null, "hint": null}, "result": null, "error": null},
+          {"id": "s2", "accountId": "visa", "status": "waiting", "full": false, "step": null,
+           "tan": null, "result": null, "error": null}
+        ]}
+        """)
+        #expect(answer.syncs.map(\.accountId) == ["giro", "visa"])
+        #expect(answer.syncs.allSatisfy { $0.isRunning })
+        let merged = FinanceBankSync.Result.merged([
+            .init(added: 2, duplicates: 1, transfers: 1, splits: 0, ids: ["a", "b"]),
+            .init(added: 1, duplicates: 0, transfers: 0, splits: 1, ids: ["c"])
+        ])
+        #expect(merged == .init(added: 3, duplicates: 1, transfers: 1, splits: 1, ids: ["a", "b", "c"]))
+    }
 }
