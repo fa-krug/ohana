@@ -5,7 +5,9 @@ import { families, familyPeople, users } from "../schema";
 
 /** A check-up or vaccination of the schedule (lib/health/schedule.ts `code`) someone had (or
  *  skipped): a member's account (`memberUserId`) or a member without one (`memberPersonId`).
- *  One per code, except the repeating ones (tetanus, flu …): one per time. */
+ *  One per code, except the repeating ones (tetanus, flu …): one per time. A vaccination added
+ *  by hand has the code "other:<name>" (one per dose; names grouped with case ignored) and may say
+ *  when the next dose is due (`nextDay`). */
 export const healthRecords = sqliteTable(
   "health_records",
   {
@@ -21,6 +23,9 @@ export const healthRecords = sqliteTable(
     /** "done" | "skipped". */
     status: text("status").notNull().default("done"),
     note: text("note").notNull().default(""),
+    /** YYYY-MM-DD: when the next dose or booster is due (only a vaccination added by hand; the
+     *  newest record's counts). */
+    nextDay: text("next_day"),
     createdById: text("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),

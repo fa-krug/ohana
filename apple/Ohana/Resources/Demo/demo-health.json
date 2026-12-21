@@ -11,7 +11,8 @@
       "items": [
         {"code": "td", "kind": "vaccination", "title": "Tetanus / diphtheria", "vaccines": ["Tetanus / diphtheria"], "status": "done", "from": "{{day:511}}", "repeats": true, "records": [{"id": "demo-demo-anna-td", "day": "{{day:-3142}}", "note": "Boostrix"}]},
         {"code": "flu", "kind": "vaccination", "title": "Flu", "detail": "Every autumn from 60; optional before", "vaccines": ["Flu"], "status": "done", "from": "{{day:318}}", "until": "{{day:499}}", "repeats": true, "optional": true, "records": [{"id": "demo-demo-anna-flu", "day": "{{day:-20}}"}]},
-        {"code": "covid", "kind": "vaccination", "title": "COVID-19", "detail": "Every autumn from 60; optional before", "vaccines": ["COVID-19"], "status": "optional", "from": "{{day:-47}}", "until": "{{day:134}}", "repeats": true, "optional": true}
+        {"code": "covid", "kind": "vaccination", "title": "COVID-19", "detail": "Every autumn from 60; optional before", "vaccines": ["COVID-19"], "status": "optional", "from": "{{day:-47}}", "until": "{{day:134}}", "repeats": true, "optional": true},
+        {"code": "other:Tick-borne encephalitis (TBE)", "kind": "vaccination", "title": "Tick-borne encephalitis (TBE)", "status": "done", "from": "{{day:685}}", "repeats": true, "custom": true, "records": [{"id": "demo-demo-anna-tbe-3", "day": "{{day:-410}}", "note": "Encepur", "next": "{{day:685}}"}, {"id": "demo-demo-anna-tbe-2", "day": "{{day:-700}}", "note": "Encepur"}, {"id": "demo-demo-anna-tbe-1", "day": "{{day:-730}}", "note": "Encepur"}]}
       ]
     },
     {

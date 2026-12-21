@@ -801,7 +801,16 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (as chores' assignee, cascades), `code`, `day` (null: date unknown), done | skipped, note; a code
   recorded once replaces its record (`recordedOnce`), a repeating one adds one per day; accepting a
   person's invite moves theirs, removing a member deletes theirs (and their `health_notified`).
-  `routes.ts` `handleHealth(env)`: `GET /health?today=&lang=` (`{members, canEdit, scan, asOf}`;
+  **Vaccinations added by hand** (not in the schedule: travel vaccines, FSME …): code
+  `"other:<name>"` (`schedule.ts` `CUSTOM_PREFIX`, `cleanCustomName`: one line, ≤ 60, `codeKey`: the
+  name folded), no migration; input `{code: "other", name}` or `"other:<name>"`; every dose a record
+  (the same name, case ignored, on the same day replaces it); `status.ts` `customItems`: one item per
+  name after the schedule's (`custom: true`, title the newest record's spelling, done / skipped),
+  also without a birthday; `health_records.next_day` (migration `0055_health_next`, API `next`, only
+  for these, after `day`): the newest record's is the item's `from`, due (counted, `next`, notified
+  as an opening window: `notify.ts` also takes members without a birthday who have one) from that
+  day, never without one; the scan maps what fits no code to
+  `"other"` with a name. `routes.ts` `handleHealth(env)`: `GET /health?today=&lang=` (`{members, canEdit, scan, asOf}`;
   editors everyone, **a viewer only themselves**, 404 for others), `POST /health/records {memberId,
   records}` (optional `id`: undo), `PATCH|DELETE /health/records/{id}`, `POST /health/past
   {memberId}` (every past one done, date unknown), `POST /health/scan {memberId, pages}` (`scan.ts`:
@@ -817,7 +826,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   across the family (swipe *Done Today*), the members → `HealthMemberView`: due, check-ups,
   vaccinations, *All Done* for the past ones, *Scan Booklet* (`paperScanner` → `HealthScanSheet`,
   suggestions ticked), `HealthRecordSheet` (date or unknown, done / skipped, note; a repeating one's
-  earlier records); `HealthStore` (shared by the page and the sheets, `didChange(.health)`);
+  earlier records), *Add Vaccination* (toolbar and the Vaccinations section's last row, editors /
+  oneself: `HealthVaccinationSheet`: name with the member's own and common ones suggested, date,
+  note, `HealthNextDoseSection` (the next dose: a day or an interval) → `HealthItem.customCode`;
+  another dose and *Done Today* take the next after the same interval, `HealthItem.nextDose`); `HealthStore` (shared by the page and the sheets, `didChange(.health)`);
   *Find an Appointment* (`HealthBooking`: asks the assistant to start a search, else a new search);
   `AppRoute.healthMember`, `Module.health` (no ⌘-number), demo `demo-health.json` (dates
   `{{day:N}}`).

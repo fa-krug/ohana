@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Records an item (done or skipped, on a day or without one, with a note), or changes its
-/// record. A repeating one (tetanus, flu) gets a new record each time and lists the earlier ones.
+/// record. A repeating one (tetanus, flu, a vaccination added by hand) gets a new record each time
+/// and lists the earlier ones.
 struct HealthRecordSheet: View {
     @Environment(FamilyContext.self) private var family
     @Environment(HealthStore.self) private var store
@@ -11,6 +12,9 @@ struct HealthRecordSheet: View {
     @State private var unknownDate = false
     @State private var skipped = false
     @State private var note = ""
+    /// The next dose (a vaccination added by hand only).
+    @State private var remind = false
+    @State private var nextDate = Date()
     @State private var saving = false
     @State private var removing = false
 
@@ -26,6 +30,10 @@ struct HealthRecordSheet: View {
         _unknownDate = State(initialValue: record != nil && record?.day == nil)
         _skipped = State(initialValue: record?.status == .skipped)
         _note = State(initialValue: record?.note ?? "")
+        // Another dose of one added by hand: its next after the same interval as before.
+        let next = target.item.nextDose(after: .today)
+        _remind = State(initialValue: target.item.custom && next != nil)
+        _nextDate = State(initialValue: (next ?? Day.today.adding(months: 12)).date)
     }
 
     private var range: ClosedRange<Date> {
@@ -37,7 +45,8 @@ struct HealthRecordSheet: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.vaccines.isEmpty ? item.detail : item.vaccines.joined(separator: ", "))
+                        let what = item.vaccines.isEmpty ? item.detail : item.vaccines.joined(separator: ", ")
+                        if !what.isEmpty { Text(what) }
                         Text(HealthText.line(item)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -55,6 +64,10 @@ struct HealthRecordSheet: View {
                     TextField("Note (e.g. the vaccine or the doctor)", text: $note, axis: .vertical)
                 }
 
+                if item.custom, !skipped {
+                    HealthNextDoseSection(remind: $remind, date: $nextDate, after: unknownDate ? Date() : date)
+                }
+
                 if item.repeats, !item.records.isEmpty {
                     Section("Earlier") {
                         ForEach(item.records) { record in
@@ -62,6 +75,9 @@ struct HealthRecordSheet: View {
                                 Text(record.day.map { HealthText.date($0) } ?? String(localized: "Date unknown"))
                                 if !record.note.isEmpty {
                                     Text(record.note).foregroundStyle(.secondary)
+                                }
+                                if let next = record.next, record.id == item.latest?.id {
+                                    Text("next \(HealthText.date(next))").foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 if record.status == .skipped { Text("Skipped").foregroundStyle(.secondary) }
@@ -126,7 +142,10 @@ struct HealthRecordSheet: View {
         let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
         perform {
             defer { saving = false }
-            let input = HealthRecordInput(code: item.code, day: day, status: status.rawValue, note: text)
+            let next = item.custom && !skipped
+                ? HealthNextDoseSection.next(remind: remind, date: nextDate, after: day)
+                : nil
+            let input = HealthRecordInput(code: item.code, day: day, status: status.rawValue, note: text, next: next)
             if let existing {
                 try await store.update(family, record: existing.id, input)
             } else {

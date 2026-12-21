@@ -36,6 +36,7 @@ const item = (over: Partial<ItemState>): ItemState => ({
   until: "2027-05-10",
   repeats: false,
   optional: false,
+  custom: false,
   records: [],
   ...over,
 });
@@ -124,6 +125,19 @@ describe("healthNotifications", () => {
     expect(push.received(2).map((p) => p.title)).toEqual(["Your vaccination: Flu"]);
   });
 
+  it("tells about a vaccination added by hand when its next dose is due, birthday or not", async () => {
+    const leo = addPerson(db, { id: annaId }, familyId, { name: "Leo" }, NOW).person;
+    db.insert(healthRecords)
+      .values({ id: "r1", familyId, memberPersonId: leo.id, code: "other:FSME", day: "2023-10-01", status: "done", nextDay: "2026-10-01", createdAt: NOW, updatedAt: NOW })
+      .run();
+    expect(await healthNotifications(db, at("2026-09-30"), { push: push.client, hour: 7 })).toEqual([]);
+    expect(await healthNotifications(db, at("2026-10-02"), { push: push.client, hour: 7 })).toEqual([
+      { familyId, memberId: leo.id, code: "other:FSME", kind: "open", userIds: [annaId] },
+    ]);
+    expect(push.received(1)).toEqual([expect.objectContaining({ title: "FSME for Leo", body: "Due now" })]);
+    expect(await healthNotifications(db, at("2026-10-03"), { push: push.client, hour: 7 })).toEqual([]);
+  });
+
   it("speaks to a child with an account, and tells the editors about them", async () => {
     const tomId = makeUser(db, { name: "Tom" }).id;
     db.insert(familyMembers).values({ familyId, userId: tomId, role: "viewer", color: "red", joinedAt: NOW }).run();
@@ -192,18 +206,27 @@ describe("POST /health/scan and the tools", () => {
     const res = await scan({ memberId: mia.id, pages: [JPEG] });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     // u99 is no code, td and flu aren't a child's; the second U2 is the same check-up; an
-    // unreadable date stays a suggestion without one.
+    // unreadable date stays a suggestion without one. A vaccination the schedule doesn't have
+    // comes as one added by hand, once per day whatever its spelling; one without a name doesn't.
+    const tbe = { code: "other:Tick-borne encephalitis", title: "Tick-borne encephalitis", note: "Encepur", known: false };
     expect(res.data).toEqual({
       ai: true,
       items: [
         { code: "vac-2m", title: "Vaccinations at 2 months", day: null, note: "Vaxelis", known: false },
         { code: "u1", title: "U1", day: "2025-02-10", note: "", known: true },
         { code: "u2", title: "U2", day: "2025-02-14", note: "Stempel Dr. Weiß", known: false },
+        { ...tbe, day: "2026-03-17" },
       ],
     });
+    // Recorded (in another spelling), it's known.
+    await t.call("POST", `${t.f}/health/records?today=${TODAY}`, { memberId: mia.id, records: [{ code: "other", name: "TICK-BORNE encephalitis", day: "2026-03-17" }] });
+    expect((await scan({ memberId: mia.id, pages: [JPEG] })).data.items[3]).toEqual({ ...tbe, day: "2026-03-17", known: true });
     // A grown-up's booklet: tetanus counts, the future flu shot doesn't.
     const own = await scan({ memberId: t.editor.id, pages: [JPEG] });
-    expect(own.data.items).toEqual([{ code: "td", title: "Tetanus / diphtheria", day: "2019-05-03", note: "Boostrix", known: false }]);
+    expect(own.data.items).toEqual([
+      { ...tbe, day: "1986-05-06" },
+      { code: "td", title: "Tetanus / diphtheria", day: "2019-05-03", note: "Boostrix", known: false },
+    ]);
     // A viewer only for themselves.
     expect((await t.view("POST", `${t.f}/health/scan`, { memberId: mia.id, pages: [JPEG] })).status).toBe(404);
   });
@@ -234,6 +257,23 @@ describe("POST /health/scan and the tools", () => {
     expect(removed.change.summary).toBe("Removed a check-up / vaccination record of Mia");
     expect(t.db.select().from(healthRecords).all()).toEqual([]);
     await undo(removed.change);
+    expect(t.db.select().from(healthRecords).all()).toHaveLength(1);
+
+    // A vaccination the schedule doesn't have: "other" with a name, each dose a record.
+    const fsme = await tool("record_health", { member: "Mia", records: [{ code: "other", name: "FSME", day: "2026-04-01" }, { code: "other", name: "fsme", day: "2026-05-01", note: "Encepur" }] });
+    expect(fsme.ok, JSON.stringify(fsme.result)).toBe(true);
+    expect(fsme.result.records.map((r: { code: string }) => r.code)).toEqual(["other:FSME", "other:fsme"]);
+    const listed = (await tool("get_health", { member: "Mia" })).result.members[0].items.find((i: { custom?: boolean }) => i.custom);
+    expect(listed).toMatchObject({ code: "other:fsme", title: "fsme", status: "done", records: [{ day: "2026-05-01" }, { day: "2026-04-01" }] });
+    expect((await tool("record_health", { member: "Mia", records: [{ code: "other" }] })).ok).toBe(false);
+    // The next dose: due from then on; a schedule's code takes none.
+    const booster = await tool("record_health", { member: "Mia", records: [{ code: "other", name: "FSME", day: "2026-06-01", next: "2026-10-01" }] });
+    expect(booster.result.records[0]).toMatchObject({ code: "other:FSME", next: "2026-10-01" });
+    const due = (await tool("get_health", { member: "Mia" })).result.members[0].items.find((i: { custom?: boolean }) => i.custom);
+    expect(due).toMatchObject({ status: "due", from: "2026-10-01" });
+    await undo(booster.change);
+    expect((await tool("record_health", { member: "Mia", records: [{ code: "u7", next: "2027-01-01" }] })).result.error).toBe("next is only for vaccinations added by hand");
+    await undo(fsme.change);
     expect(t.db.select().from(healthRecords).all()).toHaveLength(1);
 
     expect((await tool("record_health", { member: "Nobody", records: [{ code: "u7" }] })).ok).toBe(false);

@@ -123,7 +123,12 @@ or tap to pick the date (or *Date unknown*), mark it skipped or add a note; *Fin
 Appointment* asks the assistant to start an appointment search. A member's page lists their
 check-ups and vaccinations. Windows that closed before anyone recorded them show quietly as *Not
 recorded*, never as overdue: **All Done** marks them all at once, or **Scan Booklet** photographs
-the vaccination booklet or U-Heft and lets the family's AI read the dates, to tick and save. A
+the vaccination booklet or U-Heft and lets the family's AI read the dates, to tick and save.
+**Add Vaccination** records one the schedule doesn't have (FSME, hepatitis, travel vaccines …):
+its name, when and a note; each dose is added on its own and they're listed under its name, also
+for a member without a birthday. Switch on *Remind of the Next Dose* and pick the day (or an
+interval: in 1, 3, 5 years …): from then it's due with a notification, and *Done Today* sets the
+following one after the same interval. A
 notification comes when something becomes due and four weeks before a check-up's window closes:
 grown-ups with an account get their own (and only they: "Your vaccination: Flu"), the editors those of the children and of
 the people without an account. Editors see everyone, a viewer only themselves. The booklets and your doctor decide; Ohana

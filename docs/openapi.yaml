@@ -176,8 +176,12 @@ tags:
       every 10 years, flu and COVID-19 each autumn from 60, pneumococcal and shingles from 60, RSV
       from 75). Editors see and record everyone's, a viewer only their own. The family's editors
       get a push notification on their devices when a window opens and when a check-up's closes
-      in four weeks without a record (from `NOTIFY_HOUR`, server time). The booklets (Impfpass,
-      U-Heft) are what counts; this only reminds.
+      in four weeks without a record (from `NOTIFY_HOUR`, server time). Vaccinations the schedule
+      doesn't have (travel vaccines, tick-borne encephalitis …) are added by hand: code `other`
+      with a `name` (stored as `other:<name>`), one record per dose, listed after the schedule's
+      items with `custom: true`; a record's `next` says when the next dose is due, and from that
+      day the item is due (and its push comes); a member without a birthday has only those. The
+      booklets (Impfpass, U-Heft) are what counts; this only reminds.
   - name: Assistant
     description: The AI assistant's chats and agent instructions (module `assistant`).
   - name: AI settings
@@ -2937,7 +2941,8 @@ paths:
       description: >-
         A check-up or a child's vaccination visit is recorded once: a new record replaces its
         earlier one (answered in `replaced`). Tetanus, flu and COVID-19 get a record each time
-        (the same day twice is one). With `id` a record is put back with that id (how the
+        (the same day twice is one), and so does a vaccination added by hand (code `other` with
+        `name`, or `other:<name>`; names differing only in case are one vaccination). With `id` a record is put back with that id (how the
         assistant's undo restores one). Editors for anyone, a viewer for themselves.
       x-ohana-role: viewer
       parameters:
@@ -3080,7 +3085,8 @@ paths:
       description: >-
         Photos of a vaccination booklet (Impfpass) or a check-up booklet (U-Heft) go to the
         family's AI (one completion, up to 2 minutes); the answer is a list of suggestions to
-        confirm, nothing is saved. Codes that aren't of the member's age, dates in the future or
+        confirm, nothing is saved. A vaccination the schedule doesn't have comes as one added by
+        hand (`other:<name>`, its name as `title`). Codes that aren't of the member's age, dates in the future or
         before the birth are left out; an unreadable date is null. `known`: recorded like this
         already. Without the family's AI (or with the assistant off) `ai` is false.
       x-ohana-role: viewer
@@ -8787,9 +8793,9 @@ components:
             unknown: {type: integer}
     HealthItem:
       type: object
-      required: [code, kind, title, detail, vaccines, notAlwaysPaid, status, from, to, until, repeats, optional, records]
+      required: [code, kind, title, detail, vaccines, notAlwaysPaid, status, from, to, until, repeats, optional, custom, records]
       properties:
-        code: {type: string, description: "The schedule's code: u1 … u11, u7a, j1, j2, rsv-infant, vac-6w, vac-2m, vac-4m, vac-11m, vac-12m, vac-15m, vac-5y, vac-9y, hpv-1, hpv-2, td, flu, covid, pneumo, shingles-1, shingles-2, rsv."}
+        code: {type: string, description: "The schedule's code: u1 … u11, u7a, j1, j2, rsv-infant, vac-6w, vac-2m, vac-4m, vac-11m, vac-12m, vac-15m, vac-5y, vac-9y, hpv-1, hpv-2, td, flu, covid, pneumo, shingles-1, shingles-2, rsv; or `other:<name>` for a vaccination added by hand (the newest record's spelling)."}
         kind: {type: string, enum: [checkup, vaccination]}
         title: {type: string}
         detail: {type: string}
@@ -8811,6 +8817,7 @@ components:
         until: {type: [string, "null"], format: date, description: "The window's last day (its tolerance)."}
         repeats: {type: boolean}
         optional: {type: boolean, description: "Not recommended at this age but can be had (flu, COVID-19 before 60); due and notified only for someone who has it regularly."}
+        custom: {type: boolean, description: "A vaccination added by hand: title is its name, status its newest record's (done or skipped), `from` that record's `next`: due (and notified) from that day on, never without one."}
         records:
           type: array
           description: Newest first.
@@ -8822,6 +8829,7 @@ components:
               day: {type: [string, "null"], format: date}
               status: {type: string, enum: [done, skipped]}
               note: {type: string}
+              next: {type: [string, "null"], format: date}
     HealthRecord:
       type: object
       required: [id, memberId, code, day, status, note]
@@ -8832,15 +8840,18 @@ components:
         day: {type: [string, "null"], format: date, description: "null: done, the date isn't known."}
         status: {type: string, enum: [done, skipped]}
         note: {type: string}
+        next: {type: [string, "null"], format: date, description: "When the next dose is due (a vaccination added by hand)."}
     HealthRecordInput:
       type: object
       required: [code]
       properties:
         id: {type: string, maxLength: 64}
-        code: {type: string}
+        code: {type: string, description: "A code of the schedule; `other` with `name`, or `other:<name>`, for a vaccination added by hand."}
+        name: {type: string, maxLength: 60, description: "With code `other`: the vaccination (one line, spaces collapsed)."}
         day: {type: [string, "null"], format: date, description: "Not in the future nor before the birthday; null or none: date unknown."}
         status: {type: string, enum: [done, skipped], default: done}
         note: {type: string, maxLength: 200}
+        next: {type: [string, "null"], format: date, description: "Only with a vaccination added by hand: when the next dose is due, after `day` (400 for a code of the schedule)."}
     HealthScanSuggestion:
       type: object
       required: [code, title, day, note, known]

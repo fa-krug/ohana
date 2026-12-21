@@ -12,8 +12,25 @@
 //   without a record for the current period: not due, not told about. Someone who has it
 //   regularly (the newest earlier record is done, from one of the last two seasons) is reminded
 //   like anyone it's recommended for (upcoming, then due); a season recorded as skipped ends it.
+//
+// Vaccinations added by hand (code "other:<name>", schedule.ts) follow the schedule's items, by
+// name: one item per name (case and spacing ignored) with all its doses, done or skipped as its
+// newest record; shown with or without a birthday. When the newest record says when the next
+// dose is due (`next`), that's the item's `from`, and from that day on it's due (and told about
+// like any other); without one it never is.
 
-import { type Lang, type ScheduleItem, SCHEDULE_BY_CODE, addAge, isOptional, itemsFor, seasonOf } from "./schedule";
+import {
+  type Lang,
+  type ScheduleItem,
+  SCHEDULE_BY_CODE,
+  addAge,
+  codeKey,
+  customName,
+  isCustomCode,
+  isOptional,
+  itemsFor,
+  seasonOf,
+} from "./schedule";
 
 export type HealthStatus = "done" | "skipped" | "due" | "upcoming" | "past" | "unknown" | "optional";
 export type RecordStatus = "done" | "skipped";
@@ -25,6 +42,8 @@ export interface HealthRecord {
   day: string | null;
   status: RecordStatus;
   note: string;
+  /** When the next dose is due (a vaccination added by hand), else null. */
+  next: string | null;
   /** The day it was recorded (stands in for a repeating one's unknown date). */
   recorded: string;
 }
@@ -45,6 +64,8 @@ export interface ItemState {
   repeats: boolean;
   /** Not recommended at this age, but can be had (flu, COVID-19 before 60). */
   optional: boolean;
+  /** A vaccination added by hand (code "other:<name>"): not of the schedule. */
+  custom: boolean;
   /** Its records, newest first. */
   records: Omit<HealthRecord, "code" | "recorded">[];
 }
@@ -160,7 +181,8 @@ export function itemState(
     until,
     repeats: !!(item.every || item.seasonal),
     optional,
-    records: records.map(({ id, day, status: s, note }) => ({ id, day, status: s, note })),
+    custom: false,
+    records: records.map(({ id, day, status: s, note, next }) => ({ id, day, status: s, note, next })),
   };
 }
 
@@ -171,12 +193,50 @@ export interface PersonHealth {
   counts: { due: number; past: number; unknown: number };
 }
 
-/** Everything for someone born on `birthday` (null: nothing, the birthday is needed). */
+/** The vaccinations added by hand, one item per name (by `codeKey`), by name. Its code and title
+ *  are the newest record's spelling; due from the newest record's `next` on. */
+export function customItems(records: HealthRecord[], today: string): ItemState[] {
+  const byKey = new Map<string, HealthRecord[]>();
+  for (const r of records) {
+    if (!isCustomCode(r.code)) continue;
+    const key = codeKey(r.code);
+    byKey.set(key, [...(byKey.get(key) ?? []), r]);
+  }
+  return [...byKey.values()]
+    .map((list): ItemState => {
+      const sorted = [...list].sort((a, b) => newestFirst(a, b) || b.recorded.localeCompare(a.recorded));
+      const latest = sorted[0];
+      const next = latest.next;
+      return {
+        code: latest.code,
+        kind: "vaccination",
+        title: customName(latest.code),
+        detail: "",
+        vaccines: [],
+        notAlwaysPaid: false,
+        status: next && today >= next ? "due" : latest.status,
+        ...NO_WINDOW,
+        from: next,
+        repeats: true,
+        optional: false,
+        custom: true,
+        records: sorted.map(({ id, day, status, note, next: n }) => ({ id, day, status, note, next: n })),
+      };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title, "de", { sensitivity: "base" }));
+}
+
+/** Everything for someone born on `birthday`; without one only the vaccinations added by hand
+ *  (the schedule needs the birthday). */
 export function personHealth(birthday: string | null, today: string, records: HealthRecord[], lang: Lang): PersonHealth {
-  if (!birthday) return { items: [], next: null, counts: { due: 0, past: 0, unknown: 0 } };
+  const custom = customItems(records, today);
+  if (!birthday) {
+    const due = custom.filter((i) => i.status === "due").length;
+    return { items: custom, next: nextOf(custom), counts: { due, past: 0, unknown: 0 } };
+  }
   const byCode = new Map<string, HealthRecord[]>();
   for (const r of records) byCode.set(r.code, [...(byCode.get(r.code) ?? []), r]);
-  const items = itemsFor(birthday, today).map((i) => itemState(i, birthday, today, byCode, lang));
+  const items = [...itemsFor(birthday, today).map((i) => itemState(i, birthday, today, byCode, lang)), ...custom];
   const count = (s: HealthStatus) => items.filter((i) => i.status === s).length;
   return { items, next: nextOf(items), counts: { due: count("due"), past: count("past"), unknown: count("unknown") } };
 }

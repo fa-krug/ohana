@@ -1,0 +1,1 @@
+ALTER TABLE `health_records` ADD `next_day` text;

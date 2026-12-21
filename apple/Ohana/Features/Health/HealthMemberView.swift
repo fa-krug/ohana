@@ -5,6 +5,8 @@ import SwiftUI
 /// link): what's due, then the check-ups and the vaccinations in the schedule's order. The
 /// windows that closed without a record are "not recorded", never overdue, and one button marks
 /// them all done; the booklet's pages can be read with the camera instead (`HealthScanSheet`).
+/// Vaccinations the schedule doesn't have are added by hand (`HealthVaccinationSheet`), birthday
+/// or not, and listed after the schedule's.
 struct HealthMemberView: View {
     @Environment(FamilyContext.self) private var family
     @Environment(HealthStore.self) private var store
@@ -12,6 +14,7 @@ struct HealthMemberView: View {
     @State private var editing: HealthEditTarget?
     @State private var markingPast = false
     @State private var scanning = false
+    @State private var adding = false
     @State private var scan: HealthScanReader?
     /// The read under way, cancelled when its sheet is dismissed (`scan` is nil by then).
     @State private var reading: HealthScanReader?
@@ -31,6 +34,13 @@ struct HealthMemberView: View {
         .ohanaBackground(ModuleTint.health)
         .navigationTitle(member?.name ?? String(localized: "Health"))
         .toolbar {
+            if let member, member.canEdit {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add Vaccination", systemImage: "plus") { adding = true }
+                        .help("Add a vaccination that isn’t in the schedule, like a travel vaccine")
+                        .disabled(!store.canChange)
+                }
+            }
             if let member, canScan(member) {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Scan Booklet", systemImage: "doc.viewfinder") { scanning = true }
@@ -40,6 +50,11 @@ struct HealthMemberView: View {
         }
         .sheet(item: $editing) { target in
             HealthRecordSheet(target: target).environment(store)
+        }
+        .sheet(isPresented: $adding) {
+            if let member {
+                HealthVaccinationSheet(member: member).environment(store)
+            }
         }
         .paperScanner(isPresented: $scanning, maxPages: HealthScanPages.maxPages) { images, needsCrop in
             guard let member else { return }
@@ -162,17 +177,25 @@ struct HealthMemberView: View {
             }
         }
         let vaccinations = member.vaccinations.filter { $0.status != .due }
-        if !vaccinations.isEmpty {
+        if !vaccinations.isEmpty || member.canEdit {
             Section {
                 ForEach(vaccinations) { item in row(member, item) }
+                if member.canEdit {
+                    Button("Add Vaccination", systemImage: "plus") { adding = true }
+                        .disabled(!store.canChange)
+                }
                 #if os(macOS)
-                HealthFooter(asOf: store.overview?.asOf ?? "").asRow
+                if member.birthday != nil {
+                    HealthFooter(asOf: store.overview?.asOf ?? "").asRow
+                }
                 #endif
             } header: {
                 Text("Vaccinations")
             } footer: {
                 #if os(iOS)
-                HealthFooter(asOf: store.overview?.asOf ?? "")
+                if member.birthday != nil {
+                    HealthFooter(asOf: store.overview?.asOf ?? "")
+                }
                 #endif
             }
         }
@@ -188,7 +211,7 @@ struct HealthMemberView: View {
         .swipeActions(edge: .leading) {
             if member.canEdit, store.canChange, !item.status.isRecorded || item.repeats {
                 Button("Done Today", systemImage: "checkmark") {
-                    perform { try await store.doneToday(family, member: member.id, code: item.code) }
+                    perform { try await store.doneToday(family, member: member.id, item: item) }
                 }
                 .tint(.green)
             }

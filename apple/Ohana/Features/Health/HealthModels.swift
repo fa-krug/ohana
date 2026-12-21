@@ -126,10 +126,19 @@ nonisolated struct HealthItem: Codable, Hashable, Identifiable, Sendable {
     var repeats: Bool
     /// Not recommended at this age but can be had (flu, COVID-19 before 60).
     var optional: Bool
+    /// A vaccination added by hand (not of the schedule: travel vaccines, FSME …): its title is
+    /// the name, each dose a record; due from its newest record's `next` (its `from`) on.
+    var custom: Bool
     /// Newest first.
     var records: [HealthRecord]
 
     var id: String { code }
+
+    /// The code prefix of a vaccination added by hand ("other:<name>").
+    static let customPrefix = "other:"
+
+    /// The code a vaccination added by hand is recorded under.
+    static func customCode(_ name: String) -> String { customPrefix + name }
 }
 
 nonisolated extension HealthItem {
@@ -146,11 +155,22 @@ nonisolated extension HealthItem {
         until = try? container.decodeIfPresent(Day.self, forKey: .until)
         repeats = try container.decodeIfPresent(Bool.self, forKey: .repeats) ?? false
         optional = try container.decodeIfPresent(Bool.self, forKey: .optional) ?? false
+        custom = try container.decodeIfPresent(Bool.self, forKey: .custom) ?? code.hasPrefix(Self.customPrefix)
         records = try container.decodeIfPresent([HealthRecord].self, forKey: .records) ?? []
     }
 
     /// The record of a check-up or visit recorded once (a repeating one's newest).
     var latest: HealthRecord? { records.first }
+
+    /// A vaccination added by hand given on `day`: its next dose after the same interval as the
+    /// newest record's (whole months when it's that, else days); nil without one.
+    func nextDose(after day: Day) -> Day? {
+        guard custom, let latest, let given = latest.day, let next = latest.next, given < next else { return nil }
+        let parts = Day.calendar.dateComponents([.month, .day], from: given.date, to: next.date)
+        if let months = parts.month, months > 0, parts.day == 0 { return day.adding(months: months) }
+        let days = Day.calendar.dateComponents([.day], from: given.date, to: next.date).day ?? 0
+        return days > 0 ? day.adding(days: days) : nil
+    }
 }
 
 /// A check-up or vaccination someone had (or skipped).
@@ -160,6 +180,8 @@ nonisolated struct HealthRecord: Codable, Hashable, Identifiable, Sendable {
     var day: Day?
     var status: HealthStatus
     var note: String
+    /// When the next dose is due (a vaccination added by hand).
+    var next: Day?
 }
 
 nonisolated extension HealthRecord {
@@ -169,6 +191,7 @@ nonisolated extension HealthRecord {
         day = try? container.decodeIfPresent(Day.self, forKey: .day)
         status = try container.decodeIfPresent(HealthStatus.self, forKey: .status) ?? .done
         note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
+        next = try? container.decodeIfPresent(Day.self, forKey: .next)
     }
 }
 
@@ -184,6 +207,8 @@ nonisolated struct HealthRecordInput: Encodable, Hashable, Sendable {
     var day: Day?
     var status: String = "done"
     var note: String = ""
+    /// When the next dose is due: only a vaccination added by hand has one (sent only for those).
+    var next: Day?
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -191,9 +216,10 @@ nonisolated struct HealthRecordInput: Encodable, Hashable, Sendable {
         try container.encode(day, forKey: .day)
         try container.encode(status, forKey: .status)
         try container.encode(note, forKey: .note)
+        if code.hasPrefix(HealthItem.customPrefix) { try container.encode(next, forKey: .next) }
     }
 
-    private enum CodingKeys: String, CodingKey { case code, day, status, note }
+    private enum CodingKeys: String, CodingKey { case code, day, status, note, next }
 }
 
 /// A suggestion read from a booklet's pages (`POST /health/scan`).
