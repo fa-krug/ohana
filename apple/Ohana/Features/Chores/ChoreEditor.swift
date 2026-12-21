@@ -204,15 +204,6 @@ struct ChoreEditor: View {
                 }
                 .disabled(readOnly)
                 notifySection
-                if let chore, !readOnly {
-                    Section {
-                        Button("Delete Chore", role: .destructive) { confirmDelete = true }
-                    }
-                    .alert(Text("Delete “\(chore.title)”?"), isPresented: $confirmDelete) {
-                        Button("Delete", role: .destructive) { delete(chore) }
-                        Button("Cancel", role: .cancel) {}
-                    }
-                }
             }
             .formStyle(.grouped)
             .readableWidth()
@@ -234,7 +225,14 @@ struct ChoreEditor: View {
                             .disabled(draft.problem != nil)
                             .keyboardShortcut(.defaultAction)
                     }
+                    if chore != nil {
+                        DeleteToolbarItem("Delete Chore") { confirmDelete = true }
+                    }
                 }
+            }
+            .alert(Text("Delete “\(chore?.title ?? "")”?"), isPresented: $confirmDelete) {
+                Button("Delete", role: .destructive) { if let chore { delete(chore) } }
+                Button("Cancel", role: .cancel) {}
             }
         }
         .discardGuard(hasChanges: draft != initial)

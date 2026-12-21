@@ -76,12 +76,6 @@ struct HealthRecordSheet: View {
                     }
                 }
 
-                if existing != nil {
-                    Section {
-                        Button("Remove Record", role: .destructive) { removing = true }
-                    }
-                }
-
                 if item.status == .due, HealthBooking.canBook(family) {
                     Section {
                         Button("Find an Appointment", systemImage: "stethoscope") {
@@ -103,6 +97,9 @@ struct HealthRecordSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .disabled(saving || !store.canChange)
+                }
+                if existing != nil {
+                    DeleteToolbarItem("Remove Record") { removing = true }
                 }
             }
             .alert("Remove this record?", isPresented: $removing) {
