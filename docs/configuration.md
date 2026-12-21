@@ -68,7 +68,9 @@ Before, these were environment variables: `DISABLED_MODULES`, `BACKUP_KEEP`, `BA
 `APPT_RUN_RETENTION_DAYS`, `SCHEDULE_JITTER_PERCENT`, `DOCTOLIB_CONCURRENCY`, `PROFILE_CACHE_TTL_DAYS`.
 At the first start of a server that has them, each one that isn't the default is taken over into the
 settings once (secrets encrypted) and the log says so; from then on the environment's value is
-ignored, and the log warns at every start while it is still set. Take them out of `.env`. Only
+ignored. While one is still set, the log says so at every start: a warning when its value isn't the
+setting in effect (the app's value counts), a note when it is. Take them out of `.env` and the
+compose file. Only
 `restore-s3` still reads `BACKUP_S3_*`, because the settings are in the database it restores.
 
 ## Per family, in the app
