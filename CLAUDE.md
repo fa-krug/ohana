@@ -130,7 +130,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `…/people/{id}/photo` (editors), raw image or multipart `image` (`lib/api/upload.ts`, shared
   with recipe photos; no crop: sharp's attention), `PATCH …/photo {crop}` re-cuts the square from
   the original (409 without one), `DELETE`; replacing / removing a member, person or family deletes
-  the files, accepting a person's invite keeps theirs.
+  the files, accepting a person's invite keeps theirs. The family has one too (`families.photo` /
+  `photo_original` / `photo_crop`, `members/<familyId>/family_<ms>[_original].webp`, `familySlot`): editors
+  `PUT|PATCH|DELETE /household/photo` → `{photo, photoOriginal, photoCrop}`, also in `GET /household`, and
+  `photo` in every `FamilyDto` (`GET /me` `families`). App: Settings → General's big `FamilyBadge`
+  (it shows the photo over the initial) is the control; `Features/Settings/EditablePhoto.swift` is the
+  one photo control (pick, crop, upload, remove) the member page and the family share.
 - **Family REST API** (`lib/api/family-api.ts`, family-planner's `handler.ts`): `http/api.ts`
   runs `createFamilyApi([...routes])` for `/api/v1/families/{id}[/…]`; the first route is
   `handleDisabledModules` (`lib/api/disabled-modules.ts`).
@@ -507,9 +512,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   family's current members, retries with backoff. Nothing but the random domain id is sent.
   Relay tokens have a kind (`alert` | `fileprovider`, sealed in the token, none = alert): a
   `fileprovider` one takes only `{domain}` (push type `fileprovider`, topic `….pushkit.fileprovider`,
-  priority 5), counted apart from alerts. The relay has to be updated before an app that uses a new kind.
+  priority 5), counted apart from alerts. The relay has to be updated before an app that uses a new kind; a relay that refuses file pushes (400) is asked again hourly, said once.
   `relay/` is its own Hono service (stateless, AGPL, image
-  `ghcr.io/fa-krug/ohana-relay`, `.github/workflows/relay.yml`, tests with a fake APNs client;
+  `ghcr.io/fa-krug/ohana-relay`, `.github/workflows/relay.yml`, which also redeploys fa-krug's, tests with a fake APNs client;
   `relay/README.md` has the protocol). App: `Core/Push/` (`PushNotifications`: enable / renew
   at start / mute / test, tap → `AppModel.open`; `PushPayload` + `PushKey`, shared with the
   `OhanaNotificationService(-macOS)` extension targets, which decrypt with the key from the
@@ -690,7 +695,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   the assistant: `files/store.ts` `retagNodes` on every file carrying it, the trash too, in one transaction, documents follow,
   files bumped; renamed onto a tag a file has already, case ignored, it merges; the list's entry, case ignored, renamed, or
   deleted when `to` is listed already / on remove; `kept`: linked folders' documents still carrying it, which only their
-  device changes), `POST /knowledge/tags/color {tag, color}` (`tag-colors.ts`, migration `0053_tag_colors`: `kb_tags.color`,
+  device changes), `POST /knowledge/tags/color {tag, color}` (`tag-colors.ts`, migration `0054_tag_colors`: `kb_tags.color`,
   Finder's palette gray | green | purple | blue | yellow | red | orange, null none; a used tag colored gets an entry; every
   file carrying it, case ignored, bumped; a renamed tag keeps it, merged the target keeps its own or takes it; `listTags`
   answers `color` when set, file items `tagColors {tag: color}` when any; PATCH items / upload `tagColors`: Finder's colors,

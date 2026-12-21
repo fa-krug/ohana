@@ -10,7 +10,8 @@ struct FamilySwitcher: View {
             // the Mac).
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    FamilyBadge(name: app.selectedFamily?.name ?? "", id: app.selectedFamilyID ?? "", size: 30)
+                    FamilyBadge(name: app.selectedFamily?.name ?? "", id: app.selectedFamilyID ?? "",
+                                photo: app.selectedFamily?.photo, size: 30)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption.weight(.semibold))
@@ -129,16 +130,20 @@ private struct FamilyMenu: View {
     }
 }
 
-/// A family's mark: its initial on a color of its own (the same on every device: from its id),
-/// so families tell apart at a glance.
+/// A family's mark: its photo, else its initial on a color of its own (the same on every device:
+/// from its id), so families tell apart at a glance. The initial shows while the photo loads and
+/// when it can't.
 struct FamilyBadge: View {
     let name: String
     let id: String
+    /// The family's photo as the server sends it (`MemberPhoto.path`); nil: the initial.
+    var photo: String?
     @ScaledMetric private var size: CGFloat
 
-    init(name: String, id: String, size: CGFloat = 32) {
+    init(name: String, id: String, photo: String? = nil, size: CGFloat = 32) {
         self.name = name
         self.id = id
+        self.photo = photo
         _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
     }
 
@@ -155,6 +160,14 @@ struct FamilyBadge: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(tint.gradient, in: .circle)
+            .overlay {
+                // Only with a photo: `RemoteImage` needs the app's model in the environment.
+                if let path = MemberPhoto.path(photo) {
+                    RemoteImage(path: path, maxPixelSize: max(64, Int(size * 3))) { Color.clear }
+                        .frame(width: size, height: size)
+                        .clipShape(.circle)
+                }
+            }
             .accessibilityHidden(true)
     }
 }
@@ -199,7 +212,7 @@ struct FamilyRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            FamilyBadge(name: family.name, id: family.id, size: 36)
+            FamilyBadge(name: family.name, id: family.id, photo: family.photo, size: 36)
             VStack(alignment: .leading, spacing: 1) {
                 Text(family.name)
                 Text(family.canEdit

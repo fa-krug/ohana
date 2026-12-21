@@ -10,6 +10,11 @@
 // GET    /search?q=&today=YYYY-MM-DD&limit=    one search across the modules (searchFamily)
 // GET    /household                            everything the settings page shows
 // DELETE /household                            deletes the family (editors; sole member)
+// PUT    /household/photo[?x=&y=&w=&h=]        (editors) the family's photo, as a member's
+//                                              → {photo, photoOriginal, photoCrop}
+// PATCH  /household/photo {crop: {x, y, w, h}}  (editors) a new square from the original → the same
+//                                              (404 no photo, 409 no original)
+// DELETE /household/photo                      (editors) → the same, all null
 // POST   /household/members {email, role}      adds an account by its sign-in name
 // PATCH  /household/members/{userId} {role?, birthday?, color?}
 // DELETE /household/members/{userId}           removes a member (oneself: leave)
@@ -66,12 +71,17 @@ import { createFamily, deleteFamily, type FamilyDto } from "./manage";
 import { addMember, listMembers, removeMember, setMemberBirthday, setMemberColor, setRole } from "./members";
 import { addPerson, listPeople, type PersonDto, removePerson, updatePerson } from "./people";
 import {
+  cropFamilyPhoto,
   cropFromQuery,
   cropMemberPhoto,
   cropPersonPhoto,
+  parsePhotoCrop,
+  type PhotoCrop,
   photoCropSchema,
+  removeFamilyPhoto,
   removeMemberPhoto,
   removePersonPhoto,
+  setFamilyPhoto,
   setMemberPhoto,
   setPersonPhoto,
 } from "./photos";
@@ -93,6 +103,7 @@ export function handleFamilyApp(ctx: Ctx): Promise<Response> | null {
   const sub = rest.slice(1);
   const routes: [string[], Record<string, Handler>][] = [
     [[], { GET: household, DELETE: removeFamily }],
+    [["photo"], { PUT: setFamilyPhotoRoute, PATCH: cropFamilyPhotoRoute, DELETE: removeFamilyPhotoRoute }],
     [["members"], { POST: addMemberRoute }],
     [["members", "*"], { PATCH: updateMember, DELETE: removeMemberRoute }],
     [["members", "*", "photo"], { PUT: setMemberPhotoRoute, PATCH: cropMemberPhotoRoute, DELETE: removeMemberPhotoRoute }],
@@ -154,7 +165,22 @@ async function search(ctx: Ctx): Promise<Response> {
 
 // ---- Household ----
 
-export interface HouseholdDto {
+/** The family's photo as the API answers it. */
+interface FamilyPhotoDto {
+  /** The 512² square's path (/api/images/…), or null. */
+  photo: string | null;
+  /** The upright original's path, or null. */
+  photoOriginal: string | null;
+  photoCrop: PhotoCrop | null;
+}
+
+const familyPhotoOut = (row: { photo: string | null; photoOriginal: string | null; photoCrop: string | null }): FamilyPhotoDto => ({
+  photo: row.photo,
+  photoOriginal: row.photoOriginal,
+  photoCrop: parsePhotoCrop(row.photoCrop),
+});
+
+export interface HouseholdDto extends FamilyPhotoDto {
   name: string;
   role: Role;
   selfId: string;
@@ -174,6 +200,7 @@ function householdOf(ctx: Ctx, user: User, familyId: string, role: Role): Househ
   const row = db.select().from(families).where(eq(families.id, familyId)).get()!;
   return {
     name: row.name,
+    ...familyPhotoOut(row),
     role,
     selfId: user.id,
     members: listMembers(db, actor, familyId),
@@ -203,6 +230,38 @@ const removeFamily: Handler = async (ctx) => {
   const { user, familyId } = await member(ctx, "edit");
   deleteFamily(ctx.db, { id: user.id }, familyId);
   return json({ ok: true });
+};
+
+// ---- The family's photo ----
+
+function familyPhotoOf(ctx: Ctx, familyId: string): FamilyPhotoDto {
+  const row = ctx.db
+    .select({ photo: families.photo, photoOriginal: families.photoOriginal, photoCrop: families.photoCrop })
+    .from(families)
+    .where(eq(families.id, familyId))
+    .get();
+  if (!row) throw new HttpError(404, "Family not found.");
+  return familyPhotoOut(row);
+}
+
+const setFamilyPhotoRoute: Handler = async (ctx) => {
+  const { user, familyId } = await member(ctx, "edit");
+  const crop = cropFromQuery(ctx.url.searchParams);
+  await setFamilyPhoto(ctx.db, { id: user.id }, familyId, await uploadedImage(ctx.req), ctx.now, crop);
+  return json(familyPhotoOf(ctx, familyId));
+};
+
+const cropFamilyPhotoRoute: Handler = async (ctx) => {
+  const { user, familyId } = await member(ctx, "edit");
+  const { crop } = photoCropBody.parse(await readBody(ctx.req));
+  await cropFamilyPhoto(ctx.db, { id: user.id }, familyId, crop, ctx.now);
+  return json(familyPhotoOf(ctx, familyId));
+};
+
+const removeFamilyPhotoRoute: Handler = async (ctx) => {
+  const { user, familyId } = await member(ctx, "edit");
+  removeFamilyPhoto(ctx.db, { id: user.id }, familyId);
+  return json(familyPhotoOf(ctx, familyId));
 };
 
 // ---- Members ----
@@ -415,5 +474,5 @@ export function createFamilyForUser(
   const { name } = familyNameSchema.parse(body);
   const lang = pickLocale([user.preferredLanguage, acceptLanguage?.split(",")[0]]);
   const family = createFamily(db, { name, editorId: user.id, lang }, now);
-  return { id: family.id, name: family.name, role: "editor", memberCount: 1 };
+  return { id: family.id, name: family.name, role: "editor", memberCount: 1, photo: null };
 }

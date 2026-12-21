@@ -1,14 +1,14 @@
 // Documents and photos that aren't on the server's disk although the database has them: a damaged card,
 // a folder deleted by hand, a disk that isn't mounted. The bucket then may hold the last copy: it is
 // never deleted there (backup.ts), and fetched back from here: a document checked against its SHA-256,
-// a photo (recipes', members') against the size it had when it was sent.
+// a photo (recipes', members', families') against the size it had when it was sent.
 
 import { renameSync, statSync } from "node:fs";
 import { lstat, readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { eq, isNotNull } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { backupObjects, familyMembers, familyPeople, recipes } from "@/lib/db/schema";
+import { backupObjects, families, familyMembers, familyPeople, recipes } from "@/lib/db/schema";
 import { FILES_DIR, discardTemp, isNeeded, neededContents, placeBlob, receive, receiveInto, syncFolder } from "@/lib/knowledge/files/blobs";
 import { type S3Client, S3Error } from "./client";
 import type { BackupS3Config } from "./config";
@@ -26,6 +26,8 @@ const PHOTOS = [
   [familyMembers, familyMembers.photoOriginal],
   [familyPeople, familyPeople.photo],
   [familyPeople, familyPeople.photoOriginal],
+  [families, families.photo],
+  [families, families.photoOriginal],
 ] as const;
 
 /** Everything under MEDIA_ROOT the database refers to, with its size (null for a photo: the database

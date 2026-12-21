@@ -1477,6 +1477,74 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/household/photo:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    put:
+      tags: [Household]
+      operationId: setFamilyPhoto
+      summary: Upload the family's photo (JPEG, PNG or WebP, max. 5 MB)
+      description: >-
+        As a member's photo: the raw image as the body (with its `Content-Type`), or
+        `multipart/form-data` with a file field `image`. The server keeps the original
+        (`photoOriginal`, upright, at most 2048×2048, WebP) and cuts the 512×512 WebP `photo` at
+        the query's crop (`x`, `y`, `w`, `h`, all four, stored as `photoCrop`) or, without one,
+        where sharp's attention strategy finds what matters. It replaces the photo before (both
+        files). Editors only.
+      x-ohana-role: editor
+      parameters:
+        - $ref: "#/components/parameters/PhotoCropX"
+        - $ref: "#/components/parameters/PhotoCropY"
+        - $ref: "#/components/parameters/PhotoCropW"
+        - $ref: "#/components/parameters/PhotoCropH"
+      requestBody: {$ref: "#/components/requestBodies/PhotoUpload"}
+      responses:
+        "200":
+          description: The family's new photo.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FamilyPhoto"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [Household]
+      operationId: cropFamilyPhoto
+      summary: Choose a new crop of the family's photo
+      description: >-
+        Cuts a new 512×512 `photo` (a new path; the square before is deleted) from the kept
+        `photoOriginal` and stores the crop. Editors only. 404 "No photo." without a photo; 409
+        "This photo can't be adjusted." without an original; a crop outside the picture: 400
+        "Invalid crop.".
+      x-ohana-role: editor
+      requestBody: {$ref: "#/components/requestBodies/PhotoCropChange"}
+      responses:
+        "200":
+          description: The family's photo with the new `photo` and `photoCrop`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FamilyPhoto"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    delete:
+      tags: [Household]
+      operationId: removeFamilyPhoto
+      summary: Remove the family's photo
+      description: Deletes the photo and its original. Editors only.
+      x-ohana-role: editor
+      responses:
+        "200":
+          description: "`photo`, `photoOriginal` and `photoCrop` null."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/FamilyPhoto"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /api/v1/families/{familyId}/household/members/{userId}/photo:
     parameters:
       - $ref: "#/components/parameters/FamilyId"
@@ -8148,12 +8216,15 @@ components:
     FamilySummary:
       type: object
       description: A family as the user's family list shows it.
-      required: [id, name, role, memberCount]
+      required: [id, name, role, memberCount, photo]
       properties:
         id: {type: string}
         name: {type: string}
         role: {$ref: "#/components/schemas/Role"}
         memberCount: {type: integer}
+        photo:
+          type: [string, "null"]
+          description: The family's photo (the 512×512 square), a path for `/api/images/{photo}`; null without one.
     FamilyNameInput:
       type: object
       required: [name]
@@ -9585,11 +9656,37 @@ components:
         address: {type: [string, "null"]}
         lat: {type: [number, "null"]}
         lng: {type: [number, "null"]}
+    FamilyPhoto:
+      type: object
+      description: The family's photo (`PUT|PATCH|DELETE …/household/photo`, and in the household).
+      required: [photo, photoOriginal, photoCrop]
+      properties:
+        photo:
+          type: [string, "null"]
+          description: >-
+            A path to load from `/api/images/{photo}` (a 512×512 WebP, a new path per upload or
+            crop); null without one.
+          example: members/7f3c…/family_1730000000000.webp
+        photoOriginal: {$ref: "#/components/schemas/PhotoOriginal"}
+        photoCrop:
+          description: The photo's crop of `photoOriginal`; null for sharp's pick or without a photo.
+          oneOf:
+            - {$ref: "#/components/schemas/PhotoCrop"}
+            - {type: "null"}
     Household:
       type: object
-      required: [name, role, selfId, members, people, invites, home, channels, events]
+      required: [name, photo, photoOriginal, photoCrop, role, selfId, members, people, invites, home, channels, events]
       properties:
         name: {type: string}
+        photo:
+          type: [string, "null"]
+          description: The family's photo (see `FamilyPhoto`); null without one.
+        photoOriginal: {$ref: "#/components/schemas/PhotoOriginal"}
+        photoCrop:
+          description: The family photo's crop of `photoOriginal`; null for sharp's pick or without a photo.
+          oneOf:
+            - {$ref: "#/components/schemas/PhotoCrop"}
+            - {type: "null"}
         role: {$ref: "#/components/schemas/Role"}
         selfId: {type: string, description: "The caller's user id."}
         members:

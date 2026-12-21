@@ -1,11 +1,11 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { familyMembers, familyPeople, recipes } from "@/lib/db/schema";
+import { families, familyMembers, familyPeople, recipes } from "@/lib/db/schema";
 import { getRole } from "@/lib/families/roles";
 import { readImage } from "./storage";
 
-/** The family an image under MEDIA_ROOT belongs to: a recipe's photo, a member's or a
- *  person's photo or its original (lib/families/photos.ts); null when nothing refers to it. */
+/** The family an image under MEDIA_ROOT belongs to: a recipe's photo, a member's, a
+ *  person's or the family's photo or its original (lib/families/photos.ts); null when nothing refers to it. */
 function ownerFamily(db: Db, relative: string): string | null {
   if (!relative) return null;
   return (
@@ -24,6 +24,8 @@ function ownerFamily(db: Db, relative: string): string | null {
       .from(familyPeople)
       .where(eq(familyPeople.photoOriginal, relative))
       .get()?.familyId ??
+    db.select({ id: families.id }).from(families).where(eq(families.photo, relative)).get()?.id ??
+    db.select({ id: families.id }).from(families).where(eq(families.photoOriginal, relative)).get()?.id ??
     null
   );
 }

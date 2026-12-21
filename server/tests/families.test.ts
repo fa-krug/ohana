@@ -20,7 +20,7 @@ describe("families", () => {
     const f = createFamily(db, { name: "  Krug  ", editorId: u.id }, NOW);
     expect(f.name).toBe("Krug");
     expect(getRole(db, f.id, u.id)).toBe("editor");
-    expect(listFamiliesOf(db, u.id)).toEqual([{ id: f.id, name: "Krug", role: "editor", memberCount: 1 }]);
+    expect(listFamiliesOf(db, u.id)).toEqual([{ id: f.id, name: "Krug", role: "editor", memberCount: 1, photo: null }]);
     expect(db.select().from(users).where(eq(users.id, u.id)).get()!.lastFamilyId).toBe(f.id);
     expect(() => createFamily(db, { name: " " }, NOW)).toThrow(/name/);
   });

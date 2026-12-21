@@ -1,5 +1,6 @@
 // The members' photos: one per account in a family (family_members.photo) and per person
-// without an account (family_people.photo). Each upload keeps two WebPs under MEDIA_ROOT, a new
+// without an account (family_people.photo), and the family's own photo (families.photo, files
+// members/<familyId>/family_<ms>[_original].webp, editors only). Each upload keeps two WebPs under MEDIA_ROOT, a new
 // name per upload or crop (so they can be cached for good):
 //   - the original, turned upright as its EXIF says and at most 2048×2048
 //     (members/<familyId>/<userId or personId>_<ms>_original.webp, `photo_original`), and
@@ -15,7 +16,7 @@ import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { z } from "zod";
 import type { Db } from "@/lib/db";
-import { familyMembers, familyPeople } from "@/lib/db/schema";
+import { families, familyMembers, familyPeople } from "@/lib/db/schema";
 import { AuthError } from "@/lib/auth/errors";
 import { deleteImageFile, readImage, resolveMediaPath, writeMediaFile } from "@/lib/meals/images/storage";
 import { type Actor, requireRole } from "./roles";
@@ -170,7 +171,7 @@ interface PhotoSlot {
   write(row: PhotoRow): void;
 }
 
-const photoColumns = (t: typeof familyMembers | typeof familyPeople) => ({
+const photoColumns = (t: typeof familyMembers | typeof familyPeople | typeof families) => ({
   photo: t.photo,
   photoOriginal: t.photoOriginal,
   photoCrop: t.photoCrop,
@@ -204,6 +205,23 @@ function personSlot(db: Db, familyId: string, personId: string): PhotoSlot {
     },
     write(row) {
       db.update(familyPeople).set(row).where(where).run();
+    },
+  };
+}
+
+/** The family's own photo (files named family_<ms>…, in the family's photo folder). */
+function familySlot(db: Db, familyId: string): PhotoSlot {
+  const where = eq(families.id, familyId);
+  return {
+    familyId,
+    ownerId: "family",
+    read() {
+      const row = db.select(photoColumns(families)).from(families).where(where).get();
+      if (!row) throw new AuthError(404, "Family not found.");
+      return row;
+    },
+    write(row) {
+      db.update(families).set(row).where(where).run();
     },
   };
 }
@@ -335,4 +353,36 @@ export async function cropPersonPhoto(
 /** Removes the photo of someone without an account; editors only. */
 export function removePersonPhoto(db: Db, actor: Actor, familyId: string, personId: string): void {
   remove(personAccess(db, actor, familyId, personId));
+}
+
+/** Only editors change the family's photo. */
+function familyAccess(db: Db, actor: Actor, familyId: string): PhotoSlot {
+  requireRole(db, actor, familyId, "editor");
+  const slot = familySlot(db, familyId);
+  slot.read();
+  return slot;
+}
+
+/** The family's photo (replacing the one before), cut where `crop` says or where sharp finds
+ *  what matters; editors only. */
+export async function setFamilyPhoto(
+  db: Db,
+  actor: Actor,
+  familyId: string,
+  input: Buffer,
+  now: Date,
+  crop: PhotoCrop | null = null,
+): Promise<void> {
+  await upload(familyAccess(db, actor, familyId), input, crop, now);
+}
+
+/** A new crop of the family's photo, from its original (404 without a photo, 409 without an
+ *  original); editors only. */
+export async function cropFamilyPhoto(db: Db, actor: Actor, familyId: string, crop: PhotoCrop, now: Date): Promise<void> {
+  await recrop(familyAccess(db, actor, familyId), crop, now);
+}
+
+/** Removes the family's photo (square and original); editors only. */
+export function removeFamilyPhoto(db: Db, actor: Actor, familyId: string): void {
+  remove(familyAccess(db, actor, familyId));
 }

@@ -6,8 +6,9 @@ name: Relay
 #   :latest   the newest state of main
 #   :main     the same (fa-krug's relay runs it)
 #   :sha-<7>  that exact commit, for pinning or going back
-# No deploy job: the Arcane project `ohana-relay` (relay/docker-compose.production.yml) is
-# redeployed by hand for now. Forks build and test, and push to their own GHCR.
+# Then fa-krug's relay (the Arcane project `ohana-relay`, relay/docker-compose.production.yml)
+# redeploys, as the server does (ci.yml): servers send what the relay in main takes, so it must
+# not stay behind. Forks build and test, push to their own GHCR, and never deploy.
 on:
   push:
     branches: [main]
@@ -153,3 +154,37 @@ jobs:
             if [ -z "$tag" ]; then continue; fi
             docker buildx imagetools create -t "$tag" "$tag-linux-amd64" "$tag-linux-arm64"
           done
+
+  deploy:
+    name: Deploy to Arcane
+    runs-on: ubuntu-latest
+    needs: [publish-manifest]
+    # Only fa-krug's own relay, only from main.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'fa-krug/ohana'
+    # The same federated credential as ci.yml's deploy (GitHub OIDC → short-lived Arcane token).
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: getarcaneapp/setup-cli@v1
+        with:
+          version: 3.1.1
+      - name: Redeploy Arcane project
+        env:
+          ARCANE_URL: https://arcane.fa-krug.de
+          PROJECT: ohana-relay
+        run: |
+          set -euo pipefail
+          arcane-cli config set server-url "$ARCANE_URL"
+          # </dev/null: see ci.yml (the CLI would read a token from the non-TTY stdin).
+          eval "$(arcane-cli auth federated --audience "$ARCANE_URL" --export </dev/null)"
+          echo "::add-mask::$ARCANE_TOKEN"
+          arcane-cli projects redeploy "$PROJECT"
+          arcane-cli projects get "$PROJECT"
+      - name: Wait for the relay
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 10 https://ohana-push.fa-krug.de/health >/dev/null; then echo "Relay up"; exit 0; fi
+            echo "Waiting for the relay"
+            sleep 10
+          done
+          echo "The relay didn't come back" >&2
+          exit 1

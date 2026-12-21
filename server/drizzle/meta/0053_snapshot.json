@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9d1cfaf4-9e80-4eb3-9344-f66e410d0eb5",
+  "id": "9c8e4f06-0202-40a6-ad9e-5ba2bd48fc78",
   "prevId": "9ffabeb9-8951-4622-9271-389ff3e9ba1c",
   "tables": {
     "auth_tokens": {
@@ -473,6 +473,27 @@
         "home_lng": {
           "name": "home_lng",
           "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "photo": {
+          "name": "photo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "photo_original": {
+          "name": "photo_original",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "photo_crop": {
+          "name": "photo_crop",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -7085,13 +7106,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "color": {
-          "name": "color",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "created_at": {
