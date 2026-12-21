@@ -24,6 +24,8 @@ nonisolated struct FamilySummary: Codable, Hashable, Identifiable, Sendable {
     let name: String
     let role: FamilyRole
     let memberCount: Int
+    /// The family's photo (`MemberPhoto.path`), shown in its badge; nil: none, or an older server.
+    var photo: String?
 
     var canEdit: Bool { role == .editor }
 }

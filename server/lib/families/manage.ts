@@ -21,6 +21,8 @@ export interface FamilyDto {
   name: string;
   role: Role;
   memberCount: number;
+  /** The family's photo (the 512² square's path for /api/images/…), or null. */
+  photo: string | null;
 }
 
 function cleanName(name: string): string {
@@ -75,7 +77,13 @@ export function listFamiliesOf(db: Db, userId: string): FamilyDto[] {
     .groupBy(familyMembers.familyId)
     .as("counts");
   return db
-    .select({ id: families.id, name: families.name, role: familyMembers.role, memberCount: counts.n })
+    .select({
+      id: families.id,
+      name: families.name,
+      role: familyMembers.role,
+      memberCount: counts.n,
+      photo: families.photo,
+    })
     .from(familyMembers)
     .innerJoin(families, eq(families.id, familyMembers.familyId))
     .innerJoin(counts, eq(counts.familyId, families.id))
