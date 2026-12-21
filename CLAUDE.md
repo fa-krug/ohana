@@ -507,9 +507,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   family's current members, retries with backoff. Nothing but the random domain id is sent.
   Relay tokens have a kind (`alert` | `fileprovider`, sealed in the token, none = alert): a
   `fileprovider` one takes only `{domain}` (push type `fileprovider`, topic `….pushkit.fileprovider`,
-  priority 5), counted apart from alerts. The relay has to be updated before an app that uses a new kind.
+  priority 5), counted apart from alerts. The relay has to be updated before an app that uses a new kind; a relay that refuses file pushes (400) is asked again hourly, said once.
   `relay/` is its own Hono service (stateless, AGPL, image
-  `ghcr.io/fa-krug/ohana-relay`, `.github/workflows/relay.yml`, tests with a fake APNs client;
+  `ghcr.io/fa-krug/ohana-relay`, `.github/workflows/relay.yml`, which also redeploys fa-krug's, tests with a fake APNs client;
   `relay/README.md` has the protocol). App: `Core/Push/` (`PushNotifications`: enable / renew
   at start / mute / test, tap → `AppModel.open`; `PushPayload` + `PushKey`, shared with the
   `OhanaNotificationService(-macOS)` extension targets, which decrypt with the key from the

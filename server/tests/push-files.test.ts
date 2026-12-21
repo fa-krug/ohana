@@ -10,7 +10,7 @@ import type { Db } from "@/lib/db";
 import { familyMembers, kbFilesState, pushDevices, pushFileDevices, pushFileDomains } from "@/lib/db/schema";
 import { DEFAULT_PUSH_RELAY_URL } from "@/lib/push/config";
 import { registerFileDevice } from "@/lib/push/file-devices";
-import { FilesPushRunner, MAX_WAIT_MS, QUIET_MS, RETRY_MS } from "@/lib/push/files";
+import { FilesPushRunner, MAX_RETRY_MS, MAX_WAIT_MS, QUIET_MS, RETRY_MS } from "@/lib/push/files";
 import { fetchRelay, type RelayFilesClient, type RelayFilesMessage, type RelayResult } from "@/lib/push/relay";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeHousehold } from "@/lib/test/factories";
@@ -305,6 +305,35 @@ describe("FilesPushRunner", () => {
     expect(domains()[0].pushed).toBe("");
   });
 
+  it("asks a relay that doesn't take file pushes again only after an hour, saying so once", async () => {
+    addDevice(editorId, 1);
+    addDevice(viewerId, 2);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    answer = () => ({ status: "unsupported" });
+    change(1);
+    await after(0);
+    expect(await after(QUIET_MS)).toBe(true);
+    expect(domains().map((d) => d.pushed)).toEqual(["", ""]);
+    expect(devices()).toHaveLength(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain("doesn't take file pushes");
+
+    change(2);
+    expect(await after(MAX_RETRY_MS - 1)).toBe(false);
+    expect(sent).toHaveLength(1);
+    await after(1);
+    expect(await after(QUIET_MS)).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    answer = () => ({ status: "ok" });
+    await after(MAX_RETRY_MS);
+    expect(await after(QUIET_MS)).toBe(true);
+    expect(domains().map((d) => d.pushed)).toEqual(["e.2", "e.2"]);
+    expect(sent).toHaveLength(3);
+    warn.mockRestore();
+  });
+
   it("does nothing with push or the module off, or once stopped", async () => {
     addDevice(editorId, 1);
     change(1);
@@ -324,6 +353,21 @@ describe("FilesPushRunner", () => {
 });
 
 describe("the relay client", () => {
+  it("takes a 400 to file pushes as a relay that doesn't know them, not to alerts", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Expected {messages: [{relayToken, payload}]}" }, { status: 400 })));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const files = [{ relayToken: "r1.a", domain: "dom-1" }, { relayToken: "r1.b", domain: "dom-2" }];
+    expect(await fetchRelay.sendFiles("https://push.example", files)).toEqual([
+      { status: "unsupported" },
+      { status: "unsupported" },
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(await fetchRelay.send("https://push.example", [{ relayToken: "r1.a", payload: "AAAA" }])).toEqual([
+      { status: "error" },
+    ]);
+    warn.mockRestore();
+  });
+
   it("posts {relayToken, domain}", async () => {
     const fetchMock = vi.fn(async () => Response.json({ results: [{ status: "limited", retryAfter: 5 }] }));
     vi.stubGlobal("fetch", fetchMock);

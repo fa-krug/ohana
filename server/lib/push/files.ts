@@ -9,6 +9,8 @@
 // Who is told: the devices of the family's current members, the one that made the change included.
 // The push holds nothing but the domain's random id (relay/README.md). A device the relay says is
 // gone (or whose token it doesn't know) is forgotten: the app registers again at its next start.
+// A relay older than file pushes (it refuses them) is asked again only after MAX_RETRY_MS, and
+// said so once: the devices still find changes when they look on their own.
 
 import { and, eq, ne, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
@@ -52,6 +54,8 @@ export interface FilesPushOptions {
 export class FilesPushRunner {
   private readonly changing = new Map<string, { state: string; first: number; last: number }>();
   private readonly waiting = new Map<string, { relayToken: string; failures: number; until: number }>();
+  /** A relay that doesn't take file pushes: not before `until`. */
+  private unsupported: { relayUrl: string; until: number } | null = null;
   private round: Promise<void> | null = null;
   private stopped = false;
 
@@ -65,6 +69,8 @@ export class FilesPushRunner {
     if (this.stopped || this.round || !moduleEnabled("knowledge")) return false;
     const relayUrl = this.opts.relayUrl === undefined ? pushRelayUrl() : this.opts.relayUrl;
     if (!relayUrl) return false;
+    const old = this.unsupported;
+    if (old && old.relayUrl === relayUrl && old.until > now.getTime()) return false;
     try {
       const due = this.due(now.getTime());
       if (due.length === 0) return false;
@@ -147,6 +153,18 @@ export class FilesPushRunner {
     const answers = await answersOf(sendable.length, () =>
       (this.opts.relay ?? fetchRelay).sendFiles(relayUrl, sendable.map((s) => s.msg)),
     );
+
+    if (answers.some((a) => a?.status === "unsupported")) {
+      if (this.unsupported?.relayUrl !== relayUrl) {
+        console.warn(`[push] relay ${relayUrl} doesn't take file pushes (update it); asking again in an hour`);
+      }
+      this.unsupported = { relayUrl, until: now.getTime() + MAX_RETRY_MS };
+      return;
+    }
+    if (this.unsupported?.relayUrl === relayUrl) {
+      console.info(`[push] relay ${relayUrl} takes file pushes now`);
+      this.unsupported = null;
+    }
 
     const failed = new Map<string, { relayToken: string; retryAfter: number }>();
     sendable.forEach(({ due: d }, i) => {
