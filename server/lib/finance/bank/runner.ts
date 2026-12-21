@@ -6,6 +6,12 @@
 // A sync is never run twice: the bank counts TAN challenges, and a few without a confirmed TAN
 // lock the online banking. So a lost one (its worker died, or this one stops) is marked failed
 // ("Interrupted"), and nothing the bank is asked for that could raise a challenge is retried.
+//
+// Accounts with the same bank login (links.ts `loginKey`) are one login at the bank: their syncs
+// run one after the other, never side by side, and share the session (comdirect's refresh token
+// changes with every use), so syncing them all ("Sync All") asks for one TAN. They share the
+// lockout guards too, and when one's login fails at the TAN (or is refused) the others waiting
+// fail with it instead of asking the bank again.
 
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -18,7 +24,18 @@ import { importHashes, importHashOf, importTransactions } from "@/lib/finance/fi
 import { DrizzleFinanceStore, type TransactionRow } from "@/lib/finance/store";
 import { getSecretBox } from "@/lib/secrets";
 import { moduleEnabled } from "@/lib/server-info";
-import { BANK_MAX_UNCONFIRMED, LOGIN_REFUSED_MESSAGE, UNCONFIRMED_MESSAGE, type LinkRow, getLink, openCredentials, openSession, sealSession } from "./links";
+import {
+  BANK_MAX_UNCONFIRMED,
+  LOGIN_REFUSED_MESSAGE,
+  UNCONFIRMED_MESSAGE,
+  type LinkRow,
+  getLink,
+  linksOfLogin,
+  loginKey,
+  openCredentials,
+  openSession,
+  sealSession,
+} from "./links";
 import { PROVIDERS } from "./providers";
 import { type SyncResult, type SyncRow, failedSet } from "./queue";
 import { BankError, type BankProvider, type BankStatement, type SyncHooks, type SyncTiming } from "./types";
@@ -36,6 +53,11 @@ export const FIRST_SYNC_DAYS = 730;
 /** A full sync (the bank's whole history) asks for this many days back; the bank gives what it
  *  has (comdirect pages through up to 100 × 500 rows, a card's newest 500). */
 export const FULL_SYNC_DAYS = 3653;
+
+/** What the waiting syncs of a login are failed with when a sync of the same login raised a TAN
+ *  challenge that wasn't confirmed, or the bank refused the login: each would ask the bank again. */
+export const LOGIN_FAILED_MESSAGE =
+  "Not synced: the bank login for another account with the same login didn't succeed. Sync again.";
 
 /** The largest opening balance (cents) the account's checks allow (fin_transactions' bound). */
 const MAX_OPENING_CENTS = 100_000_000_000_000;
@@ -140,14 +162,37 @@ export class BankSyncRunner extends JobRunner<Running> {
         .where(eq(finBankSyncs.status, "waiting"))
         .orderBy(asc(finBankSyncs.createdAt), asc(sql`rowid`))
         .all();
-      for (const row of waiting) {
-        if (this.running.size >= this.maxConcurrent) break;
-        if (this.start(row, now)) started += 1;
+      if (waiting.length) {
+        // One sync per bank login at a time (by any worker): the next one takes over its session.
+        const busy = new Set(
+          this.db
+            .select()
+            .from(finBankSyncs)
+            .where(inArray(finBankSyncs.status, ["running", "tan"]))
+            .all()
+            .map((r) => this.loginOf(r)),
+        );
+        for (const row of waiting) {
+          if (this.running.size >= this.maxConcurrent) break;
+          const login = this.loginOf(row);
+          if (login !== null && busy.has(login)) continue;
+          if (this.start(row, now)) {
+            started += 1;
+            busy.add(login);
+          }
+        }
       }
     } catch (err) {
       console.error("[bank] tick failed:", err);
     }
     return started;
+  }
+
+  /** The bank login a sync's account uses (with its family); null without a readable link. */
+  private loginOf(row: SyncRow): string | null {
+    const link = getLink(this.db, row.familyId, row.accountId);
+    const key = link ? loginKey(link) : null;
+    return key === null ? null : `${row.familyId}|${key}`;
   }
 
   private start(row: SyncRow, now: Date): boolean {
@@ -182,6 +227,9 @@ export class BankSyncRunner extends JobRunner<Running> {
         throw new Error("The sync was cancelled");
       }
     };
+    /** Whether this run left the login in a state another try would make worse. */
+    const login = { challenged: false, refused: false };
+    let others: string[] = [];
     try {
       const link = getLink(this.db, row.familyId, row.accountId);
       if (!link) throw new BankError("This account isn't linked to a bank anymore");
@@ -192,17 +240,21 @@ export class BankSyncRunner extends JobRunner<Running> {
       const credentials = openCredentials(link);
       if (!credentials) throw new BankError("The bank connection can't be read any more: save it again");
       const from = row.full ? addDays(localDay(this.now()), -FULL_SYNC_DAYS) : this.firstDay(link);
+      const sameLogin = linksOfLogin(this.db, link);
+      others = sameLogin.filter((l) => l.accountId !== link.accountId).map((l) => l.accountId);
+      // Its own session, else one another account of the login keeps (e.g. linked later).
+      const session = [link, ...sameLogin].map(openSession).find((s) => s !== null) ?? null;
       const statement = await provider.fetchStatement({
         credentials,
         iban: link.iban,
         card: link.card,
-        session: openSession(link),
+        session,
         from,
         signal,
         fetch: this.fetch,
         now: this.now,
         timing: this.timing,
-        hooks: this.hooks(link, row.id, run, signal, update),
+        hooks: this.hooks(link, [link.accountId, ...others], login, row.id, run, signal, update),
       });
       update({ status: "running", step: "import", tan: null });
       const result = await this.import(link, statement, from, row.full);
@@ -222,17 +274,34 @@ export class BankSyncRunner extends JobRunner<Running> {
           : "The sync failed";
       if (!(err instanceof BankError) && !timeout.aborted) console.error(`[bank] sync ${row.id} failed:`, err);
       this.db.update(finBankSyncs).set(failedSet(message, this.now())).where(mine).run();
+      if ((login.challenged || login.refused) && others.length) {
+        this.db
+          .update(finBankSyncs)
+          .set(failedSet(LOGIN_FAILED_MESSAGE, this.now()))
+          .where(
+            and(
+              eq(finBankSyncs.familyId, row.familyId),
+              inArray(finBankSyncs.accountId, others),
+              eq(finBankSyncs.status, "waiting"),
+            ),
+          )
+          .run();
+      }
     }
   }
 
+  /** The provider's hooks for the sync `id` of `link`; what is the login's (the guards, the
+   *  session) goes to every link of `accounts` (those with the same login). */
   private hooks(
     link: LinkRow,
+    accounts: string[],
+    login: { challenged: boolean; refused: boolean },
     id: string,
     run: Running,
     signal: AbortSignal,
     update: (set: Partial<SyncRow>) => void,
   ): SyncHooks {
-    const linkKey = and(eq(finBankLinks.familyId, link.familyId), eq(finBankLinks.accountId, link.accountId));
+    const linkKey = and(eq(finBankLinks.familyId, link.familyId), inArray(finBankLinks.accountId, accounts));
     const current = () =>
       this.db
         .select({ runToken: finBankSyncs.runToken, tanInput: finBankSyncs.tanInput })
@@ -248,11 +317,13 @@ export class BankSyncRunner extends JobRunner<Running> {
     return {
       step: (step) => update({ step }),
       loginRefused: () => {
+        login.refused = true;
         this.db.update(finBankLinks).set({ loginRefused: true }).where(linkKey).run();
       },
       challenging: () => {
         // Not when it was cancelled meanwhile: a challenge nobody answers counts.
         assertHeld();
+        login.challenged = true;
         this.db
           .update(finBankLinks)
           .set({ unconfirmedTans: sql`${finBankLinks.unconfirmedTans} + 1` })
@@ -278,6 +349,7 @@ export class BankSyncRunner extends JobRunner<Running> {
       },
       confirming: () => update({ status: "running", step: "tan", tan: null, tanInput: null }),
       confirmed: () => {
+        login.challenged = false;
         this.db.update(finBankLinks).set({ unconfirmedTans: 0 }).where(linkKey).run();
       },
       saveSession: (session) => {

@@ -4772,7 +4772,7 @@ paths:
         ones to the account (duplicates skipped, transfers linked; `result`). The first sync of an
         empty account goes two years back, of one with transactions only after its latest; later
         ones from 14 days before the last booking imported. A sync within about 20 minutes of the
-        last may need no TAN. 409 without a link, and (lockout guards: comdirect locks the online
+        last (of any account with the same bank login) may need no TAN. 409 without a link, and (lockout guards: comdirect locks the online
         banking after 5 TAN challenges without a confirmed TAN, or 3 wrong TANs) after the bank
         refused the login, or after 3 TAN challenges in a row without a confirmed TAN, until the
         link is saved again (PUT …/bank).
@@ -4877,6 +4877,60 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/families/{familyId}/finance/bank/sync:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    post:
+      tags: [Finance]
+      operationId: startAllBankSyncs
+      summary: Sync every linked account at once (the worker runs them; poll GET)
+      description: >-
+        Starts a sync of each account linked to a bank, in the accounts' order, as
+        `…/accounts/{accountId}/bank/sync` does (an account whose sync hasn't ended keeps it).
+        Accounts with the same bank login (comdirect: client ID and Zugangsnummer) are one login at
+        the bank: the worker runs their syncs one after the other on one session, so the bank asks
+        for one TAN for all of them (send it to the account whose sync has status `tan`). They also
+        share the lockout guards: an account a guard holds gets a failed sync with the guard's
+        reason instead of a 409, and when one's login fails at the TAN (or the bank refuses it) the
+        others of that login waiting fail too, without asking the bank again. 409 when no account
+        is linked.
+      x-ohana-role: editor
+      responses:
+        "202":
+          description: Each linked account's sync.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankSyncs"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    get:
+      tags: [Finance]
+      operationId: getAllBankSyncs
+      summary: The latest sync of each linked account
+      description: Accounts that never synced are left out. Poll it about once a second while any is waiting, running or waiting for a TAN.
+      x-ohana-role: viewer
+      responses:
+        "200":
+          description: The syncs, in the accounts' order.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankSyncs"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+    delete:
+      tags: [Finance]
+      operationId: cancelAllBankSyncs
+      summary: Cancel every sync that hasn't ended
+      description: They end as failed with the error "Cancelled"; the answer is the latest sync of each linked account.
+      x-ohana-role: editor
+      responses:
+        "200":
+          description: The syncs.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankSyncs"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
   /api/v1/families/{familyId}/finance/transactions:
     parameters:
       - $ref: "#/components/parameters/FamilyId"
@@ -9843,6 +9897,14 @@ components:
             lastSyncAt: {type: [string, "null"], format: date-time, description: "The last successful sync."}
             balanceCents: {type: [integer, "null"], description: "The account's booked balance at the bank (without pending bookings) as of the last sync that brought one; null: none yet (or a card)."}
             balanceAt: {type: [string, "null"], format: date-time, description: "When the bank told `balanceCents`."}
+    BankSyncs:
+      type: object
+      required: [syncs]
+      properties:
+        syncs:
+          type: array
+          description: One per linked account, in the accounts' order.
+          items: {$ref: "#/components/schemas/BankSync"}
     BankSync:
       type: object
       description: A sync of a linked account with its bank. `done` and `failed` are final.

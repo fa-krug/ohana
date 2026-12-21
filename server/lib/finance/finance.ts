@@ -12,7 +12,7 @@ import type { Db } from "@/lib/db";
 import { cleanName, CORS, HttpError, json, objectOf, readBody, slug } from "@/lib/api/http";
 import { addDays, diffDays, isValidDate } from "@/lib/calendar/dates";
 import type { Lang } from "@/lib/i18n/config";
-import { bankRoute } from "./bank/routes";
+import { bankRoute, bankSyncAllRoute } from "./bank/routes";
 import { buildInsights, dismissInsight, restoreInsight, validInsightKey } from "./insights";
 import { cleanAmount } from "./amounts";
 import { benchmarkOf, cleanBenchmark } from "./benchmark";
@@ -853,6 +853,7 @@ export function handleFinance(ctx: Ctx): Promise<Response> | null {
   if (sub === "settings" && id === undefined && method === "PATCH") return updateSettings(ctx);
   if (sub === "categories") return categoriesRoute(ctx, id);
   if (sub === "accounts" && id !== undefined && ctx.rest[3] === "bank") return bankRoute(ctx, id);
+  if (sub === "bank") return bankSyncAllRoute(ctx);
   if (sub === "accounts") return accountsRoute(ctx, id);
   if (sub === "transactions" && id === undefined) {
     if (method === "GET") return listRoute(ctx);

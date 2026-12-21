@@ -1,13 +1,23 @@
 // /families/{id}/finance/accounts/{accountId}/bank[/sync[/tan]] (handleFinance passes them on):
-// linking an account to its bank and the syncs the worker runs (runner.ts). Members read,
-// editors change and sync.
+// linking an account to its bank and the syncs the worker runs (runner.ts); /finance/bank/sync:
+// the syncs of every linked account at once. Members read, editors change and sync.
 
 import type { Ctx } from "@/lib/api/family-api";
 import { HttpError, json, readBody } from "@/lib/api/http";
 import { listAccounts } from "@/lib/finance/finance";
 import type { AccountRow } from "@/lib/finance/store";
 import { deleteLink, saveLink } from "./links";
-import { cancelActive, cancelSync, latestSync, startSync, submitTan, syncDto } from "./queue";
+import {
+  cancelActive,
+  cancelAllSyncs,
+  cancelSync,
+  latestSync,
+  latestSyncs,
+  startAllSyncs,
+  startSync,
+  submitTan,
+  syncDto,
+} from "./queue";
 
 async function accountOf(ctx: Ctx, familyId: string, ref: string): Promise<AccountRow> {
   const accounts = await ctx.finance.listAccounts(familyId);
@@ -80,4 +90,30 @@ export async function bankRoute(ctx: Ctx, ref: string): Promise<Response> {
   }
 
   throw new HttpError(404, "Not found");
+}
+
+/** /finance/bank/sync: POST starts a sync of every linked account ("Sync All": accounts with the
+ *  same bank login share one TAN), GET the latest sync of each, DELETE cancels those running;
+ *  each answers {syncs: [the sync DTOs, in the accounts' order]}. A TAN goes to the account's
+ *  own …/accounts/{id}/bank/sync/tan. */
+export async function bankSyncAllRoute(ctx: Ctx): Promise<Response> {
+  if (ctx.rest.slice(2).join("/") !== "sync") throw new HttpError(404, "Not found");
+  const { method } = ctx;
+  if (method === "GET") {
+    const { family } = await ctx.load("view");
+    return json({ syncs: latestSyncs(ctx.db, family.id).map(syncDto) });
+  }
+  if (method === "POST") {
+    const user = ctx.requireUser();
+    const { family } = await ctx.load("edit");
+    const syncs = startAllSyncs(ctx.db, family.id, user.id, ctx.now);
+    if (!syncs.length) throw new HttpError(409, "No account is linked to a bank");
+    return json({ syncs: syncs.map(syncDto) }, 202);
+  }
+  if (method === "DELETE") {
+    const { family } = await ctx.load("edit");
+    cancelAllSyncs(ctx.db, family.id, ctx.now);
+    return json({ syncs: latestSyncs(ctx.db, family.id).map(syncDto) });
+  }
+  throw new HttpError(405, "Method not allowed");
 }

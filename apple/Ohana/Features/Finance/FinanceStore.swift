@@ -1014,6 +1014,33 @@ final class FinanceStore {
         let _: FinanceBankSync? = try? await api.send(.delete, Self.syncPath(accountId))
     }
 
+    /// The syncs of every linked account at once (Sync All).
+    private static let syncAllPath = "/finance/bank/sync"
+
+    private struct Syncs: Decodable { var syncs: [FinanceBankSync] }
+
+    /// Starts a sync of every linked account; the server runs those with the same bank login one
+    /// after the other, so one TAN does for them all. Nil from an older server without it.
+    func startAllSyncs() async throws -> [FinanceBankSync]? {
+        do {
+            let answer: Syncs = try await api.send(.post, Self.syncAllPath, body: JSONValue.object([:]))
+            return answer.syncs
+        } catch let error as APIError where error.status == 404 || error.status == 405 {
+            return nil
+        }
+    }
+
+    /// The latest sync of each linked account.
+    func allSyncStatus() async throws -> [FinanceBankSync] {
+        let answer: Syncs = try await api.get(Self.syncAllPath)
+        return answer.syncs
+    }
+
+    /// Stops every sync that hasn't finished; best effort (the sheet closes either way).
+    func cancelAllSyncs() async {
+        let _: Syncs? = try? await api.send(.delete, Self.syncAllPath)
+    }
+
     /// After a finished sync, as after a CSV import: everything reloads, the toast offers to
     /// take the new transactions out again.
     func synced(_ result: FinanceBankSync.Result) async {

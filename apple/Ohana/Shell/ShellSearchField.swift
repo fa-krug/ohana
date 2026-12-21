@@ -114,13 +114,16 @@ extension View {
     /// page's toolbar items, left of the search across the modules (`ShellSearchField`) at the
     /// right end: the system's search field would go after them. None on iPhone: it would take a
     /// bottom toolbar under the assistant's floating button (the search page finds recipes).
+    /// `shown` false leaves the Mac's field out for now (a page part it doesn't filter).
     @ViewBuilder
-    func pageSearchable(text: Binding<String>, prompt: Text) -> some View {
+    func pageSearchable(text: Binding<String>, prompt: Text, shown: Bool = true) -> some View {
         #if os(macOS)
         toolbar {
-            // Its own capsule, as the system's.
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) { PageSearchField(text: text, prompt: prompt) }
+            if shown {
+                // Its own capsule, as the system's.
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) { PageSearchField(text: text, prompt: prompt) }
+            }
         }
         #else
         if Module.onPhone {

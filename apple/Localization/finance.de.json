@@ -437,5 +437,8 @@
   "And ^[%lld more payee](inflect: true)": {
     "one": "Und %lld weiterer Empfänger",
     "other": "Und %lld weitere Empfänger"
-  }
+  },
+  "Sync All Accounts": "Alle Konten abgleichen",
+  "Waiting for the confirmation": "Wartet auf die Bestätigung",
+  "%lld new": "%lld neu"
 }

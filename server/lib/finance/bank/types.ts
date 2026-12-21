@@ -98,6 +98,9 @@ export interface BankProvider {
   id: string;
   /** The credential fields PUT …/bank takes, all required for a new link. */
   credentialFields: readonly string[];
+  /** The credential fields that name the bank login (not its secret): links with the same ones
+   *  are one login at the bank, whose session (one TAN) and lockout guards they share. */
+  loginFields: readonly string[];
   /** Logs in and returns the booked transactions of the linked account (or card) from `from` on. */
   fetchStatement(req: SyncRequest): Promise<BankStatement>;
 }

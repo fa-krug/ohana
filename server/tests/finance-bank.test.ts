@@ -19,7 +19,8 @@ import { addDays } from "@/lib/calendar/dates";
 import * as schema from "@/lib/db/schema";
 import { finBankLinks, finBankSyncs, finTransactions } from "@/lib/db/schema";
 import { centsOf, mapCardTransaction, mapTransaction, remittanceLines } from "@/lib/finance/bank/comdirect";
-import { BankSyncRunner, FULL_SYNC_DAYS } from "@/lib/finance/bank/runner";
+import { LOGIN_REFUSED_MESSAGE } from "@/lib/finance/bank/links";
+import { BankSyncRunner, FULL_SYNC_DAYS, LOGIN_FAILED_MESSAGE } from "@/lib/finance/bank/runner";
 import { pruneSyncs } from "@/lib/finance/bank/queue";
 import { handleFinance } from "@/lib/finance/finance";
 import {
@@ -897,6 +898,152 @@ describe("syncing with comdirect", () => {
     await sync();
     expect(pruneSyncs(db, NOW)).toBe(0);
     expect(pruneSyncs(db, new Date(NOW.getTime() + 25 * 60 * 60_000))).toBe(1);
+  });
+});
+
+describe("syncing every linked account at once", () => {
+  /** Giro, Tagesgeld and the Visa card, all three with the same comdirect login. */
+  async function three(options: Parameters<typeof fakeComdirect>[0] = {}) {
+    const t = await linked({ accounts: [GIRO, SAVINGS], ...options }, GIRO.iban);
+    for (const [name, body] of [
+      ["Tagesgeld", { iban: SAVINGS.iban }],
+      ["Visa", { card: "0175" }],
+    ] as const) {
+      expect((await t.call("POST", `${t.f}/accounts`, { name, color: "#ef4444" })).status).toBe(201);
+      const res = await t.call("PUT", `${t.f}/accounts/${name.toLowerCase()}/bank`, { provider: "comdirect", ...CREDENTIALS, ...body });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    }
+    const links = () => t.db.select().from(finBankLinks).all();
+    /** Ticks until every account's sync has ended. */
+    const settle = async () => {
+      for (let i = 0; i < 400; i++) {
+        t.runner.tick();
+        await t.runner.idle(5000);
+        const { syncs } = (await t.call("GET", `${t.f}/bank/sync`)).data;
+        if (syncs.every((s: { status: string }) => s.status === "done" || s.status === "failed")) return syncs;
+      }
+      throw new Error("the syncs didn't end");
+    };
+    return { ...t, links, settle };
+  }
+
+  it("asks for one TAN for every account of the login, syncing them one after the other", async () => {
+    const { call, view, f, bank, runner, links, settle, transactions } = await three({ approveAfter: null });
+    expect((await view("POST", `${f}/bank/sync`)).status).toBe(403);
+    const started = await call("POST", `${f}/bank/sync`);
+    expect(started.status).toBe(202);
+    expect(started.data.syncs.map((s: { accountId: string; status: string }) => [s.accountId, s.status])).toEqual([
+      ["giro", "waiting"],
+      ["tagesgeld", "waiting"],
+      ["visa", "waiting"],
+    ]);
+    // Starting again gives the same ones.
+    const again = await call("POST", `${f}/bank/sync`);
+    expect(again.data.syncs.map((s: { id: string }) => s.id)).toEqual(started.data.syncs.map((s: { id: string }) => s.id));
+
+    // One at a time: the others wait for the login's session.
+    expect(runner.tick()).toBe(1);
+    expect(runner.tick()).toBe(0);
+    let tan: { accountId: string; tan: unknown } | undefined;
+    for (let i = 0; i < 400 && !tan; i++) {
+      runner.tick();
+      tan = (await call("GET", `${f}/bank/sync`)).data.syncs.find((s: { status: string }) => s.status === "tan");
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(tan).toMatchObject({ accountId: "giro", tan: { type: "push" } });
+    // The guard is the login's: counted on each of its accounts.
+    expect(links().map((l) => l.unconfirmedTans)).toEqual([1, 1, 1]);
+    bank.approve();
+
+    const syncs = await settle();
+    expect(syncs.map((s: { accountId: string; status: string; result: { added: number } }) => [s.accountId, s.status, s.result.added])).toEqual([
+      ["giro", "done", 5],
+      ["tagesgeld", "done", 1],
+      ["visa", "done", 4],
+    ]);
+    expect(bank.state.validates).toBe(1);
+    expect(bank.state.patches).toBe(1);
+    expect(bank.state.refreshes).toBe(2);
+    expect(bank.state.problems).toEqual([]);
+    expect(links().map((l) => l.unconfirmedTans)).toEqual([0, 0, 0]);
+    // Every account keeps the newest session.
+    expect(new Set(links().map((l) => l.session)).size).toBe(1);
+    expect(transactions()).toHaveLength(10);
+
+    // One account alone soon after: no TAN either.
+    const single = await call("POST", `${f}/accounts/tagesgeld/bank/sync`, {});
+    expect(single.status).toBe(202);
+    await settle();
+    expect(bank.state.validates).toBe(1);
+    expect(bank.state.refreshes).toBe(3);
+  });
+
+  it("doesn't ask the bank again for the others when the login fails at the TAN", async () => {
+    const { call, f, bank, links, settle, transactions } = await three({ declinePush: true });
+    await call("POST", `${f}/bank/sync`);
+    const syncs = await settle();
+    expect(syncs.map((s: { accountId: string; error: string }) => [s.accountId, s.error])).toEqual([
+      ["giro", "The login wasn't approved in the comdirect app"],
+      ["tagesgeld", LOGIN_FAILED_MESSAGE],
+      ["visa", LOGIN_FAILED_MESSAGE],
+    ]);
+    expect(bank.state.validates).toBe(1);
+    expect(links().map((l) => l.unconfirmedTans)).toEqual([1, 1, 1]);
+    expect(transactions()).toHaveLength(0);
+  });
+
+  it("goes on with the others when an account fails after the login", async () => {
+    const { call, f, bank, settle, db } = await three();
+    db.update(finBankLinks).set({ iban: "DE44500105175407324931" }).where(eq(finBankLinks.accountId, "giro")).run();
+    await call("POST", `${f}/bank/sync`);
+    const syncs = await settle();
+    expect(syncs.map((s: { accountId: string; status: string }) => [s.accountId, s.status])).toEqual([
+      ["giro", "failed"],
+      ["tagesgeld", "done"],
+      ["visa", "done"],
+    ]);
+    expect(bank.state.validates).toBe(1);
+  });
+
+  it("shares the lockout guards of the login, and saving one account's connection lifts them", async () => {
+    const { call, f, bank, links, settle } = await three({ pin: "0000" });
+    await call("POST", `${f}/bank/sync`);
+    const syncs = await settle();
+    expect(syncs.map((s: { error: string }) => s.error)).toEqual([
+      expect.stringMatching(/Zugangsnummer/),
+      LOGIN_FAILED_MESSAGE,
+      LOGIN_FAILED_MESSAGE,
+    ]);
+    expect(links().map((l) => l.loginRefused)).toEqual([true, true, true]);
+    // Every account answers, with the guard's reason.
+    const refused = await call("POST", `${f}/bank/sync`);
+    expect(refused.status).toBe(202);
+    expect(refused.data.syncs.map((s: { status: string; error: string }) => [s.status, s.error])).toEqual([
+      ["failed", LOGIN_REFUSED_MESSAGE],
+      ["failed", LOGIN_REFUSED_MESSAGE],
+      ["failed", LOGIN_REFUSED_MESSAGE],
+    ]);
+    expect(bank.state.calls.filter((c) => c.includes("oauth"))).toHaveLength(1);
+
+    bank.opts.pin = "4711";
+    expect((await call("PUT", `${f}/accounts/tagesgeld/bank`, { provider: "comdirect", pin: "4711" })).status).toBe(200);
+    expect(links().map((l) => l.loginRefused)).toEqual([false, false, false]);
+  });
+
+  it("cancels them all, and answers without linked accounts", async () => {
+    const { call, view, f, settle } = await three({ approveAfter: null });
+    await call("POST", `${f}/bank/sync`);
+    expect((await view("GET", `${f}/bank/sync`)).data.syncs).toHaveLength(3);
+    expect((await view("DELETE", `${f}/bank/sync`)).status).toBe(403);
+    const cancelled = await call("DELETE", `${f}/bank/sync`);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.data.syncs.map((s: { error: string }) => s.error)).toEqual(["Cancelled", "Cancelled", "Cancelled"]);
+    await settle();
+
+    const none = setup();
+    expect((await none.call("GET", `${none.f}/bank/sync`)).data).toEqual({ syncs: [] });
+    expect((await none.call("POST", `${none.f}/bank/sync`)).status).toBe(409);
+    expect((await none.call("PUT", `${none.f}/bank/sync`)).status).toBe(405);
   });
 });
 

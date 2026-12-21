@@ -185,12 +185,20 @@ on the way, as after a CSV import. Pending transactions come once they're booked
   from the bank* after a full import are the ones the bank doesn't list. You can also ask the
   assistant, e.g. "list the giro account's transactions that aren't from the bank" and then
   "delete them" (it asks before deleting; the change can be undone).
-- A sync within about 20 minutes of the last one usually needs no new TAN.
+- **Sync All Accounts** (with more than one linked account: in the finance page's *More* menu on
+  the iPhone and the Mac, *Add from* on the iPad, the Finance menu on the Mac, ⇧⌘R) syncs every
+  linked account at once. Accounts linked with the same login (the Girokonto, the Tagesgeld and
+  the Visa card, say) need **one TAN** for all of them: Ohana syncs them one after the other
+  within that login. If the TAN isn't confirmed, the others of that login stop too, without
+  asking comdirect again.
+- A sync within about 20 minutes of the last one (of any account with the same login) usually
+  needs no new TAN.
 - comdirect **locks the online banking** after five TAN requests without a confirmed TAN in
   between, or three wrong TANs. So Ohana never asks twice by itself: a wrong TAN ends the sync,
   and after three requests in a row that weren't confirmed it won't start another one until you
   have logged in once on comdirect's website with a TAN (or saved the bank connection again).
-  A refused PIN, too, stops the syncs until the connection is saved again.
+  A refused PIN, too, stops the syncs until the connection is saved again. These guards are the
+  login's: they hold for every account linked with it, and saving one of them lifts them.
 - A linked account takes no CSV files. Unlinking keeps its transactions.
 
 ## Search

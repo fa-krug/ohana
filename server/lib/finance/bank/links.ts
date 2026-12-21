@@ -3,6 +3,7 @@
 // a next sync may reuse, how far it is synced and the lockout guard's count. Secrets never leave
 // this file opened, apart from to the runner.
 
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { HttpError } from "@/lib/api/http";
 import type { Db } from "@/lib/db";
@@ -64,8 +65,9 @@ function cleanCard(v: unknown): string | null {
  * the account or changes its link. A new link (or one to another provider) needs every
  * credential; on an existing one a blank or missing one keeps the stored value. The link is to
  * an account (iban, or none: the only one there) or a credit card (card), never both: a new one
- * replaces the other, a missing one keeps the stored. Saving resets the lockout guard; a changed
- * login forgets the session, another IBAN or card starts the sync history afresh.
+ * replaces the other, a missing one keeps the stored. Saving resets the lockout guard (of every
+ * link with the same login, whose guard it is); a changed login forgets the session, another IBAN
+ * or card starts the sync history afresh.
  */
 export function saveLink(db: Db, familyId: string, accountId: string, body: Record<string, unknown>, now: Date): void {
   if (typeof body.provider !== "string") throw new HttpError(400, "provider is required");
@@ -102,22 +104,53 @@ export function saveLink(db: Db, familyId: string, accountId: string, body: Reco
     db.insert(finBankLinks)
       .values({ familyId, accountId, provider: provider.id, credentials: sealed, iban, card, createdAt: now, updatedAt: now })
       .run();
-    return;
+  } else {
+    db.update(finBankLinks)
+      .set({
+        provider: provider.id,
+        credentials: sealed,
+        iban,
+        card,
+        unconfirmedTans: 0,
+        loginRefused: false,
+        ...(changed ? { session: null } : {}),
+        ...(iban !== current.iban || card !== current.card || !same ? { syncedThrough: null, syncedFrom: null, bankBalanceCents: null, bankBalanceAt: null } : {}),
+        updatedAt: now,
+      })
+      .where(and(eq(finBankLinks.familyId, familyId), eq(finBankLinks.accountId, accountId)))
+      .run();
   }
-  db.update(finBankLinks)
-    .set({
-      provider: provider.id,
-      credentials: sealed,
-      iban,
-      card,
-      unconfirmedTans: 0,
-      loginRefused: false,
-      ...(changed ? { session: null } : {}),
-      ...(iban !== current.iban || card !== current.card || !same ? { syncedThrough: null, syncedFrom: null, bankBalanceCents: null, bankBalanceAt: null } : {}),
-      updatedAt: now,
-    })
-    .where(and(eq(finBankLinks.familyId, familyId), eq(finBankLinks.accountId, accountId)))
-    .run();
+  // The guards are the login's: saving it again lifts them for its other accounts too.
+  for (const other of linksOfLogin(db, getLink(db, familyId, accountId)!)) {
+    if (other.accountId === accountId || (!other.loginRefused && !other.unconfirmedTans)) continue;
+    db.update(finBankLinks)
+      .set({ unconfirmedTans: 0, loginRefused: false, updatedAt: now })
+      .where(and(eq(finBankLinks.familyId, familyId), eq(finBankLinks.accountId, other.accountId)))
+      .run();
+  }
+}
+
+/** Which bank login the link uses (the provider and its `loginFields`, hashed): links with the
+ *  same key share the session and the lockout guards. Null when the login can't be read. */
+export function loginKey(link: LinkRow): string | null {
+  const provider = providerOf(link.provider);
+  const credentials = readCredentials(link);
+  if (!provider || !credentials) return null;
+  const parts = [link.provider, ...provider.loginFields.map((f) => String(credentials[f] ?? "").trim())];
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+/** The family's links that use the same bank login as `link` (itself among them; only itself
+ *  when its login can't be read). */
+export function linksOfLogin(db: Db, link: LinkRow): LinkRow[] {
+  const key = loginKey(link);
+  if (key === null) return [link];
+  return db
+    .select()
+    .from(finBankLinks)
+    .where(eq(finBankLinks.familyId, link.familyId))
+    .all()
+    .filter((l) => l.accountId === link.accountId || loginKey(l) === key);
 }
 
 /** Unlinks the account (its transactions stay). */

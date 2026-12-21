@@ -3,10 +3,10 @@
 // or failed; the app polls its row. Finished ones are kept a day.
 
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { HttpError } from "@/lib/api/http";
 import type { Db } from "@/lib/db";
-import { finBankSyncs } from "@/lib/db/schema";
+import { finAccounts, finBankLinks, finBankSyncs } from "@/lib/db/schema";
 import { getSecretBox } from "@/lib/secrets";
 import { BANK_MAX_UNCONFIRMED, LOGIN_REFUSED_MESSAGE, UNCONFIRMED_MESSAGE, getLink } from "./links";
 import type { SyncStep, TanChallenge } from "./types";
@@ -159,6 +159,63 @@ export function startSync(
   };
   db.insert(finBankSyncs).values(row).run();
   return { sync: row, created: true };
+}
+
+/** The family's linked accounts, in the accounts' order. */
+function linkedAccounts(db: Db, familyId: string): string[] {
+  return db
+    .select({ id: finBankLinks.accountId })
+    .from(finBankLinks)
+    .innerJoin(finAccounts, and(eq(finAccounts.familyId, finBankLinks.familyId), eq(finAccounts.id, finBankLinks.accountId)))
+    .where(eq(finBankLinks.familyId, familyId))
+    .orderBy(asc(finAccounts.position), asc(finAccounts.name), asc(finAccounts.id))
+    .all()
+    .map((r) => r.id);
+}
+
+/**
+ * Starts a sync of every linked account of the family ("Sync All"), in the accounts' order: the
+ * worker runs those with the same bank login one after the other on one session, so one TAN does
+ * for them all. An account whose sync hasn't ended keeps it; one a lockout guard holds gets a
+ * failed sync with the guard's message (so every account has its answer). Returns the syncs.
+ */
+export function startAllSyncs(db: Db, familyId: string, userId: string | null, now: Date): SyncRow[] {
+  return linkedAccounts(db, familyId).map((accountId) => {
+    try {
+      return startSync(db, familyId, accountId, userId, now).sync;
+    } catch (err) {
+      if (!(err instanceof HttpError) || err.status !== 409) throw err;
+      const row: SyncRow = {
+        id: randomUUID(),
+        familyId,
+        accountId,
+        userId,
+        full: false,
+        result: null,
+        createdAt: now,
+        ...failedSet(err.message, now),
+      };
+      db.insert(finBankSyncs).values(row).run();
+      return row;
+    }
+  });
+}
+
+/** The latest sync of each of the family's linked accounts (those that have one), in the
+ *  accounts' order. */
+export function latestSyncs(db: Db, familyId: string): SyncRow[] {
+  return linkedAccounts(db, familyId).flatMap((accountId) => {
+    const sync = latestSync(db, familyId, accountId);
+    return sync ? [sync] : [];
+  });
+}
+
+/** Cancels every sync of the family's accounts that hasn't ended. */
+export function cancelAllSyncs(db: Db, familyId: string, now: Date): void {
+  db.update(finBankSyncs)
+    .set(failedSet("Cancelled", now))
+    .where(and(eq(finBankSyncs.familyId, familyId), inArray(finBankSyncs.status, [...ACTIVE])))
+    .run();
 }
 
 /** Cancels the account's sync that hasn't ended (the worker notices at its next tick); returns

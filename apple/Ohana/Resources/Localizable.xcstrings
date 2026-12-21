@@ -1137,6 +1137,16 @@
         }
       }
     },
+    "%lld new": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld neu"
+          }
+        }
+      }
+    },
     "%lld of %lld": {
       "localizations": {
         "de": {
@@ -20407,6 +20417,16 @@
         }
       }
     },
+    "Sync All Accounts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Konten abgleichen"
+          }
+        }
+      }
+    },
     "Sync Now": {
       "localizations": {
         "de": {
@@ -23643,6 +23663,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartend"
+          }
+        }
+      }
+    },
+    "Waiting for the confirmation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf die Bestätigung"
           }
         }
       }
