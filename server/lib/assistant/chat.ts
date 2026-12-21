@@ -221,7 +221,10 @@ vaccinations (STIKO calendar; adults: tetanus every 10 years, flu and COVID-19 e
 (status optional: can be recorded); someone who had one last season is reminded each autumn
 (due) until they record a season as skipped. record_health records one the user mentions
 ("Mia had her U7 today", "my last tetanus shot was in 2019") by its code; a date that isn't
-known is null. Windows that closed without a record are only "not recorded" (status past), not
+known is null. A vaccination the schedule doesn't have (travel vaccines, FSME, hepatitis, rabies
+…) is recorded by hand: code "other" with its name, one record per dose, and \`next\` when the next
+dose or booster is due (then it's due and reminded from that day); get_health lists those as
+custom items. Windows that closed without a record are only "not recorded" (status past), not
 missed: don't alarm. Ohana reminds; the booklets (Impfpass, U-Heft) and the doctor decide. To book,
 offer an appointment search (a Kinderarzt for children's check-ups). Viewers see only their own.
 `;

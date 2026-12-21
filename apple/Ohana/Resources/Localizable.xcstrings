@@ -2295,6 +2295,16 @@
         }
       }
     },
+    "Add Vaccination": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impfung hinzufügen"
+          }
+        }
+      }
+    },
     "Add a birthday to see check-ups and vaccinations": {
       "localizations": {
         "de": {
@@ -2361,6 +2371,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einen Termin mit Uhrzeit am ersten ausgewählten Tag hinzufügen"
+          }
+        }
+      }
+    },
+    "Add a vaccination that isn’t in the schedule, like a travel vaccine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Impfung hinzufügen, die nicht im Impfkalender steht, etwa eine Reiseimpfung"
           }
         }
       }
@@ -3677,6 +3697,16 @@
         }
       }
     },
+    "At most %lld characters": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchstens %lld Zeichen"
+          }
+        }
+      }
+    },
     "At most ^[%lld attachment](inflect: true) per message.": {
       "localizations": {
         "de": {
@@ -4899,6 +4929,16 @@
         }
       }
     },
+    "Chikungunya": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chikungunya"
+          }
+        }
+      }
+    },
     "Child": {
       "localizations": {
         "de": {
@@ -4915,6 +4955,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur kinderfreundlich"
+          }
+        }
+      }
+    },
+    "Cholera": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cholera"
           }
         }
       }
@@ -6951,6 +7001,16 @@
         }
       }
     },
+    "Dengue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dengue"
+          }
+        }
+      }
+    },
     "Dentist": {
       "localizations": {
         "de": {
@@ -7527,6 +7587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jeder Betrag ist eine Spanne pro Monat in %@, von den unteren bis zu den oberen Haushalten; nur ein Wert ist ein einzelner Durchschnitt. Was ihr nicht wisst, bleibt leer."
+          }
+        }
+      }
+    },
+    "Each dose is added on its own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Dosis wird einzeln eingetragen."
           }
         }
       }
@@ -9011,6 +9081,16 @@
         }
       }
     },
+    "For vaccinations outside the usual schedule, like travel vaccines.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Impfungen außerhalb des Impfkalenders, etwa Reiseimpfungen."
+          }
+        }
+      }
+    },
     "For whom": {
       "localizations": {
         "de": {
@@ -9127,6 +9207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus der Heimatadresse"
+          }
+        }
+      }
+    },
+    "From that day it shows as due and you get a reminder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ab diesem Tag ist sie fällig und du bekommst eine Erinnerung."
           }
         }
       }
@@ -9427,6 +9517,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hilfe & Tastenkürzel (?)"
+          }
+        }
+      }
+    },
+    "Hepatitis A": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepatitis A"
+          }
+        }
+      }
+    },
+    "Hepatitis A + B": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepatitis A + B"
+          }
+        }
+      }
+    },
+    "Hepatitis B": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hepatitis B"
           }
         }
       }
@@ -10093,6 +10213,66 @@
         }
       }
     },
+    "In 1 month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Monat"
+          }
+        }
+      }
+    },
+    "In 1 year": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 1 Jahr"
+          }
+        }
+      }
+    },
+    "In 10 years": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 10 Jahren"
+          }
+        }
+      }
+    },
+    "In 3 years": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 3 Jahren"
+          }
+        }
+      }
+    },
+    "In 5 years": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 5 Jahren"
+          }
+        }
+      }
+    },
+    "In 6 months": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 6 Monaten"
+          }
+        }
+      }
+    },
     "In Reminders: %@": {
       "localizations": {
         "de": {
@@ -10601,6 +10781,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Japanese encephalitis": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanische Enzephalitis"
           }
         }
       }
@@ -11735,6 +11925,16 @@
         }
       }
     },
+    "Meningococcal ACWY": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meningokokken ACWY"
+          }
+        }
+      }
+    },
     "Messages and what the assistant reads go to the AI API above.": {
       "localizations": {
         "de": {
@@ -12061,6 +12261,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird auf den Server bewegt"
+          }
+        }
+      }
+    },
+    "Mpox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mpox"
           }
         }
       }
@@ -12591,6 +12801,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächster freier Termin"
+          }
+        }
+      }
+    },
+    "Next dose": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Impfung"
           }
         }
       }
@@ -15593,6 +15813,16 @@
         }
       }
     },
+    "Polio": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polio"
+          }
+        }
+      }
+    },
     "Popcorn": {
       "localizations": {
         "de": {
@@ -16009,6 +16239,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartet"
+          }
+        }
+      }
+    },
+    "Rabies": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tollwut"
           }
         }
       }
@@ -16569,6 +16809,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Merken"
+          }
+        }
+      }
+    },
+    "Remind of the Next Dose": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An die nächste Impfung erinnern"
           }
         }
       }
@@ -18413,6 +18663,16 @@
         }
       }
     },
+    "Set by Interval": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Abstand festlegen"
+          }
+        }
+      }
+    },
     "Set it": {
       "localizations": {
         "de": {
@@ -19973,6 +20233,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schlägt vor, was sich der Assistent merken soll"
+          }
+        }
+      }
+    },
+    "Suggestions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschläge"
           }
         }
       }
@@ -22297,6 +22567,16 @@
         }
       }
     },
+    "Tick-borne encephalitis (TBE)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FSME"
+          }
+        }
+      }
+    },
     "Ticket": {
       "localizations": {
         "de": {
@@ -22873,6 +23153,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Art-Schaltfläche"
+          }
+        }
+      }
+    },
+    "Typhoid": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typhus"
           }
         }
       }
@@ -23887,6 +24177,16 @@
         }
       }
     },
+    "Whooping cough": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keuchhusten"
+          }
+        }
+      }
+    },
     "Whose Chores": {
       "localizations": {
         "de": {
@@ -24103,6 +24403,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gelb"
+          }
+        }
+      }
+    },
+    "Yellow fever": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelbfieber"
           }
         }
       }
@@ -25313,6 +25623,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "z. B. Hautarzt München"
+          }
+        }
+      }
+    },
+    "e.g. FSME, Hepatitis A": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "z. B. FSME, Hepatitis A"
           }
         }
       }

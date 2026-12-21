@@ -44,9 +44,11 @@ final class HealthStore {
         apply(change.member, family)
     }
 
-    /// Records an item as done today.
-    func doneToday(_ family: FamilyContext, member: String, code: String) async throws {
-        try await record(family, member: member, [HealthRecordInput(code: code, day: .today)])
+    /// Records an item as done today (a vaccination added by hand with its next dose after the
+    /// same interval as before).
+    func doneToday(_ family: FamilyContext, member: String, item: HealthItem) async throws {
+        let input = HealthRecordInput(code: item.code, day: .today, next: item.nextDose(after: .today))
+        try await record(family, member: member, [input])
     }
 
     /// Changes a record's day (nil: unknown), status and note (the route ignores the code).

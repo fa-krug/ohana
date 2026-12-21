@@ -1,5 +1,7 @@
 // The assistant's tools for check-ups and vaccinations (phase 13): where each member stands, and
-// recording one ("Mia had her U7 today", "Papa's tetanus shot was in May 2019"). Like the REST
+// recording one ("Mia had her U7 today", "Papa's tetanus shot was in May 2019", "Anna had her
+// second FSME shot today, the next in three years": a vaccination the schedule doesn't have, code
+// "other" with a name and `next`). Like the REST
 // routes, a viewer's chat sees only their own. Undo goes through /health/records: a new record is
 // deleted, one it replaced POSTed back with its id; a removed one is POSTed back.
 
@@ -58,6 +60,7 @@ function compactItem(i: ItemState) {
     until: i.until,
     ...(i.notAlwaysPaid ? { notAlwaysPaid: true } : {}),
     ...(i.optional ? { optional: true } : {}),
+    ...(i.custom ? { custom: true } : {}),
     ...(i.records.length ? { records: i.records } : {}),
   };
 }
@@ -65,7 +68,10 @@ function compactItem(i: ItemState) {
 const restore = (memberId: string, rows: Row[]): UndoStep => ({
   method: "POST",
   path: "/health/records",
-  body: { memberId, records: rows.map((r) => ({ id: r.id, code: r.code, day: r.day, status: r.status, note: r.note })) },
+  body: {
+    memberId,
+    records: rows.map((r) => ({ id: r.id, code: r.code, day: r.day, status: r.status, note: r.note, ...(r.nextDay ? { next: r.nextDay } : {}) })),
+  },
 });
 
 export const healthTools: Record<string, Tool> = {
@@ -73,7 +79,7 @@ export const healthTools: Record<string, Tool> = {
     spec: {
       name: "get_health",
       description:
-        "Check-ups (German U1–U11, J1, J2) and vaccinations (STIKO calendar: children's by visit, adults' tetanus every 10 years, flu / COVID-19 each autumn from 60, optional from 18 …) of the family's members, worked out from their birthdays: each item's code, status (done, skipped, due, upcoming, past = a child's window closed without a record, unknown = never recorded, optional = not recommended at this age but can be had and recorded; once had, due again each autumn until a season is skipped), window (from, until) and records. A member without a birthday has no items. The booklets (Impfpass, U-Heft) are what counts; this only reminds.",
+        "Check-ups (German U1–U11, J1, J2) and vaccinations (STIKO calendar: children's by visit, adults' tetanus every 10 years, flu / COVID-19 each autumn from 60, optional from 18 …) of the family's members, worked out from their birthdays: each item's code, status (done, skipped, due, upcoming, past = a child's window closed without a record, unknown = never recorded, optional = not recommended at this age but can be had and recorded; once had, due again each autumn until a season is skipped), window (from, until) and records. Vaccinations added by hand (not in the schedule: travel vaccines, tick-borne encephalitis / FSME, hepatitis …) follow with custom: true, code \"other:<name>\", one item per name with every dose as a record, done or skipped; due from the day its newest record's next says (from), never without one. A member without a birthday has only those. The booklets (Impfpass, U-Heft) are what counts; this only reminds.",
       parameters: {
         type: "object",
         properties: { member: { type: "string", description: "A member's name or id (none: everyone)" } },
@@ -104,7 +110,7 @@ export const healthTools: Record<string, Tool> = {
     spec: {
       name: "record_health",
       description:
-        "Records check-ups or vaccinations a member had (or skipped), by the codes of get_health. A check-up or a child's vaccination visit is recorded once (a new record replaces the old one); tetanus, flu and COVID-19 once each time. day: when (null: done, date unknown; never in the future).",
+        "Records check-ups or vaccinations a member had (or skipped), by the codes of get_health. A check-up or a child's vaccination visit is recorded once (a new record replaces the old one); tetanus, flu and COVID-19 once each time. A vaccination the schedule doesn't have (travel vaccines, tick-borne encephalitis / FSME, hepatitis A / B on its own, rabies, a catch-up …): code \"other\" with name (what it protects against, as the family calls it; reuse the name of an item get_health lists for the same vaccination), one record per dose; next: when the next dose or booster is due (YYYY-MM-DD after day; only with \"other\"), which makes it due and reminded then — ask or use the usual interval when the user mentions one (e.g. FSME booster after 3–5 years). day: when (null: done, date unknown; never in the future).",
       parameters: {
         type: "object",
         properties: {
@@ -114,8 +120,10 @@ export const healthTools: Record<string, Tool> = {
             items: {
               type: "object",
               properties: {
-                code: { type: "string" },
+                code: { type: "string", description: 'A code of get_health, or "other" with name' },
+                name: { type: "string", description: 'With code "other": the vaccination (max. 60 characters), e.g. "FSME", "Hepatitis A"' },
                 day: { type: ["string", "null"], description: "YYYY-MM-DD" },
+                next: { type: ["string", "null"], description: 'With code "other": YYYY-MM-DD when the next dose is due' },
                 status: { type: "string", enum: ["done", "skipped"] },
                 note: { type: "string", description: "e.g. the vaccine's name (max. 200 characters)" },
               },

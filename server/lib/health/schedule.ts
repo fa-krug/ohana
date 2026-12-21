@@ -179,6 +179,34 @@ export const SCHEDULE: ScheduleItem[] = [
 
 export const SCHEDULE_BY_CODE = new Map(SCHEDULE.map((i) => [i.code, i]));
 
+// ---- vaccinations added by hand ----
+//
+// What the schedule doesn't have (travel vaccines, tick-borne encephalitis, hepatitis, a catch-up
+// …) is recorded under the code "other:<name>", the name as the user wrote it. Records whose names
+// differ only in case and spacing are one vaccination; each dose or booster is a record of its own.
+
+export const CUSTOM_PREFIX = "other:";
+export const MAX_CUSTOM_NAME = 60;
+
+/** Whether a code is a vaccination added by hand. */
+export const isCustomCode = (code: string) => code.startsWith(CUSTOM_PREFIX);
+
+/** A name as stored: one line, runs of whitespace as one space, trimmed; null when empty or
+ *  longer than MAX_CUSTOM_NAME. */
+export function cleanCustomName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  // eslint-disable-next-line no-control-regex
+  const name = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().normalize("NFC");
+  return name && name.length <= MAX_CUSTOM_NAME ? name : null;
+}
+
+/** The name of a vaccination added by hand ("" for a code of the schedule). */
+export const customName = (code: string) => (isCustomCode(code) ? code.slice(CUSTOM_PREFIX.length) : "");
+
+/** What a code is grouped by: the schedule's code, or "other:" with the name folded. */
+export const codeKey = (code: string) =>
+  isCustomCode(code) ? CUSTOM_PREFIX + customName(code).toLocaleLowerCase("de") : code;
+
 // ---- dates ----
 
 const pad = (n: number) => String(n).padStart(2, "0");

@@ -6,7 +6,8 @@
 // Once each (`health_notified`):
 //
 // - open: a window opened (status due) in the last OPEN_WITHIN_DAYS days. Windows that opened
-//   earlier aren't announced late (most of them before anyone used Ohana).
+//   earlier aren't announced late (most of them before anyone used Ohana). A vaccination added by
+//   hand opens on its next dose's day.
 // - closing: a check-up's window closes in CLOSING_DAYS days or less without a record; only for
 //   windows longer than SHORT_WINDOW_DAYS (a short one's opening message already says until when).
 
@@ -99,9 +100,12 @@ export async function healthNotifications(
       .where(and(eq(familyMembers.familyId, familyId), eq(familyMembers.role, "editor")))
       .all()
       .map((r) => r.id);
-    const members = healthMembers(db, familyId, null).filter((m) => m.birthday);
-    if (!members.length) continue;
     const records = db.select().from(healthRecords).where(eq(healthRecords.familyId, familyId)).all();
+    // Without a birthday only vaccinations added by hand can come due (their next dose).
+    const members = healthMembers(db, familyId, null).filter(
+      (m) => m.birthday || records.some((r) => (r.memberUserId ?? r.memberPersonId) === m.id && r.nextDay),
+    );
+    if (!members.length) continue;
     const locale = familyLocale(db, familyId);
     for (const m of members) {
       const userIds = recipientsFor(m, editors, today);

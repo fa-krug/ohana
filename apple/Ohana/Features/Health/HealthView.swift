@@ -170,7 +170,7 @@ private struct HealthDueRow: View {
     }
 
     private func doneToday() {
-        perform { try await store.doneToday(family, member: member.id, code: item.code) }
+        perform { try await store.doneToday(family, member: member.id, item: item) }
     }
 }
 
@@ -186,7 +186,7 @@ struct HealthItemMenu: View {
         if member.canEdit, store.canChange {
             if !item.status.isRecorded || item.repeats {
                 Button("Done Today", systemImage: "checkmark") {
-                    perform { try await store.doneToday(family, member: member.id, code: item.code) }
+                    perform { try await store.doneToday(family, member: member.id, item: item) }
                 }
             }
             Button(item.status.isRecorded ? "Edit…" : "Done on…" as LocalizedStringKey,

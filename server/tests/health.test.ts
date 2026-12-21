@@ -54,6 +54,7 @@ const rec = (code: string, day: string | null, extra: Partial<HealthRecord> = {}
   day,
   status: "done",
   note: "",
+  next: null,
   recorded: TODAY,
   ...extra,
 });
@@ -119,7 +120,7 @@ describe("the states", () => {
     const s = state(MIA, [rec("u6", "2026-01-12"), rec("vac-11m", null, { status: "skipped" })]);
     expect(s.u5.status).toBe("past");
     expect(s.u6.status).toBe("done");
-    expect(s.u6.records).toEqual([{ id: "u6-2026-01-12", day: "2026-01-12", status: "done", note: "" }]);
+    expect(s.u6.records).toEqual([{ id: "u6-2026-01-12", day: "2026-01-12", status: "done", note: "", next: null }]);
     expect(s["vac-11m"].status).toBe("skipped");
     expect(s.u7).toMatchObject({ status: "due", from: "2026-10-10", to: "2027-02-10", until: "2027-05-10", kind: "checkup" });
     expect(s["vac-15m"]).toMatchObject({ status: "due", vaccines: ["MMR (2)", "Chickenpox (2)"] });
@@ -200,7 +201,7 @@ describe("/health", () => {
     const anna = call(annaId);
     const first = await anna("POST", "/health/records", { memberId: miaId, records: [{ code: "u7", day: "2026-10-20", note: " Dr. Weiß " }] });
     expect(first.status).toBe(201);
-    expect(first.data.records).toEqual([{ id: expect.any(String), memberId: miaId, code: "u7", day: "2026-10-20", status: "done", note: "Dr. Weiß" }]);
+    expect(first.data.records).toEqual([{ id: expect.any(String), memberId: miaId, code: "u7", day: "2026-10-20", status: "done", note: "Dr. Weiß", next: null }]);
     expect(first.data.replaced).toEqual([]);
     expect(first.data.member.items.find((i: { code: string }) => i.code === "u7").status).toBe("done");
 
@@ -258,12 +259,68 @@ describe("/health", () => {
     expect((await call(annaId)("POST", "/health/past", { memberId: miaId })).data.records).toEqual([]);
   });
 
-  it("has no items without a birthday", async () => {
+  it("has no items of the schedule without a birthday, but those added by hand", async () => {
     const leo = addPerson(db, { id: annaId }, familyId, { name: "Leo" }, NOW).person;
     const res = await call(annaId)("GET", "/health");
     expect(res.data.members.find((m: { id: string }) => m.id === leo.id)).toMatchObject({ birthday: null, items: [], next: null });
     const scan = await call(annaId)("POST", "/health/scan", { memberId: leo.id, pages: ["/9j/"] });
     expect(scan.status).toBe(409);
+    const added = await call(annaId)("POST", "/health/records", { memberId: leo.id, records: [{ code: "other", name: "Rabies", day: "2024-03-01" }] });
+    expect(added.data.member).toMatchObject({ items: [{ code: "other:Rabies", custom: true, status: "done" }], next: null, counts: { due: 0 } });
+    const due = await call(annaId)("POST", "/health/records", { memberId: leo.id, records: [{ code: "other", name: "Rabies", day: "2025-03-01", next: "2026-03-01" }] });
+    expect(due.data.member).toMatchObject({ next: { code: "other:Rabies", status: "due" }, counts: { due: 1 } });
+  });
+
+  it("adds vaccinations the schedule doesn't have, one item per name with each dose", async () => {
+    const anna = call(annaId);
+    const post = (records: unknown[], memberId = annaId) => anna("POST", "/health/records", { memberId, records });
+    const first = await post([
+      { code: "other", name: "  FSME\n ", day: "2025-03-01", note: "Encepur" },
+      { code: "other:Hepatitis A", day: "2024-06-01" },
+    ]);
+    expect(first.status, JSON.stringify(first.data)).toBe(201);
+    expect(first.data.records.map((r: { code: string }) => r.code)).toEqual(["other:FSME", "other:Hepatitis A"]);
+    // Another dose, the name in other letters; the same day again replaces that day's record.
+    const second = await post([{ code: "other", name: "fsme", day: "2025-04-01" }]);
+    const same = await post([{ code: "other:Fsme", day: "2025-04-01", status: "skipped" }]);
+    expect(same.data.replaced).toEqual([second.data.records[0]]);
+    const custom = same.data.member.items.filter((i: { custom: boolean }) => i.custom);
+    // By name, after the schedule's; title and code the newest record's spelling.
+    expect(custom).toEqual([
+      expect.objectContaining({ code: "other:Fsme", title: "Fsme", kind: "vaccination", status: "skipped", repeats: true, from: null, until: null, records: [
+        expect.objectContaining({ day: "2025-04-01", status: "skipped" }),
+        expect.objectContaining({ day: "2025-03-01", note: "Encepur" }),
+      ] }),
+      expect.objectContaining({ code: "other:Hepatitis A", title: "Hepatitis A", status: "done" }),
+    ]);
+    expect(same.data.member.items.slice(-2)).toEqual(custom);
+    expect(same.data.member.items.find((i: { code: string }) => i.code === "td").custom).toBe(false);
+    // Never due, nothing counted.
+    expect(same.data.member.counts).toEqual(first.data.member.counts);
+
+    expect((await post([{ code: "other" }])).status).toBe(400);
+    expect((await post([{ code: "other:" }])).status).toBe(400);
+    expect((await post([{ code: "other", name: "x".repeat(61) }])).status).toBe(400);
+    expect((await post([{ code: "other", name: "Typhus", day: "2026-11-03" }])).data.error).toBe("day can't be in the future");
+
+    // The next dose: done until then, due from then on (and counted); cleared, never due.
+    const booster = await post([{ code: "other", name: "FSME", day: "2025-05-01", next: "2028-05-01" }]);
+    expect(booster.data.records[0]).toMatchObject({ next: "2028-05-01" });
+    const fsme = (m: { items: { code: string; custom: boolean }[] }) => m.items.find((i) => i.custom && i.code.toLowerCase() === "other:fsme");
+    expect(fsme(booster.data.member)).toMatchObject({ status: "done", from: "2028-05-01" });
+    const soon = await anna("PATCH", `/health/records/${booster.data.records[0].id}`, { next: "2026-11-01" });
+    expect(fsme(soon.data.member)).toMatchObject({ status: "due", from: "2026-11-01" });
+    expect(soon.data.member.counts.due).toBe(first.data.member.counts.due + 1);
+    const cleared = await anna("PATCH", `/health/records/${booster.data.records[0].id}`, { next: null });
+    expect(fsme(cleared.data.member)).toMatchObject({ status: "done", from: null });
+    expect((await post([{ code: "other", name: "FSME", day: "2025-05-01", next: "2025-05-01" }])).data.error).toBe("next must be after the day");
+    expect((await post([{ code: "other", name: "FSME", next: "soon" }])).status).toBe(400);
+    expect((await post([{ code: "td", day: "2025-05-01", next: "2035-05-01" }])).status).toBe(400);
+
+    const id = first.data.records[1].id;
+    const changed = await anna("PATCH", `/health/records/${id}`, { note: "Havrix" });
+    expect(changed.data.record).toMatchObject({ code: "other:Hepatitis A", note: "Havrix" });
+    expect((await anna("DELETE", `/health/records/${id}`)).data.member.items.some((i: { code: string }) => i.code === "other:Hepatitis A")).toBe(false);
   });
 
   it("moves a person's records to the account that accepts their invite, and deletes a leaving member's", async () => {

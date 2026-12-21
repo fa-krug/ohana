@@ -11,7 +11,16 @@ import { isValidDate } from "@/lib/calendar/dates";
 import type { Db } from "@/lib/db";
 import { healthRecords } from "@/lib/db/schema";
 import { familyNames } from "@/lib/families/people";
-import { type Lang, SCHEDULE_BY_CODE, applies } from "./schedule";
+import {
+  type Lang,
+  CUSTOM_PREFIX,
+  MAX_CUSTOM_NAME,
+  SCHEDULE_BY_CODE,
+  applies,
+  cleanCustomName,
+  codeKey,
+  isCustomCode,
+} from "./schedule";
 import { type HealthRecord, type PersonHealth, type RecordStatus, personHealth } from "./status";
 
 export type Row = typeof healthRecords.$inferSelect;
@@ -38,6 +47,7 @@ export function toRecord(r: Row): HealthRecord {
     day: r.day,
     status: r.status === "skipped" ? "skipped" : "done",
     note: r.note,
+    next: r.nextDay,
     recorded: dayOfDate(r.createdAt),
   };
 }
@@ -51,6 +61,7 @@ export function recordOut(r: Row) {
     day: r.day,
     status: r.status,
     note: r.note,
+    next: r.nextDay,
   };
 }
 
@@ -102,6 +113,8 @@ export interface RecordInput {
   day: string | null;
   status: RecordStatus;
   note: string;
+  /** When the next dose is due (only a vaccination added by hand). */
+  next: string | null;
 }
 
 /** A record's day: a date or null (unknown), neither in the future nor before the birth. */
@@ -126,30 +139,57 @@ function recordNote(value: unknown): string {
   return value.trim();
 }
 
+/** When the next dose is due: a date (or null), only for a vaccination added by hand, not before
+ *  the dose's day (or the birth). */
+function recordNext(value: unknown, code: string, day: string | null, member: HealthMember): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (!isCustomCode(code)) throw new HttpError(400, "next is only for vaccinations added by hand");
+  if (!isValidDate(value)) throw new HttpError(400, "next must be YYYY-MM-DD or null");
+  if (day && value <= day) throw new HttpError(400, "next must be after the day");
+  if (member.birthday && value < member.birthday) throw new HttpError(400, "next can't be before the birthday");
+  return value;
+}
+
 function recordId(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string" || !value || value.length > 64) throw new HttpError(400, "id must be a string");
   return value;
 }
 
-/** A record's input, checked: a code of the schedule, a day (or null) neither in the future nor
- *  before the member's birth. */
+/** A record's code: one of the schedule, or a vaccination added by hand, as "other" with `name`
+ *  or as "other:<name>" (what GET answers for it). */
+function recordCode(r: Record<string, unknown>): string {
+  if (r.code === "other" || (typeof r.code === "string" && isCustomCode(r.code))) {
+    const name = cleanCustomName(r.code === "other" ? r.name : (r.code as string).slice(CUSTOM_PREFIX.length));
+    if (!name) throw new HttpError(400, `A vaccination's name is required (max. ${MAX_CUSTOM_NAME} characters)`);
+    return CUSTOM_PREFIX + name;
+  }
+  const item = typeof r.code === "string" ? SCHEDULE_BY_CODE.get(r.code) : undefined;
+  if (!item) throw new HttpError(400, `Unknown code "${String(r.code)}"`);
+  return item.code;
+}
+
+/** A record's input, checked: a code of the schedule or a vaccination added by hand, a day (or
+ *  null) neither in the future nor before the member's birth. */
 export function recordInput(raw: unknown, member: HealthMember, today: string): RecordInput {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new HttpError(400, "A record must be an object");
   const r = raw as Record<string, unknown>;
-  const item = typeof r.code === "string" ? SCHEDULE_BY_CODE.get(r.code) : undefined;
-  if (!item) throw new HttpError(400, `Unknown code "${String(r.code)}"`);
+  const code = recordCode(r);
+  const day = recordDay(r.day, member, today);
   return {
     id: recordId(r.id),
-    code: item.code,
-    day: recordDay(r.day, member, today),
+    code,
+    day,
     status: recordStatus(r.status),
     note: recordNote(r.note),
+    next: recordNext(r.next, code, day, member),
   };
 }
 
-/** Whether a code is recorded once (a check-up, a visit) rather than each time (tetanus, flu). */
+/** Whether a code is recorded once (a check-up, a visit) rather than each time (tetanus, flu, a
+ *  vaccination added by hand: each dose). */
 export const recordedOnce = (code: string) => {
+  if (isCustomCode(code)) return false;
   const item = SCHEDULE_BY_CODE.get(code);
   return !(item?.every || item?.seasonal);
 };
@@ -165,19 +205,27 @@ export function addRecords(
   opts: { createdById: string | null; now: Date },
 ): { records: Row[]; replaced: Row[] } {
   const isUser = member.account;
-  // One per code (a repeating one: per day); the last wins.
+  // One per code (a repeating one: per day; a vaccination added by hand by its name, case
+  // ignored); the last wins.
   const unique = new Map<string, RecordInput>();
-  for (const i of inputs) unique.set(recordedOnce(i.code) ? i.code : `${i.code}:${i.day ?? ""}`, i);
+  for (const i of inputs) unique.set(recordedOnce(i.code) ? i.code : `${codeKey(i.code)}:${i.day ?? ""}`, i);
   return db.transaction(
     (tx) => {
       const records: Row[] = [];
       const replaced: Row[] = [];
       for (const input of unique.values()) {
-        const existing = tx
-          .select()
-          .from(healthRecords)
-          .where(and(memberWhere(familyId, member.id), eq(healthRecords.code, input.code)))
-          .all();
+        const existing = isCustomCode(input.code)
+          ? tx
+              .select()
+              .from(healthRecords)
+              .where(memberWhere(familyId, member.id))
+              .all()
+              .filter((r) => codeKey(r.code) === codeKey(input.code))
+          : tx
+              .select()
+              .from(healthRecords)
+              .where(and(memberWhere(familyId, member.id), eq(healthRecords.code, input.code)))
+              .all();
         const gone = recordedOnce(input.code)
           ? existing
           : existing.filter((r) => r.day !== null && r.day === input.day);
@@ -199,6 +247,7 @@ export function addRecords(
           day: input.day,
           status: input.status,
           note: input.note,
+          nextDay: input.next,
           createdById: opts.createdById,
           createdAt: opts.now,
           updatedAt: opts.now,
@@ -243,15 +292,14 @@ export function updateRecord(
       day: "day" in raw ? raw.day : before.day,
       status: raw.status ?? before.status,
       note: "note" in raw ? raw.note : before.note,
+      next: "next" in raw ? raw.next : before.nextDay,
     },
     member,
     today,
   );
-  db.update(healthRecords)
-    .set({ day: input.day, status: input.status, note: input.note, updatedAt: now })
-    .where(eq(healthRecords.id, id))
-    .run();
-  return { record: { ...before, day: input.day, status: input.status, note: input.note, updatedAt: now }, before };
+  const change = { day: input.day, status: input.status, note: input.note, nextDay: input.next, updatedAt: now };
+  db.update(healthRecords).set(change).where(eq(healthRecords.id, id)).run();
+  return { record: { ...before, ...change }, before };
 }
 
 export function deleteRecord(db: Db, familyId: string, id: string, viewerId: string | null): Row {
@@ -276,13 +324,15 @@ export function markPastDone(
     db,
     familyId,
     member,
-    past.map((i) => ({ code: i.code, day: null, status: "done", note: "" })),
+    past.map((i) => ({ code: i.code, day: null, status: "done", note: "", next: null })),
     opts,
   ).records;
 }
 
-/** Whether an item is one of the member's (by age), for the scanner's suggestions. */
+/** Whether an item is one of the member's (by age; one added by hand always), for the scanner's
+ *  suggestions. */
 export function codeApplies(code: string, birthday: string | null, today: string): boolean {
+  if (isCustomCode(code)) return true;
   const item = SCHEDULE_BY_CODE.get(code);
   return !!item && !!birthday && applies(item, birthday, today);
 }
