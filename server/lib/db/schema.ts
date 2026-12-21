@@ -112,6 +112,12 @@ export const families = sqliteTable("families", {
   homeAddress: text("home_address"),
   homeLat: real("home_lat"),
   homeLng: real("home_lng"),
+  /** The family's photo: a 512² WebP's path under MEDIA_ROOT (lib/families/photos.ts), or null. */
+  photo: text("photo"),
+  /** The photo's upright original (at most 2048², WebP) the square was cut from, or null. */
+  photoOriginal: text("photo_original"),
+  /** The square's crop of the original as JSON {x, y, w, h} (fractions), or null (sharp's pick). */
+  photoCrop: text("photo_crop"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });

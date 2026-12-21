@@ -145,6 +145,15 @@ final class FamilySettingsModel {
         }
     }
 
+    /// Shows the family's photo as the server answered a change of it, before the reload.
+    func replace(_ photo: FamilyPhotoAnswer) {
+        edit { household in
+            household.photo = photo.photo
+            household.photoOriginal = photo.photoOriginal
+            household.photoCrop = photo.photoCrop
+        }
+    }
+
     /// Shows a member without an account as the server answered a change of theirs.
     func replace(_ person: FamilyPerson) {
         edit { household in
@@ -312,7 +321,7 @@ private struct FamilySettingsForm: View {
     }
 }
 
-/// Settings → General: the family's name, its export and import, leaving it or (its last member)
+/// Settings → General: the family's photo and name, its export and import, leaving it or (its last member)
 /// deleting it.
 private struct FamilyGeneralView: View {
     @Environment(FamilyContext.self) private var family
@@ -343,6 +352,15 @@ private struct FamilyGeneralView: View {
     @ViewBuilder
     private func content(_ household: FamilyHousehold) -> some View {
         Section {
+            // Its badge's picture (the family menu, the families): editors change it.
+            let canChangePhoto = !app.isDemo && model.canEdit
+            if canChangePhoto || MemberPhoto.path(household.photo) != nil {
+                EditablePhoto(name: household.name, photo: household.photo, original: household.photoOriginal,
+                              crop: household.photoCrop, route: "/household/photo", canChange: canChangePhoto,
+                              changed: photoChanged) {
+                    FamilyBadge(name: household.name, id: family.family.id, photo: household.photo, size: 96)
+                }
+            }
             if model.canEdit {
                 HStack {
                     TextField("Family name", text: $name)
@@ -403,6 +421,17 @@ private struct FamilyGeneralView: View {
             try await api.perform(.patch, "", body: FamilyNameInput(name: new))
             await app.refresh()
         }
+    }
+
+    /// Shows the family's new photo from the server's answer, then reloads the household and the
+    /// account, whose families carry the photo for the badges.
+    private func photoChanged(_ answer: Data) async {
+        if let photo = try? family.api.client.decode(FamilyPhotoAnswer.self, from: answer) {
+            model.replace(photo)
+        }
+        await model.load(family.api)
+        family.didChange(.family)
+        await app.refresh()
     }
 
     private func leave(_ household: FamilyHousehold) {

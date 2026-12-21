@@ -130,7 +130,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `…/people/{id}/photo` (editors), raw image or multipart `image` (`lib/api/upload.ts`, shared
   with recipe photos; no crop: sharp's attention), `PATCH …/photo {crop}` re-cuts the square from
   the original (409 without one), `DELETE`; replacing / removing a member, person or family deletes
-  the files, accepting a person's invite keeps theirs.
+  the files, accepting a person's invite keeps theirs. The family has one too (`families.photo` /
+  `photo_original` / `photo_crop`, `members/<familyId>/family_<ms>[_original].webp`, `familySlot`): editors
+  `PUT|PATCH|DELETE /household/photo` → `{photo, photoOriginal, photoCrop}`, also in `GET /household`, and
+  `photo` in every `FamilyDto` (`GET /me` `families`). App: Settings → General's big `FamilyBadge`
+  (it shows the photo over the initial) is the control; `Features/Settings/EditablePhoto.swift` is the
+  one photo control (pick, crop, upload, remove) the member page and the family share.
 - **Family REST API** (`lib/api/family-api.ts`, family-planner's `handler.ts`): `http/api.ts`
   runs `createFamilyApi([...routes])` for `/api/v1/families/{id}[/…]`; the first route is
   `handleDisabledModules` (`lib/api/disabled-modules.ts`).

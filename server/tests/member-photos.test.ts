@@ -1,4 +1,4 @@
-// The members' photos (lib/families/photos.ts): uploads through the household routes, who may
+// The members' photos and the family's own (lib/families/photos.ts): uploads through the household routes, who may
 // set whose, replacing and removing, the kept original and choosing / changing the crop, serving
 // them to the family only, and what happens to them when an invite is accepted, someone is
 // removed or the family is deleted.
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { familyMembers, familyPeople } from "@/lib/db/schema";
+import { families, familyMembers, familyPeople } from "@/lib/db/schema";
 import { createFamilyApi } from "@/lib/api/family-api";
 import { createToken } from "@/lib/auth/tokens";
 import { deleteUser } from "@/lib/admin/users";
@@ -17,7 +17,7 @@ import { handleFamily } from "@/lib/calendar/family-routes";
 import { handleCalendar } from "@/lib/calendar/vacation";
 import { handleFamilyApp } from "@/lib/families/app-routes";
 import { acceptInvite } from "@/lib/families/invites";
-import { deleteFamily } from "@/lib/families/manage";
+import { deleteFamily, listFamiliesOf } from "@/lib/families/manage";
 import { addPerson, familyNames } from "@/lib/families/people";
 import { serveImage } from "@/lib/meals/images/serve";
 import { createTestDb } from "@/lib/test/db";
@@ -475,5 +475,111 @@ describe("the original and the crop", () => {
     deleteUser(s.db, s.editor.id, other.id);
     expect(exists(theirs.photo)).toBe(false);
     expect(exists(theirs.photoOriginal)).toBe(false);
+  });
+});
+
+describe("the family's photo", () => {
+  const url = (s: { f: string }) => `${s.f}/household/photo`;
+
+  it("is set by editors as a 512² square cut from the kept original, and shows in /household and the families", async () => {
+    const s = setup();
+    expect((await s.asEditor("GET", `${s.f}/household`)).data).toMatchObject({ photo: null, photoOriginal: null, photoCrop: null });
+    expect(listFamiliesOf(s.db, s.editor.id)[0].photo).toBeNull();
+
+    const res = await s.asEditor("PUT", `${url(s)}?x=0&y=0&w=0.5&h=1`, await halves(), "image/png");
+    expect(res.status).toBe(200);
+    expect(res.data).toEqual({
+      photo: `members/${s.family.id}/family_${NOW.getTime()}.webp`,
+      photoOriginal: `members/${s.family.id}/family_${NOW.getTime()}_original.webp`,
+      photoCrop: { x: 0, y: 0, w: 0.5, h: 1 },
+    });
+    expect(await sharp(join(dir, res.data.photo)).metadata()).toMatchObject({ format: "webp", width: 512, height: 512 });
+    expect(isRed(await colorOf(res.data.photo))).toBe(true);
+    expect(await sharp(join(dir, res.data.photoOriginal)).metadata()).toMatchObject({ width: 800, height: 400 });
+
+    const household = (await s.asViewer("GET", `${s.f}/household`)).data;
+    expect(household).toMatchObject({ name: s.family.name, ...res.data });
+    expect(listFamiliesOf(s.db, s.viewer.id).find((f) => f.id === s.family.id)?.photo).toBe(res.data.photo);
+  });
+
+  it("is taken from a form's image file too", async () => {
+    const s = setup();
+    const form = new FormData();
+    form.set("image", new File([new Uint8Array(await png())], "us.png", { type: "image/png" }));
+    const res = await s.asEditor("PUT", url(s), form);
+    expect(res.status).toBe(200);
+    expect(res.data.photoCrop).toBeNull();
+    expect(exists(res.data.photo)).toBe(true);
+    expect(exists(res.data.photoOriginal)).toBe(true);
+  });
+
+  it("needs an editor (viewers 403, others 404)", async () => {
+    const s = setup();
+    expect((await s.asViewer("PUT", url(s), await png(), "image/png")).status).toBe(403);
+    expect((await s.as(s.outsider.id)("PUT", url(s), await png(), "image/png")).status).toBe(404);
+    const put = await s.asEditor("PUT", url(s), await png(), "image/png");
+    expect(put.status).toBe(200);
+    const body = jsonBody({ crop: { x: 0, y: 0, w: 0.5, h: 1 } });
+    expect((await s.asViewer("PATCH", url(s), body, "application/json")).status).toBe(403);
+    expect((await s.asViewer("DELETE", url(s))).status).toBe(403);
+    expect((await s.as(s.outsider.id)("DELETE", url(s))).status).toBe(404);
+    expect(exists(put.data.photo)).toBe(true);
+  });
+
+  it("is cut anew with PATCH from the original (404 without a photo, 409 without an original)", async () => {
+    const s = setup();
+    const body = jsonBody({ crop: { x: 0.5, y: 0, w: 0.5, h: 1 } });
+    expect(await s.asEditor("PATCH", url(s), body, "application/json")).toEqual({ status: 404, data: { error: "No photo." } });
+    const put = await s.asEditor("PUT", `${url(s)}?x=0&y=0&w=0.5&h=1`, await halves(), "image/png");
+    const res = await s.asEditor("PATCH", url(s), body, "application/json");
+    expect(res.status).toBe(200);
+    expect(res.data.photoOriginal).toBe(put.data.photoOriginal);
+    expect(res.data.photoCrop).toEqual({ x: 0.5, y: 0, w: 0.5, h: 1 });
+    expect(res.data.photo).not.toBe(put.data.photo);
+    expect(isBlue(await colorOf(res.data.photo))).toBe(true);
+    expect(exists(put.data.photo)).toBe(false);
+    expect((await s.asEditor("PATCH", url(s), jsonBody({ crop: { x: 0.8, y: 0, w: 0.5, h: 1 } }), "application/json")).status).toBe(400);
+
+    s.db.update(families).set({ photoOriginal: null, photoCrop: null }).where(eq(families.id, s.family.id)).run();
+    expect(await s.asEditor("PATCH", url(s), body, "application/json")).toEqual({
+      status: 409,
+      data: { error: "This photo can't be adjusted." },
+    });
+  });
+
+  it("is replaced and removed with its files", async () => {
+    const s = setup();
+    const first = (await s.asEditor("PUT", url(s), await png(), "image/png")).data;
+    const replaced = await s.asEditor("PUT", url(s), await png(400, 400), "image/png");
+    expect(replaced.status).toBe(200);
+    const second = replaced.data;
+    expect(second.photo).not.toBe(first.photo);
+    expect(exists(first.photo)).toBe(false);
+    expect(exists(first.photoOriginal)).toBe(false);
+    const del = await s.asEditor("DELETE", url(s));
+    expect(del).toEqual({ status: 200, data: { photo: null, photoOriginal: null, photoCrop: null } });
+    expect(exists(second.photo)).toBe(false);
+    expect(exists(second.photoOriginal)).toBe(false);
+    expect((await s.asEditor("GET", `${s.f}/household`)).data.photo).toBeNull();
+  });
+
+  it("is served to the family's members only, both files", async () => {
+    const s = setup();
+    const put = (await s.asEditor("PUT", url(s), await png(), "image/png")).data;
+    for (const rel of [put.photo, put.photoOriginal]) {
+      const res = await serveImage(s.db, s.viewer.id, rel);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("image/webp");
+      expect((await serveImage(s.db, s.outsider.id, rel)).status).toBe(404);
+      expect((await serveImage(s.db, null, rel)).status).toBe(401);
+    }
+  });
+
+  it("is deleted with the family", async () => {
+    const s = setup();
+    const put = (await s.asEditor("PUT", url(s), await png(), "image/png")).data;
+    deleteFamily(s.db, { id: s.editor.id, admin: true }, s.family.id);
+    expect(exists(put.photo)).toBe(false);
+    expect(exists(put.photoOriginal)).toBe(false);
   });
 });

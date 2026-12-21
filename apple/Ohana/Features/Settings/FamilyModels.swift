@@ -16,6 +16,11 @@ nonisolated struct FamilyHousehold: Codable, Hashable, OffMainDecodable {
     let home: FamilyHome
     let channels: [FamilyChannel]
     var events: [FamilyEventPref]
+    /// The family's photo, its original and crop, as a member's (`FamilyMember.photo`); nil: none,
+    /// or an older server.
+    var photo: String?
+    var photoOriginal: String?
+    var photoCrop: MemberPhotoCrop?
 
     var canEdit: Bool { role == .editor }
 
@@ -41,6 +46,13 @@ nonisolated struct FamilyHousehold: Codable, Hashable, OffMainDecodable {
         }
         return used
     }
+}
+
+/// The answer to a change of the family's photo (`PUT|PATCH|DELETE /household/photo`).
+nonisolated struct FamilyPhotoAnswer: Codable, Hashable, Sendable {
+    var photo: String?
+    var photoOriginal: String?
+    var photoCrop: MemberPhotoCrop?
 }
 
 /// server/lib/families/members.ts `MemberDto`.

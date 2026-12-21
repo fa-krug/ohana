@@ -79,7 +79,7 @@ describe("POST /invites/{code}/accept", () => {
     const { code } = createInvite(s.db, { id: s.anna.id }, s.family.id, "viewer", NOW);
     expect((await s.asBen("GET", `${code}/accept`)).status).toBe(405);
     const res = await s.asBen("POST", `${code}/accept`);
-    expect(res).toEqual({ status: 200, data: { id: s.family.id, name: "Krug", role: "viewer", memberCount: 2 } });
+    expect(res).toEqual({ status: 200, data: { id: s.family.id, name: "Krug", role: "viewer", memberCount: 2, photo: null } });
     expect(s.db.select().from(users).where(eq(users.id, s.ben.id)).get()?.lastFamilyId).toBe(s.family.id);
   });
 
