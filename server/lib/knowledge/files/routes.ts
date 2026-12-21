@@ -9,7 +9,7 @@
 // GET    /changes?since=&limit=               {items, deleted: [id], anchor, more}; 410: read everything anew
 // GET    /items/{id}/content[?version=<hash>] the bytes (Range, ETag: "<hash>", an attachment)
 // POST   /folders                             400: folders aren't used any more (older apps still ask)
-// PUT    /upload?name=&hash=&mtime=&tags=&finderTags=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
+// PUT    /upload?name=&hash=&mtime=&tags=&finderTags=&tagColors=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
 //                                             (always into the root; `folder`'s parts become tags; parentId
 //                                             is ignored, 400 when it names a file; source: inbox = *New*;
 //                                             folder = the linked folder moving here; finderTags, sent with
@@ -19,7 +19,8 @@
 // POST   /folder-moved                        {folderId} → {removed, left} (the linked folder is on the server now)
 // GET    /lookup?hash=                        {item} | 404
 // PUT    /items/{id}/content?base=&hash=&mtime=   (bytes) → {item}
-// PATCH  /items/{id}                          {name?, parentId? (only the root), tags? | finderTags?, mtime?, reviewed?} → {item}
+// PATCH  /items/{id}                          {name?, parentId? (only the root), tags? | finderTags?, tagColors?, mtime?, reviewed?} → {item}
+//                                             (tagColors {tag: color}: Finder's colors, taken for tags the family hasn't colored)
 //                                             (finderTags: the tags and people's names as Finder shows them; a
 //                                             person's name keeps them, a member's adds them, the rest are tags)
 // POST   /items/{id}/trash | restore          {item} (trash {parentId: the root, name}: back in the trash as it was)
@@ -36,7 +37,8 @@
 
 import type { Ctx, Loaded } from "@/lib/api/family-api";
 import { HttpError, json } from "@/lib/api/http";
-import { MAX_DOCUMENT_PEOPLE, cleanPages } from "../documents";
+import { MAX_DOCUMENT_PEOPLE, cleanPages, parseJsonArray } from "../documents";
+import { type TagColor, adoptTagColors, cleanTagColors } from "../tag-colors";
 import { requireFolder } from "../folders";
 import { MAX_TAGS, cleanCount, cleanFolderFilter, cleanHash, cleanReader, cleanTags, readLimitedBody } from "../input";
 import { receiveBody } from "./blobs";
@@ -145,8 +147,14 @@ async function itemRoute(ctx: Ctx, familyId: string, id: string, viewer: Viewer)
   only(ctx, "GET", "PATCH", "DELETE");
   if (method === "GET") return answer(ctx, visibleNode(db, familyId, id, viewer), viewer);
   if (method === "PATCH") {
-    const { finderTags, ...patch } = cleanPatch(await readLimitedBody(ctx.req, 100_000));
+    const body = await readLimitedBody(ctx.req, 100_000);
+    const tagColors = cleanTagColors(body.tagColors);
+    const { finderTags, ...patch } = cleanPatch(body);
     const node = finderTags ? patchFinderTags(db, familyId, id, patch, finderTags, now) : patchNode(db, familyId, id, patch, now);
+    if (Object.keys(tagColors).length) {
+      adoptTagColors(db, familyId, tagColors, parseJsonArray<string>(node.tags) ?? [], now);
+      return answer(ctx, requireNode(db, familyId, id), viewer);
+    }
     return answer(ctx, node, viewer);
   }
   purgeNode(db, familyId, id, now);
@@ -218,6 +226,17 @@ function tagsParam(raw: string | null, field = "tags", max = MAX_TAGS): string[]
 /** Upload's `finderTags`: tags and people's names together. */
 const finderTagsParam = (raw: string | null) => tagsParam(raw, "finderTags", MAX_TAGS + MAX_DOCUMENT_PEOPLE) ?? [];
 
+/** Upload's `tagColors`: JSON {tag: color}, the colors Finder gave its tags. */
+function tagColorsParam(raw: string | null): Record<string, TagColor> {
+  if (raw === null || raw === "") return {};
+  try {
+    return cleanTagColors(JSON.parse(raw));
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(400, "tagColors must be JSON");
+  }
+}
+
 function cleanBoolean(v: unknown, field: string): boolean | undefined {
   if (v === undefined) return undefined;
   if (typeof v !== "boolean") throw new HttpError(400, `${field} must be true or false`);
@@ -270,10 +289,13 @@ async function uploadRoute(ctx: Ctx, familyId: string, viewer: Viewer): Promise<
     source,
   };
   const hash = p.get("hash") ? cleanHash(p.get("hash")) : null;
+  const tagColors = tagColorsParam(p.get("tagColors"));
   const userId = ctx.requireUser().id;
   const temp = await receiveBody(familyId, ctx.req, hash);
   const { node, duplicate } = await addFile(ctx.db, familyId, temp, input, userId, ctx.now);
-  return json({ item: itemOf(ctx.db, node, viewer), duplicate }, duplicate ? 200 : 201);
+  if (Object.keys(tagColors).length) adoptTagColors(ctx.db, familyId, tagColors, parseJsonArray<string>(node.tags) ?? [], ctx.now);
+  const after = Object.keys(tagColors).length ? requireNode(ctx.db, familyId, node.id) : node;
+  return json({ item: itemOf(ctx.db, after, viewer), duplicate }, duplicate ? 200 : 201);
 }
 
 async function contentRoute(ctx: Ctx, familyId: string, id: string, viewer: Viewer): Promise<Response> {

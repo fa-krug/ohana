@@ -391,7 +391,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   always as a viewer sees them, so left-out ones never; each file with its `people` by name), `change_knowledge_files` (no folders:
   rename, tag, people (whose a file is: members by name or id, `setDocumentPeople` as the edit view; undo: the
   `PATCH /knowledge/documents/{id}` of the people before, with `peopleEdited: false` when the card had given them), trash, restore, reviewed, restore_version, and family-wide add_tag {tag}, rename_tag {tag, name},
-  remove_tag {tag} through `lib/knowledge/tags.ts` as the routes do (a tag nobody has: 404); ≤ 50 ops, all or none in one immediate transaction,
+  remove_tag {tag}, color_tag {tag, color} through `lib/knowledge/tags.ts` / `tag-colors.ts` as the routes do (a tag nobody has: 404); ≤ 50 ops, all or none in one immediate transaction,
   undo steps on the family API in reverse order (a retag: each changed file's `PATCH {tags: before}`, the list's entry
   back by `POST /knowledge/tags`; a new tag: `…/tags/remove`), the result with `tags` after a tag op; `needConfirm` from 11 files to the trash
   or 11 files retagged in a call),
@@ -695,7 +695,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   the assistant: `files/store.ts` `retagNodes` on every file carrying it, the trash too, in one transaction, documents follow,
   files bumped; renamed onto a tag a file has already, case ignored, it merges; the list's entry, case ignored, renamed, or
   deleted when `to` is listed already / on remove; `kept`: linked folders' documents still carrying it, which only their
-  device changes). A file in the trash takes a tags-only PATCH (the undo of a retag), nothing else. The manifest
+  device changes), `POST /knowledge/tags/color {tag, color}` (`tag-colors.ts`, migration `0054_tag_colors`: `kb_tags.color`,
+  Finder's palette gray | green | purple | blue | yellow | red | orange, null none; a used tag colored gets an entry; every
+  file carrying it, case ignored, bumped; a renamed tag keeps it, merged the target keeps its own or takes it; `listTags`
+  answers `color` when set, file items `tagColors {tag: color}` when any; PATCH items / upload `tagColors`: Finder's colors,
+  taken only for the file's tags the family hasn't colored, `adoptTagColors`). A file in the trash takes a tags-only PATCH (the undo of a retag), nothing else. The manifest
   (`manifest.ts`, the device's complete list): same hash → tags / size / time in place; another
   hash → upload; a new path with the hash of a document whose path is gone → that document moves;
   documents not listed get `missing_since` and turn `missing` (since then) only when a manifest
@@ -1281,7 +1285,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   UI: `KnowledgeFileActions` (*Edit*, trash, show in Finder; no moves: there are no folders; *Edit* opens `KnowledgeDocumentEditor`: name, people
   (several, in the order picked: `PATCH …/documents/{id}`), tags; a linked folder's document only its people; it sends only what
   changed, `KnowledgeDocumentChanges`; rows show `KnowledgePeopleLabel`), Settings → Knowledge → Tags
-  (`KnowledgeTagsSettingsView`, `.settings(.knowledgeTags)`: the family's tags with counts, editors add one before any file
+  (`KnowledgeTagsSettingsView`, `.settings(.knowledgeTags)`: the family's tags with counts and colors (`KnowledgeTagIcon`;
+  the context menu's *Color*, `KnowledgeTagColorMenu`), editors add one before any file
   has it (*Add tag*: `POST …/knowledge/tags`, listed with "No files"; the scan, letter and editor suggestions offer it too),
   rename / remove them, the footer names the linked folders' files that kept one), `KnowledgeTrashView` (*Recently
   Deleted*), the *New* chip and badge, `KnowledgeHistoryView` (*History*: the versions with when, who, size; open, share,
@@ -1294,7 +1299,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   edit of a deleted file goes up as a new one; deleting outside the Trash trashes, emptying the Trash only hides
   it on that device: the extension never calls `DELETE`), and every call can be
   repeated (the system replays them after a crash). No folders: making one is refused (`FilesRefusal.folder`, it stays on the device), a move into another folder isn't sent and the item is answered back at the root (`FilesAnchor.version` 2).
-  An item's tags are its tags, then its people's names that aren't a tag already (`FilesItem.finderTags`, no color);
+  An item's tags are its tags (in the family's color, `FilesItem.tagColors` → `FinderTags.tagData`, `TagColor` in
+  `Shared/FinderTags.swift`; else a color tag's own), then its people's names that aren't a tag already (`FilesItem.finderTags`, no color);
+  colors Finder gives tags new to a file go up as `tagColors` (`FilesTemplate.tagColors`, `FilesPatch` / `FilesUpload`);
   a tag edit is sent as `finderTags` (`FilesPatch`) when the server sends `people`, else as `tags`; uploads of new
   files, copies (a conflict copy with the item's `finderTags`), scans and the inbox send the list as both
   (`FilesUpload.setFinderTags`), the folder move only `tags`. `noSuchItem` takes the file off the device: only

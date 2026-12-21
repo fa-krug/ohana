@@ -29,11 +29,13 @@ nonisolated struct FilesSpot: Sendable {
     var name: String
     /// As Finder shows them: tags and people's names (sent as `finderTags`).
     var tags: [String] = []
+    /// The colors Finder gave them (sent as `tagColors`).
+    var tagColors: [String: TagColor] = [:]
 }
 
 extension FilesSpot {
     nonisolated init(_ template: FilesTemplate) {
-        self.init(name: template.name, tags: template.tags)
+        self.init(name: template.name, tags: template.tags, tagColors: template.tagColors)
     }
 }
 
@@ -108,6 +110,7 @@ nonisolated extension FilesProvider {
     private func store(_ local: FilesLocal, at spot: FilesSpot, progress: Progress?) async throws -> Stored {
         var upload = FilesUpload(name: spot.name, hash: local.hash, mtime: local.mtime)
         upload.setFinderTags(spot.tags)
+        upload.tagColors = spot.tagColors
         do {
             return .stored(try await api.upload(local.url, as: upload, progress: progress).item)
         } catch FilesError.notFound {
@@ -157,6 +160,7 @@ nonisolated extension FilesProvider {
         }
         var upload = FilesUpload(name: spot.name, hash: local.hash, mtime: local.mtime, rename: true)
         upload.setFinderTags(spot.tags)
+        upload.tagColors = spot.tagColors
         try await api.upload(local.url, as: upload, progress: progress)
         changed()
     }

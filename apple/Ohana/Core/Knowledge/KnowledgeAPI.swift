@@ -142,12 +142,48 @@ nonisolated struct KnowledgeTagsResponse: Codable, Equatable, OffMainDecodable {
     nonisolated struct Tag: Codable, Equatable, Sendable {
         var tag: String
         var count: Int
+        /// The family's color for it (Finder and Files show it); nil: none, or one this version doesn't know.
+        var color: TagColor?
+
+        init(tag: String, count: Int, color: TagColor? = nil) {
+            self.tag = tag
+            self.count = count
+            self.color = color
+        }
     }
 
     var tags: [Tag]
 }
 
-/// POST /knowledge/tags, …/rename and …/remove: the family's tags afterwards, how many of the server's files
+/// A tag as the server sends it: a color this version doesn't know is none.
+nonisolated extension KnowledgeTagsResponse.Tag {
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: KnowledgeTagKeys.self)
+        let color = (try? values.decodeIfPresent(String.self, forKey: .color)) ?? nil
+        self.init(
+            tag: try values.decode(String.self, forKey: .tag),
+            count: try values.decode(Int.self, forKey: .count),
+            color: color.flatMap(TagColor.init(rawValue:)))
+    }
+}
+
+nonisolated private enum KnowledgeTagKeys: String, CodingKey { case tag, count, color }
+
+/// POST /knowledge/tags/color: `color` null takes it off.
+nonisolated struct KnowledgeTagColorBody: Encodable, Sendable {
+    var tag: String
+    var color: TagColor?
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(tag, forKey: .tag)
+        try container.encode(color, forKey: .color)
+    }
+
+    private enum CodingKeys: String, CodingKey { case tag, color }
+}
+
+/// POST /knowledge/tags, …/rename, …/remove and …/color: the family's tags afterwards, how many of the server's files
 /// changed (none for a tag added), and how many in a folder linked on a device keep the old tag (their
 /// Finder tags are the device's: the server can't change them).
 nonisolated struct KnowledgeTagsChange: Decodable, Equatable, OffMainDecodable {
@@ -308,8 +344,15 @@ extension FamilyAPI {
         try await changeKnowledgeTags("/knowledge/tags/remove", ["tag": tag])
     }
 
+    /// Gives a tag its color (nil: none); the server tells Finder and Files.
+    func colorKnowledgeTag(_ tag: String, _ color: TagColor?) async throws -> KnowledgeTagsChange {
+        try await changeKnowledgeTags("/knowledge/tags/color", KnowledgeTagColorBody(tag: tag, color: color))
+    }
+
     /// The change, its tags kept on the device as `knowledgeTags()`'s copy.
-    private func changeKnowledgeTags(_ path: String, _ body: [String: String]) async throws -> KnowledgeTagsChange {
+    private func changeKnowledgeTags(
+        _ path: String, _ body: some Encodable & Sendable
+    ) async throws -> KnowledgeTagsChange {
         let answer: KnowledgeTagsChange = try await send(.post, path, body: body)
         let get = knowledgeTags()
         if let data = try? APIClient.encoder.encode(KnowledgeTagsResponse(tags: answer.tags)) {

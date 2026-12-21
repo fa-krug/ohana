@@ -1,0 +1,1 @@
+ALTER TABLE `kb_tags` ADD `color` text;

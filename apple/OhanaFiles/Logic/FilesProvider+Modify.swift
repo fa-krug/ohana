@@ -86,7 +86,8 @@ nonisolated extension FilesProvider {
         if edit.options.contains(.failOnConflict) { throw FilesProblem.make(.localVersionConflictingWithServer) }
         let name = FilesConflictName.make(item.name, device: device, date: local.modified)
         // Its people too: the copy is theirs as well.
-        try await keepCopy(local, at: FilesSpot(name: name, tags: item.finderTags), progress: progress)
+        let spot = FilesSpot(name: name, tags: item.finderTags, tagColors: item.tagColors)
+        try await keepCopy(local, at: spot, progress: progress)
     }
 
     // MARK: Place and name
@@ -134,6 +135,12 @@ nonisolated extension FilesProvider {
                 // People's names among them: the server tells which are people.
                 patch.finderTags = template.tags
             }
+            // Colors Finder gave new tags: the server takes them where the family has none.
+            let colors = template.tagColors.filter {
+                current.tagColors[$0.key] == nil && !current.tags.contains($0.key)
+            }
+            let tagsChange = patch.tags != nil || patch.finderTags != nil
+            if tagsChange, !colors.isEmpty { patch.tagColors = colors }
         }
         if fields.contains(.contentModificationDate), let modified = template.modified {
             let mtime = FilesDate.milliseconds(modified)

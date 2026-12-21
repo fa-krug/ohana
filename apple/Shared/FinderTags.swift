@@ -9,12 +9,14 @@ nonisolated enum FinderTags {
         try PropertyListSerialization.data(fromPropertyList: tags, format: .binary, options: 0)
     }
 
-    /// The value with the color of the system's own color tags ("Red", "Rot"), which the server's
-    /// names leave out, then `plain` without one (people's names: someone called "Rot" isn't red); nil
-    /// without either. What a File Provider item says of its tags (`tagData`).
-    static func tagData(_ tags: [String], plain: [String] = []) -> Data? {
+    /// The value with each tag's color: the family's (`tagColors`, by tag), else that of the system's own
+    /// color tags ("Red", "Rot"); then `plain` without one (people's names: someone called "Rot" isn't
+    /// red); nil without either. What a File Provider item says of its tags (`tagData`).
+    static func tagData(_ tags: [String], colors tagColors: [String: TagColor] = [:], plain: [String] = []) -> Data? {
         guard !tags.isEmpty || !plain.isEmpty else { return nil }
-        return try? encode(tags.map { tag in colors[tag.lowercased()].map { "\(tag)\n\($0)" } ?? tag } + plain)
+        return try? encode(tags.map { tag in
+            (tagColors[tag]?.finderNumber ?? colors[tag.lowercased()]).map { "\(tag)\n\($0)" } ?? tag
+        } + plain)
     }
 
     /// `names` trimmed and NFC, without empty ones and those already in `tags` or before them, case
@@ -64,13 +66,38 @@ nonisolated enum FinderTags {
     /// `{v: 1, t: [[name, color], …]}`, as iOS and macOS 26 write it, or the attribute's value. Nil for
     /// anything else (it calls the format its own): then the tags mustn't be touched.
     static func names(inTagData data: Data) -> [String]? {
+        tags(inTagData: data)?.map(\.name)
+    }
+
+    /// The colors among `found` of the tags `tags` (cleaned as `cleaned` does), by tag.
+    static func colors(_ found: [(name: String, color: TagColor?)], of tags: [String]) -> [String: TagColor] {
+        var result: [String: TagColor] = [:]
+        for (name, color) in found {
+            let clean = name.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let color, tags.contains(clean), result[clean] == nil { result[clean] = color }
+        }
+        return result
+    }
+
+    /// The same with each tag's color (nil: none, or one this version doesn't know).
+    static func tags(inTagData data: Data) -> [(name: String, color: TagColor?)]? {
         let plain = try? PropertyListSerialization.propertyList(from: data, format: nil)
-        if plain is [String] { return decode(data) }
+        if let list = plain as? [String] {
+            return list.map { entry in
+                let parts = entry.split(separator: "\n", omittingEmptySubsequences: false)
+                let color = parts.count > 1 ? Int(parts[1]).flatMap(TagColor.init(finderNumber:)) : nil
+                return (parts.first.map(String.init) ?? entry, color)
+            }
+        }
         let classes = [NSDictionary.self, NSArray.self, NSString.self, NSNumber.self]
         let archive = try? NSKeyedUnarchiver.unarchivedObject(ofClasses: classes, from: data) as? [String: Any]
         guard let tags = archive?["t"] as? [[Any]] else { return nil }
-        let names = tags.compactMap { $0.first as? String }
-        return names.count == tags.count ? names : nil
+        let found = tags.compactMap { tag -> (name: String, color: TagColor?)? in
+            guard let name = tag.first as? String else { return nil }
+            let number = tag.count > 1 ? (tag[1] as? NSNumber)?.intValue : nil
+            return (name, number.flatMap(TagColor.init(finderNumber:)))
+        }
+        return found.count == tags.count ? found : nil
     }
 
     /// Sets the file's tags (none: removes the attribute).
@@ -98,5 +125,18 @@ nonisolated enum FinderTags {
             let read = data.withUnsafeMutableBytes { getxattr(path, attribute, $0.baseAddress, size, 0, 0) }
             return read == size ? decode(data) : []
         }
+    }
+}
+
+/// A tag's color: Finder's palette, as the server names them (server/lib/knowledge/tag-colors.ts).
+nonisolated enum TagColor: String, CaseIterable, Codable, Sendable {
+    case gray, green, purple, blue, yellow, red, orange
+
+    /// Its number in a tag's `_kMDItemUserTags` entry ("Name\n6"): 1–7 in Finder's order.
+    var finderNumber: Int { Self.allCases.firstIndex(of: self)! + 1 }
+
+    init?(finderNumber: Int) {
+        guard (1...Self.allCases.count).contains(finderNumber) else { return nil }
+        self = Self.allCases[finderNumber - 1]
     }
 }

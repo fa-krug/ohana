@@ -9331,6 +9331,16 @@
         }
       }
     },
+    "Gray": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grau"
+          }
+        }
+      }
+    },
     "Green": {
       "localizations": {
         "de": {

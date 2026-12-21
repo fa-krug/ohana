@@ -26,6 +26,8 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
     var mtime: Int64
     var createdAt: Date?
     var tags: [String]
+    /// The family's colors of those of `tags` that have one (unknown colors left out).
+    var tagColors: [String: TagColor] = [:]
     /// Whose it is: its document's people, in order. Nil from a server that doesn't say: then Finder shows
     /// only the tags.
     var people: [FilesPerson]?
@@ -49,13 +51,14 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
     var modified: Date { Date(timeIntervalSince1970: Double(mtime) / 1000) }
 
     private enum CodingKeys: String, CodingKey {
-        case id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, people, trashed, trashedAt,
+        case id, parentId, kind, name, path, hash, size, mtime, createdAt, tags, tagColors, people, trashed, trashedAt,
             isNew, documentId, excluded, canEdit, version
     }
 
     init(
         id: String, parentId: String?, kind: Kind, name: String, path: String = "", hash: String? = nil,
-        size: Int64 = 0, mtime: Int64 = 0, createdAt: Date? = nil, tags: [String] = [], people: [FilesPerson]? = nil,
+        size: Int64 = 0, mtime: Int64 = 0, createdAt: Date? = nil, tags: [String] = [],
+        tagColors: [String: TagColor] = [:], people: [FilesPerson]? = nil,
         trashed: Bool = false, trashedAt: Date? = nil, isNew: Bool = false, documentId: String? = nil,
         excluded: Bool = false, canEdit: Bool = true, version: String = ""
     ) {
@@ -69,6 +72,7 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         self.mtime = mtime
         self.createdAt = createdAt
         self.tags = tags
+        self.tagColors = tagColors
         self.people = people
         self.trashed = trashed
         self.trashedAt = trashedAt
@@ -94,6 +98,8 @@ nonisolated struct FilesItem: Decodable, Equatable, Identifiable, Sendable {
         mtime = (try? values.decodeIfPresent(Double.self, forKey: .mtime)).map { Int64($0) } ?? 0
         createdAt = FilesDate.decode(values, .createdAt)
         tags = (try? values.decodeIfPresent([String].self, forKey: .tags)) ?? []
+        let colors = (try? values.decodeIfPresent([String: String].self, forKey: .tagColors)) ?? [:]
+        tagColors = colors.compactMapValues(TagColor.init(rawValue:))
         people = try? values.decodeIfPresent([FilesPerson].self, forKey: .people)
         trashed = (try? values.decodeIfPresent(Bool.self, forKey: .trashed)) ?? false
         trashedAt = FilesDate.decode(values, .trashedAt)
@@ -239,6 +245,8 @@ nonisolated struct FilesUpload: Equatable, Sendable {
     /// file's people and the rest its tags (a duplicate stays as it is); an older one reads `tags`, the
     /// same list (`setFinderTags`).
     var finderTags: [String]?
+    /// The colors Finder gave the tags: the server takes them for tags the family hasn't colored.
+    var tagColors: [String: TagColor] = [:]
     /// Where the device has it ("Insurance/Car"): the server adds its folders' names to the tags, and
     /// with `source` folder the linked folder's document at this path and `name` is the file's.
     var folder: String?
@@ -298,6 +306,8 @@ nonisolated struct FilesPatch: Encodable, Equatable, Sendable {
     /// Tags and people's names in one, as Finder shows them (`FilesItem.finderTags`): the server keeps
     /// the people named, adds the members named, and the rest are the tags. Never with `tags`.
     var finderTags: [String]?
+    /// The colors Finder gave the tags: the server takes them for tags the family hasn't colored.
+    var tagColors: [String: TagColor]?
 
     var isEmpty: Bool { self == FilesPatch() }
 }

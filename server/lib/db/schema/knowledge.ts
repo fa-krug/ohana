@@ -336,7 +336,9 @@ export const kbVersions = sqliteTable(
 /** The family's tag list beyond the tags its files carry: a tag added before any file has it
  *  (Settings → Knowledge's tags, the assistant's add_tag). `name` as given (NFC, trimmed, as a file's
  *  tags); `nameKey` its lowercase, unique per family: one entry per tag, case ignored. A rename or
- *  removal of the tag on every file takes its entry along (lib/knowledge/tags.ts). */
+ *  removal of the tag on every file takes its entry along (lib/knowledge/tags.ts). `color`: the tag's
+ *  color (lib/knowledge/tag-colors.ts, Finder's palette), null: none; a used tag given a color gets
+ *  an entry for it. */
 export const kbTags = sqliteTable(
   "kb_tags",
   {
@@ -346,6 +348,7 @@ export const kbTags = sqliteTable(
       .references(() => families.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
+    color: text("color"),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },
   (t) => ({ kbTagsFamilyNameUniq: uniqueIndex("kb_tags_family_name_uniq").on(t.familyId, t.nameKey) }),

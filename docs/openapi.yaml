@@ -3678,6 +3678,7 @@ paths:
                       properties:
                         tag: {type: string}
                         count: {type: integer}
+                        color: {type: string, enum: [gray, green, purple, blue, yellow, red, orange], description: "Its color (Finder's palette); only when it has one."}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
     post:
@@ -3733,6 +3734,35 @@ paths:
                 to: {type: string, minLength: 1, description: "Trimmed like a file's tags; empty: 400."}
       responses:
         "200": {$ref: "#/components/responses/KnowledgeTagsChanged"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/knowledge/tags/color:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    post:
+      tags: [Knowledge base]
+      operationId: colorKnowledgeTag
+      summary: Give a tag its color
+      description: >-
+        The tag's color for the family (case ignored), from Finder's palette; null takes it off. Finder and
+        Files show it (`FileItem.tagColors`): every file carrying the tag, the trash too, changes in
+        `/changes`. A tag the family hasn't (on a file or its list): 404. Renamed, a tag keeps its color;
+        merged into another, that one keeps its own or takes it. An agent token can't (403).
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tag, color]
+              properties:
+                tag: {type: string, minLength: 1}
+                color: {type: [string, "null"], enum: [gray, green, purple, blue, yellow, red, orange, null]}
+      responses:
+        "200": {$ref: "#/components/responses/KnowledgeTagList"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -3813,6 +3843,10 @@ paths:
                   maxItems: 70
                   items: {type: string, maxLength: 100}
                   description: "Tags and people's names as Finder shows them (see above); at most 50 of them tags."
+                tagColors:
+                  type: object
+                  additionalProperties: {type: string}
+                  description: "Colors Finder gave tags, tag → color (`FileItem.tagColors`' names; others ignored): taken for the file's tags the family hasn't colored. The family's color wins."
                 mtime: {type: integer, description: "ms since 1970."}
                 reviewed: {type: boolean, description: "true: an imported file isn't *New* any more (also without it once it is renamed); false: it is again."}
       responses:
@@ -4157,6 +4191,10 @@ paths:
             those its document has already (one of a linked folder taken over), as an editor sets them; the
             rest are tags (at most 50, else 400). No member named: the people aren't touched (the card may
             still guess them). A duplicate (`ifNew`) changes nothing on the file there.
+          schema: {type: string}
+        - name: tagColors
+          in: query
+          description: 'JSON `{tag: color}`, the colors Finder gave its tags, e.g. `{"Auto": "red"}`: taken for the file''s tags the family hasn''t colored (as PATCH).'
           schema: {type: string}
         - name: ifNew
           in: query
@@ -7818,6 +7856,7 @@ components:
                   properties:
                     tag: {type: string}
                     count: {type: integer}
+                    color: {type: string, enum: [gray, green, purple, blue, yellow, red, orange], description: "Its color (Finder's palette); only when it has one."}
     KnowledgeTagsChanged:
       description: The tags after the change.
       content:
@@ -7835,6 +7874,7 @@ components:
                   properties:
                     tag: {type: string}
                     count: {type: integer}
+                    color: {type: string, enum: [gray, green, purple, blue, yellow, red, orange], description: "Its color (Finder's palette); only when it has one."}
               changed: {type: integer, description: "Files on the server changed."}
               kept: {type: integer, description: "Documents of a linked folder (listed: not left out, not in the trash) that still carry the old tag."}
     KnowledgeDocumentResult:
@@ -9155,6 +9195,13 @@ components:
         mtime: {type: integer, description: "ms since 1970."}
         createdAt: {type: string, format: date-time}
         tags: {type: array, items: {type: string}}
+        tagColors:
+          type: object
+          additionalProperties: {type: string, enum: [gray, green, purple, blue, yellow, red, orange]}
+          description: >-
+            The family's colors of those of `tags` that have one (POST …/knowledge/tags/color), tag → color;
+            only when there are any. Finder and Files show them. A color set changes every file carrying the
+            tag in `/changes`.
         people:
           type: array
           description: >-
