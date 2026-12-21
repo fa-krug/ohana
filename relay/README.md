@@ -145,7 +145,7 @@ npm start           # needs the environment above; npm run dev restarts on chang
 The image: `ghcr.io/fa-krug/ohana-relay` (`:latest`, `:main`, `:sha-<7>`), built by
 `.github/workflows/relay.yml` on every push to `main` that touches `relay/`. fa-krug's runs from
 [docker-compose.production.yml](docker-compose.production.yml) (Arcane project `ohana-relay`,
-Traefik, redeployed by hand for now). Anywhere else:
+Traefik, redeployed by `.github/workflows/relay.yml` after every push to `main` that changes `relay/`). Anywhere else:
 
 ```bash
 docker run -d --name ohana-relay -p 8080:8080 \
