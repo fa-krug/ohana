@@ -1076,6 +1076,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   More as a submenu, so a full page leaves something out instead (no page's own search field
   there); segmented pickers go under the navigation bar there (`safeAreaBar`, as in
   Meals and Finance), not in it (they can't shrink).
+  On the Mac nothing goes in the toolbar's centre (`.principal`): a page's picker or switcher goes
+  beside the title (`.navigation`, as in Finance, Meals and the Calendar), since a centred one leaves
+  only half the width for the page's buttons and the search fields, and the buttons that don't fit
+  (More among them) don't show in a narrower window.
   Drag and drop (iPad, Mac) carries the payloads of `Core/Support/DragItems.swift` (own UTTypes,
   declared in `project.yml`, each naming its family): a recipe or a planned meal onto a day of the
   meal plan (`MealPlanDrop`; the plan's recipe column, `MealPlanRecipeColumn.swift`), a calendar

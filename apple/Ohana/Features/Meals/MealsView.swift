@@ -109,11 +109,19 @@ struct MealsView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width >= 640 } action: { segmentsFit = $0 }
         .ohanaBackground(ModuleTint.meals)
         .toolbar {
+            #if os(macOS)
+            // Beside the title: centred, it left too little room on its right (the recipe search,
+            // the search) in a narrower window, and the page's buttons didn't show.
+            ToolbarItem(placement: .navigation) {
+                MealsSegmentPicker(selection: $segment, fits: segmentsFit)
+            }
+            #else
             if sizeClass != .compact {
                 ToolbarItem(placement: .principal) {
                     MealsSegmentPicker(selection: $segment, fits: segmentsFit)
                 }
             }
+            #endif
         }
         #if os(iOS)
         .safeAreaBar(edge: .top) {
