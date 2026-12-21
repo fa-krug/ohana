@@ -13,6 +13,7 @@ import { kbTags } from "@/lib/db/schema";
 import { countLinkedWithTag, listTags } from "./documents";
 import { retagNodes } from "./files/store";
 import { cleanTags } from "./input";
+import { bumpTagged, tagColorsOf } from "./tag-colors";
 
 /** A tag as the files carry it, to rename or remove: exactly (NFC), not tidied. */
 export function existingTag(v: unknown, field: string): string {
@@ -53,6 +54,8 @@ export interface Retagged {
   /** The entry on the family's list it took away (renamed, merged or removed), as it was spelled;
    *  null: none. */
   unlisted: string | null;
+  /** That entry's color (null: none). */
+  unlistedColor: string | null;
   /** Documents of linked folders (listed) that still carry `from`: only their device changes them. */
   kept: number;
 }
@@ -64,21 +67,30 @@ export function retagFamily(db: Db, familyId: string, from: string, to: string |
   return db.transaction(
     (tx) => {
       const tdb = tx as unknown as Db;
-      if (to === from) return { files: [], unlisted: null, kept: countLinkedWithTag(tx, familyId, from) };
+      if (to === from) return { files: [], unlisted: null, unlistedColor: null, kept: countLinkedWithTag(tx, familyId, from) };
+      const toColor = () => (to === null ? null : (tagColorsOf(tdb, familyId).get(to.toLowerCase()) ?? null));
+      const colorBefore = toColor();
       const files = retagNodes(tdb, familyId, from, to, now);
       const entry = entryOf(tdb, familyId, from.toLowerCase());
       let unlisted: string | null = null;
+      let unlistedColor: string | null = null;
       if (entry) {
         const key = to?.toLowerCase();
-        if (to === null || (key !== entry.nameKey && entryOf(tdb, familyId, key!))) {
+        const target = to !== null && key !== entry.nameKey ? entryOf(tdb, familyId, key!) : undefined;
+        if (to === null || target) {
+          // Merged: the tag it goes into keeps its color, or takes this one's.
+          if (target && !target.color && entry.color) tx.update(kbTags).set({ color: entry.color }).where(eq(kbTags.id, target.id)).run();
           tx.delete(kbTags).where(eq(kbTags.id, entry.id)).run();
           unlisted = entry.name;
         } else if (entry.name !== to) {
           tx.update(kbTags).set({ name: to, nameKey: key! }).where(eq(kbTags.id, entry.id)).run();
           unlisted = entry.name;
         }
+        if (unlisted) unlistedColor = entry.color;
       }
-      return { files, unlisted, kept: countLinkedWithTag(tx, familyId, from) };
+      // Files that had `to` already and now show the color `from` brought along.
+      if (to !== null && toColor() !== colorBefore) bumpTagged(tdb, familyId, to.toLowerCase(), now);
+      return { files, unlisted, unlistedColor, kept: countLinkedWithTag(tx, familyId, from) };
     },
     { behavior: "immediate" },
   );

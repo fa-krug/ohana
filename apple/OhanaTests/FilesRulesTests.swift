@@ -115,6 +115,29 @@ nonisolated struct FilesRulesTests {
         #expect(FinderTags.names(inTagData: Data("junk".utf8)) == nil)
     }
 
+    @Test func familyColorsGoToFinderAndFinderColorsComeBack() throws {
+        // The family's color wins over a color tag's own; tags without one stay plain.
+        let file = FilesItem(
+            id: "n", parentId: "r", kind: .file, name: "a.pdf", tags: ["Steuer", "Rot", "Auto"],
+            tagColors: ["Steuer": .orange, "Rot": .blue])
+        let item = FilesProviderItem(file, identity: FilesIdentity(rootID: "r"), rootName: "Krug")
+        let raw = try PropertyListSerialization.propertyList(from: try #require(item.tagData), format: nil) as? [String]
+        #expect(raw == ["Steuer\n7", "Rot\n4", "Auto"])
+        let template = FilesTemplate(item)
+        #expect(template.tags == ["Steuer", "Rot", "Auto"])
+        #expect(template.tagColors == ["Steuer": .orange, "Rot": .blue])
+        // As the system hands them over: the archive's colors too.
+        let data = try #require(Data(base64Encoded: Self.systemTags))
+        let tags = try #require(FinderTags.tags(inTagData: data))
+        #expect(tags.map(\.name) == ["School", "Red"] && tags.last?.color == .red)
+        #expect(TagColor(finderNumber: 0) == nil && TagColor(finderNumber: 8) == nil)
+        #expect(TagColor.orange.finderNumber == 7)
+        // The server's names; an unknown one left out.
+        let json = Data(
+            #"{"id":"n","kind":"file","name":"a","tags":["A","B"],"tagColors":{"A":"green","B":"pink"}}"#.utf8)
+        #expect(try JSONDecoder().decode(FilesItem.self, from: json).tagColors == ["A": .green])
+    }
+
     @Test func typesOfFiles() {
         #expect(FilesTypes.type(ofFile: "a.pdf") == .pdf && FilesTypes.type(ofFile: "a") == .data)
         // One file here, whatever the name is for elsewhere.

@@ -7,6 +7,7 @@ import type { Db } from "@/lib/db";
 import { kbDocuments, kbFilesState, kbNodes, kbNodeTombstones, kbVersions } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
 import { familyNames } from "@/lib/families/people";
+import { type TagColor, colorsFor, tagColorsOf } from "../tag-colors";
 import { documentPeopleIds, parseJsonArray, UNREAD } from "../documents";
 import { hasBlob } from "./blobs";
 import { entriesOf, entryOf, unreadFiles } from "./entries";
@@ -30,6 +31,9 @@ export interface FileItem {
   mtime: number;
   createdAt: string;
   tags: string[];
+  /** The colors of those of `tags` that have one (the family's, lib/knowledge/tag-colors.ts): tag →
+   *  Finder's color name. Only when there are any. */
+  tagColors?: Record<string, TagColor>;
   /** Whose it is: its document's people in order, by the family's name for them (Finder shows them as
    *  tags beside `tags`); [] for the root and a file without a document. */
   people: FilePerson[];
@@ -67,8 +71,11 @@ export const isNewNode = (n: Pick<NodeRow, "importedAt" | "reviewedAt">) => n.im
 export function itemsOf(db: Db, nodes: NodeRow[], viewer: Viewer): FileItem[] {
   const entries = entriesOf(db, nodes.filter((n) => n.kind === "file").map((n) => n.id));
   const people = peopleOfEntries(db, nodes[0]?.familyId, [...entries.values()].map((e) => e.documentId));
+  const colors = nodes.length ? tagColorsOf(db, nodes[0].familyId) : new Map<string, TagColor>();
   return nodes.map((n) => {
     const entry = entries.get(n.id);
+    const tags = parseJsonArray<string>(n.tags) ?? [];
+    const tagColors = colors.size ? colorsFor(colors, tags) : {};
     return {
       id: n.id,
       parentId: n.parentId,
@@ -79,7 +86,8 @@ export function itemsOf(db: Db, nodes: NodeRow[], viewer: Viewer): FileItem[] {
       size: n.size,
       mtime: n.mtime,
       createdAt: n.createdAt.toISOString(),
-      tags: parseJsonArray<string>(n.tags) ?? [],
+      tags,
+      ...(Object.keys(tagColors).length ? { tagColors } : {}),
       people: (entry && people.get(entry.documentId)) || [],
       trashed: n.trashedWith !== null,
       trashedAt: n.trashedAt?.toISOString() ?? null,

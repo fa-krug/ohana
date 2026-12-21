@@ -440,8 +440,9 @@ export function listDocuments(
 
 /** The family's tags: those of the documents that aren't excluded or in the trash, with how many
  *  carry each, most used first; then those added to the family's list (`kbTags`) that none of them
- *  carries (case ignored: a used one is listed in its used spelling), with 0. */
-export function listTags(db: Pick<Db, "all" | "select">, familyId: string): { tag: string; count: number }[] {
+ *  carries (case ignored: a used one is listed in its used spelling), with 0. `color`: the tag's on
+ *  the list (case ignored, lib/knowledge/tag-colors.ts), only when it has one. */
+export function listTags(db: Pick<Db, "all" | "select">, familyId: string): { tag: string; count: number; color?: string }[] {
   const used = db.all<{ tag: string; count: number }>(sql`
     select json_each.value as tag, count(*) as count
     from ${kbDocuments}, json_each(${kbDocuments.tags})
@@ -449,14 +450,19 @@ export function listTags(db: Pick<Db, "all" | "select">, familyId: string): { ta
     group by json_each.value
     order by count desc, tag`);
   const keys = new Set(used.map((t) => t.tag.toLowerCase()));
-  const unused = db
-    .select({ tag: kbTags.name })
+  const listed = db
+    .select({ tag: kbTags.name, key: kbTags.nameKey, color: kbTags.color })
     .from(kbTags)
     .where(eq(kbTags.familyId, familyId))
     .orderBy(kbTags.name)
-    .all()
-    .filter((t) => !keys.has(t.tag.toLowerCase()));
-  return [...used, ...unused.map((t) => ({ tag: t.tag, count: 0 }))];
+    .all();
+  const colors = new Map(listed.filter((t) => t.color).map((t) => [t.key, t.color!]));
+  const withColor = (t: { tag: string; count: number }) => {
+    const color = colors.get(t.tag.toLowerCase());
+    return color ? { ...t, color } : t;
+  };
+  const unused = listed.filter((t) => !keys.has(t.tag.toLowerCase())).map((t) => ({ tag: t.tag, count: 0 }));
+  return [...used, ...unused].map(withColor);
 }
 
 /** How many documents of linked folders (no file on the server, so their tags are the device's

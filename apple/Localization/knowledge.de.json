@@ -303,5 +303,14 @@
   "It’s offered when files are tagged, before any file has it.": "Er wird beim Taggen von Dateien angeboten, schon bevor eine Datei ihn hat.",
   "No files": "Keine Dateien",
   "No file has it: it only leaves the list.": "Keine Datei hat ihn: Er verschwindet nur aus der Liste.",
-  "Changing the family’s tags": "Die Tags der Familie ändern"
+  "Changing the family’s tags": "Die Tags der Familie ändern",
+  "Color": "Farbe",
+  "None": "Keine",
+  "Gray": "Grau",
+  "Green": "Grün",
+  "Purple": "Lila",
+  "Blue": "Blau",
+  "Yellow": "Gelb",
+  "Red": "Rot",
+  "Orange": "Orange"
 }

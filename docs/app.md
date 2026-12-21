@@ -309,6 +309,10 @@ Files* on a document takes you there.
 - Whose a document is shows as tags too, after its own tags: one per person. Add a family
   member's name as a tag and the document is theirs; remove it and it no longer is. A new file, a scanned letter or a file from the inbox tagged
   with a member's name is theirs the same way.
+- Tags show in the family's colors. Editors pick a tag's color in *Settings → Knowledge → Tags*
+  (touch and hold a tag, or right-click it, then *Color*); every family member's Finder and Files
+  show it. A tag added in Finder with a color the family hasn't given it yet keeps that color for
+  everyone; the family's color wins otherwise.
 - Viewers can open and copy files there, not change them.
 - If two people change the same file at once, nothing is lost: the second version gets a name of
   its own, with the device and the time in it.

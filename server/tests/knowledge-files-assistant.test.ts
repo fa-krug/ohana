@@ -164,7 +164,7 @@ describe("change_knowledge_files", () => {
     expect((await edit("GET", `${F}/items/${a.id}`)).data.item).toEqual({ ...a, version: expect.any(String) });
     // Folders aren't made, nor anything moved into one.
     for (const op of [{ op: "create_folder", path: "Auto" }, { op: "move", item: "b.pdf", folder: "Auto" }]) {
-      expect((await change([op])).result.error).toBe("ops[0]: op must be rename, tag, people, trash, restore, reviewed, restore_version, add_tag, rename_tag or remove_tag");
+      expect((await change([op])).result.error).toBe("ops[0]: op must be rename, tag, people, trash, restore, reviewed, restore_version, add_tag, rename_tag, remove_tag or color_tag");
     }
     expect(JSON.stringify(TOOLS.change_knowledge_files.spec)).not.toMatch(/folder/i);
   });
@@ -380,6 +380,25 @@ describe("change_knowledge_files: the family's tags", () => {
     await undoAll(res);
     expect(entries()).toEqual(["Alt", "Neu"]);
     expect(doc(a.id).tags).toBe('["Alt"]');
+  });
+
+  it("colors a tag; undone by its color before; a removed colored tag gets its color back too", async () => {
+    const a = await upload("a.pdf", "a", { tags: '["Bank"]' });
+    const res = await change([{ op: "color_tag", tag: "Bank", color: "blue" }]);
+    expect(res).toMatchObject({ ok: true, summary: "Colored the tag “Bank” blue", result: { tags: [{ tag: "Bank", count: 1, color: "blue" }] } });
+    expect(res.change!.undo).toEqual([{ method: "POST", path: "/knowledge/tags/color", body: { tag: "Bank", color: null } }]);
+    expect((await run("change_knowledge_files", { ops: [{ op: "color_tag", tag: "Bank", color: null }] }, ctx({ lang: "de" }))).summary).toBe("Farbe von Tag „Bank“ entfernt");
+    await change([{ op: "color_tag", tag: "Bank", color: "red" }]);
+    const removed = await change([{ op: "remove_tag", tag: "Bank" }]);
+    expect(removed.change!.undo).toEqual([
+      { method: "POST", path: "/knowledge/tags", body: { tag: "Bank" } },
+      { method: "PATCH", path: `${F}/items/${a.id}`, body: { tags: ["Bank"] } },
+      { method: "POST", path: "/knowledge/tags/color", body: { tag: "Bank", color: "red" } },
+    ]);
+    await undoAll(removed);
+    expect(await tags()).toEqual([{ tag: "Bank", count: 1, color: "red" }]);
+    expect((await change([{ op: "color_tag", tag: "Bank", color: "pink" }])).result.error).toMatch(/^ops\[0\]: color must be one of/);
+    expect((await change([{ op: "color_tag", tag: "Nirgends", color: "red" }])).result.error).toMatch(/^ops\[0\]: The family has no such tag/);
   });
 
   it("removes a tag from every file and the list; one nobody has is an error", async () => {

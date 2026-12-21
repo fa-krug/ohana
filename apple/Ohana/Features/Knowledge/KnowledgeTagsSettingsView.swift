@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Settings → Knowledge → Tags (`.settings(.knowledgeTags)`): the family's tags, the most used first,
 /// with how many files carry each (GET /knowledge/tags). Editors add one before any file has it (*Add tag*
-/// at the list's end), rename one (a tap, swipe, context menu; onto a tag there is, the two become one)
-/// and remove one from every file (confirmed); viewers read. The server answers the new list; files of a
+/// at the list's end), rename one (a tap, swipe, context menu; onto a tag there is, the two become one),
+/// give one a color (context menu: Finder's palette, which Finder and Files then show) and remove one from
+/// every file (confirmed); viewers read. The server answers the new list; files of a
 /// folder linked on a device keep their Finder tags, which the footer says.
 struct KnowledgeTagsSettingsView: View {
     @Environment(FamilyContext.self) private var family
@@ -89,7 +90,7 @@ struct KnowledgeTagsSettingsView: View {
         let label = LabeledContent {
             if tag.count > 0 { Text(tag.count, format: .number) } else { Text("No files") }
         } label: {
-            Label { Text(verbatim: tag.tag) } icon: { Image(systemName: "tag").accessibilityHidden(true) }
+            Label { Text(verbatim: tag.tag) } icon: { KnowledgeTagIcon(color: tag.color).accessibilityHidden(true) }
         }
         if canEdit {
             Button { startRenaming(tag) } label: { label.contentShape(.rect) }
@@ -100,6 +101,7 @@ struct KnowledgeTagsSettingsView: View {
                 }
                 .contextMenu {
                     Button("Rename", systemImage: "pencil") { startRenaming(tag) }
+                    KnowledgeTagColorMenu(current: tag.color) { color(tag, $0) }
                     Button("Remove", systemImage: "trash", role: .destructive) { removing = tag }
                 }
         } else {
@@ -133,6 +135,11 @@ struct KnowledgeTagsSettingsView: View {
     private func rename(_ tag: KnowledgeTagsResponse.Tag) {
         guard let name = KnowledgeTagRename.target(newName, from: tag.tag) else { return }
         change { try await family.api.renameKnowledgeTag(tag.tag, to: name) }
+    }
+
+    private func color(_ tag: KnowledgeTagsResponse.Tag, _ color: TagColor?) {
+        guard color != tag.color else { return }
+        change { try await family.api.colorKnowledgeTag(tag.tag, color) }
     }
 
     private func remove(_ tag: KnowledgeTagsResponse.Tag) {

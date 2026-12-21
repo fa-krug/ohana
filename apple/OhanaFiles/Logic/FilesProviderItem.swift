@@ -61,7 +61,7 @@ nonisolated final class FilesProviderItem: NSObject, NSFileProviderItem, @unchec
         contentModificationDate = modified
         // The server's is when it got the file; the file itself is at least as old as its contents.
         creationDate = [item.createdAt, modified].compactMap(\.self).min()
-        tagData = FinderTags.tagData(item.tags, plain: item.peopleTags)
+        tagData = FinderTags.tagData(item.tags, colors: item.tagColors, plain: item.peopleTags)
         itemVersion = NSFileProviderItemVersion(
             contentVersion: Self.contentVersion(item),
             metadataVersion: FilesBase.metadata(item))
@@ -133,6 +133,8 @@ nonisolated struct FilesTemplate: Sendable {
     var type: UTType?
     var modified: Date?
     var tags: [String]
+    /// The colors the system gave them, by tag (tags without one left out).
+    var tagColors: [String: TagColor] = [:]
     /// The system's tags are in a form this version doesn't know: they stay as they are.
     var hasUnknownTags = false
 
@@ -150,12 +152,14 @@ nonisolated struct FilesTemplate: Sendable {
 
     init(_ item: any NSFileProviderItem) {
         let data: Data? = item.tagData ?? nil
-        let names = data.map(FinderTags.names) ?? []
+        let found = data.map(FinderTags.tags(inTagData:)) ?? []
+        let tags = FinderTags.cleaned(found?.map(\.name) ?? [])
         self.init(
             identifier: item.itemIdentifier, parent: item.parentItemIdentifier, filename: item.filename,
             type: item.contentType, modified: item.contentModificationDate ?? nil,
-            tags: FinderTags.cleaned(names ?? []))
-        hasUnknownTags = names == nil
+            tags: tags)
+        hasUnknownTags = found == nil
+        tagColors = FinderTags.colors(found ?? [], of: tags)
     }
 
     /// The name as the server keeps it.

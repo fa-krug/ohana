@@ -58,8 +58,8 @@ export function pathInScope(pathname: string, familyId: string): boolean {
  *  may be forced past that setting), and rewriting all the cards (POST /knowledge/cards: an AI
  *  request per document, on the family's bill); and the files themselves (/knowledge/files:
  *  an agent may read them, not add, change or delete any), whose documents are (PATCH
- *  /knowledge/documents/{id}) and the family's tags (POST /knowledge/tags[/rename|/remove]: added
- *  to the family's list, renamed or removed on every file). */
+ *  /knowledge/documents/{id}) and the family's tags (POST /knowledge/tags[/rename|/remove|/color]: added
+ *  to the family's list, renamed, removed on every file or colored). */
 export function agentMayChange(method: string, rest: string[]): boolean {
   if (method === "GET" || method === "HEAD") return true;
   const [first, second] = rest;

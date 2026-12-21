@@ -24,6 +24,7 @@ import { type NodeRow, ROOT, findNode, nodeAtPath } from "@/lib/knowledge/files/
 import { cleanHash, cleanTags, nameOf } from "@/lib/knowledge/input";
 import { familyNames } from "@/lib/families/people";
 import { getRole } from "@/lib/families/roles";
+import { TAG_COLORS, cleanTagColor, setTagColor } from "@/lib/knowledge/tag-colors";
 import { cleanPeople, documentPeopleIds, listTags, parseJsonArray, setDocumentPeople } from "@/lib/knowledge/documents";
 import { addFamilyTag, existingTag, newTag, retagFamily } from "@/lib/knowledge/tags";
 import { fitting, MAX_TOOL_RESULT, needConfirm, opsSchema, type Tool, type ToolContext, type ToolResult, type UndoStep } from "./common";
@@ -55,6 +56,7 @@ const PHRASES = {
       add_tag: (t: string) => `Added the tag “${t}”`,
       rename_tag: (t: string, n: string) => `Renamed the tag “${t}” to “${n}”`,
       remove_tag: (t: string) => `Removed the tag “${t}”`,
+      color_tag: (t: string, c: string) => (c ? `Colored the tag “${t}” ${c}` : `Took the color off the tag “${t}”`),
     },
     several: (n: number) => `${n} changes to the family's files`,
     note: (n: string) => `Wrote the note “${n}”`,
@@ -72,6 +74,7 @@ const PHRASES = {
       add_tag: (t: string) => `Tag „${t}“ hinzugefügt`,
       rename_tag: (t: string, n: string) => `Tag „${t}“ in „${n}“ umbenannt`,
       remove_tag: (t: string) => `Tag „${t}“ entfernt`,
+      color_tag: (t: string, c: string) => (c ? `Tag „${t}“ ${COLOR_DE[c] ?? c} gefärbt` : `Farbe von Tag „${t}“ entfernt`),
     },
     several: (n: number) => `${n} Änderungen an den Dateien der Familie`,
     note: (n: string) => `Notiz „${n}“ geschrieben`,
@@ -187,9 +190,18 @@ interface TagsDone {
 
 const TAGS = "/knowledge/tags";
 
-/** add_tag, rename_tag, remove_tag (as POST /knowledge/tags, …/rename, …/remove). Undone by giving
- *  each changed file its tags back, the family's list its entry back, and a new tag taken off again. */
+const COLOR_DE: Record<string, string> = { gray: "grau", green: "grün", purple: "lila", blue: "blau", yellow: "gelb", red: "rot", orange: "orange" };
+
+/** add_tag, rename_tag, remove_tag, color_tag (as POST /knowledge/tags, …/rename, …/remove, …/color).
+ *  Undone by giving each changed file its tags back, the family's list its entry (and color) back, a
+ *  new tag taken off again, and a color set back. */
 function applyTagOp(db: Db, familyId: string, o: Record<string, unknown>, now: Date): TagsDone & { words: [string, string] } {
+  if (o.op === "color_tag") {
+    const tag = existingTag(o.tag, "tag");
+    const color = cleanTagColor(o.color ?? null);
+    const { before } = setTagColor(db, familyId, tag, color, now);
+    return { words: [tag, color ?? ""], undo: before === color ? [] : [{ method: "POST", path: `${TAGS}/color`, body: { tag, color: before } }], files: [], kept: 0 };
+  }
   if (o.op === "add_tag") {
     const tag = newTag(o.tag, "tag");
     const { added } = addFamilyTag(db, familyId, tag, now);
@@ -203,10 +215,12 @@ function applyTagOp(db: Db, familyId: string, o: Record<string, unknown>, now: D
   }
   const undo: UndoStep[] = done.files.map((f) => ({ method: "PATCH", path: itemPath(f.id), body: { tags: f.tags } }));
   if (done.unlisted) undo.push({ method: "POST", path: TAGS, body: { tag: done.unlisted } });
+  // Replayed last (the steps go in reverse): once the tag is back on its files and the list.
+  if (done.unlisted && done.unlistedColor) undo.unshift({ method: "POST", path: `${TAGS}/color`, body: { tag: done.unlisted, color: done.unlistedColor } });
   return { words: [from, to ?? ""], undo, files: done.files.map((f) => f.id), kept: done.kept };
 }
 
-const TAG_OPS = new Set(["add_tag", "rename_tag", "remove_tag"]);
+const TAG_OPS = new Set(["add_tag", "rename_tag", "remove_tag", "color_tag"]);
 
 /** Renames or tags a file; the undo puts the fields back, and *New* when that went. */
 function patched(db: Db, familyId: string, node: NodeRow, patch: Parameters<typeof patchNode>[3], now: Date): Done {
@@ -265,7 +279,7 @@ function applyOp(db: Db, familyId: string, o: Record<string, unknown>, userId: s
       return { node: after, undo: after.hash === node.hash ? null : versionBack(node.id, node.hash!) };
     }
     default:
-      throw new HttpError(400, "op must be rename, tag, people, trash, restore, reviewed, restore_version, add_tag, rename_tag or remove_tag");
+      throw new HttpError(400, "op must be rename, tag, people, trash, restore, reviewed, restore_version, add_tag, rename_tag, remove_tag or color_tag");
   }
 }
 
@@ -380,14 +394,15 @@ export const knowledgeFileTools: Record<string, Tool> = {
     spec: {
       name: "change_knowledge_files",
       description:
-        'Files the family\'s documents: renames and tags files (tags sort them), sets whose a file is (its people, as the edit view does), puts them in the trash (kept for 30 days) or back, marks new ones as looked at, brings an earlier version of a file back, and changes the family\'s tags as a whole. ops, in order: {"op": "rename", "item", "name": with the extension}, {"op": "tag", "item", "tags": all tags it has then}, {"op": "people", "item", "people": whose it is then, family members\' names or ids in order ([]: nobody); a new summary no longer changes them}, {"op": "trash", "item"}, {"op": "restore", "item"}, {"op": "reviewed", "item"}, {"op": "restore_version", "item", "version": from list_knowledge_files with versions; the current one is kept as an earlier version}; the family\'s tags: {"op": "add_tag", "tag"} adds a tag to the family\'s list before any file has it, {"op": "rename_tag", "tag", "name"} renames it on every file (the trash too) and the list, a file that has name already just loses tag, {"op": "remove_tag", "tag"} takes it off every file and the list; tag exactly as list_knowledge_files with tags gives it (documents read only from a device keep theirs: kept). item is an id or name from list_knowledge_files, or a documentId. All of them happen or, when one can\'t, none. The user can undo it.',
+        'Files the family\'s documents: renames and tags files (tags sort them), sets whose a file is (its people, as the edit view does), puts them in the trash (kept for 30 days) or back, marks new ones as looked at, brings an earlier version of a file back, and changes the family\'s tags as a whole. ops, in order: {"op": "rename", "item", "name": with the extension}, {"op": "tag", "item", "tags": all tags it has then}, {"op": "people", "item", "people": whose it is then, family members\' names or ids in order ([]: nobody); a new summary no longer changes them}, {"op": "trash", "item"}, {"op": "restore", "item"}, {"op": "reviewed", "item"}, {"op": "restore_version", "item", "version": from list_knowledge_files with versions; the current one is kept as an earlier version}; the family\'s tags: {"op": "add_tag", "tag"} adds a tag to the family\'s list before any file has it, {"op": "rename_tag", "tag", "name"} renames it on every file (the trash too) and the list, a file that has name already just loses tag, {"op": "remove_tag", "tag"} takes it off every file and the list, {"op": "color_tag", "tag", "color": gray | green | purple | blue | yellow | red | orange | null} gives the tag its color (Finder and Files show it; null: none); tag exactly as list_knowledge_files with tags gives it (documents read only from a device keep theirs: kept). item is an id or name from list_knowledge_files, or a documentId. All of them happen or, when one can\'t, none. The user can undo it.',
       parameters: opsSchema({
         type: "object",
         properties: {
-          op: { type: "string", enum: ["rename", "tag", "people", "trash", "restore", "reviewed", "restore_version", "add_tag", "rename_tag", "remove_tag"] },
+          op: { type: "string", enum: ["rename", "tag", "people", "trash", "restore", "reviewed", "restore_version", "add_tag", "rename_tag", "remove_tag", "color_tag"] },
           item: { type: "string", description: "The file: its id, name or documentId" },
           name: { type: "string", description: "rename: the file's new name; rename_tag: the tag's new name" },
-          tag: { type: "string", description: "add_tag, rename_tag, remove_tag: the tag" },
+          tag: { type: "string", description: "add_tag, rename_tag, remove_tag, color_tag: the tag" },
+          color: { type: ["string", "null"], enum: [...TAG_COLORS, null], description: "color_tag: the tag's color, null: none" },
           tags: { type: "array", items: { type: "string" }, description: "tag: replaces its tags" },
           people: { type: "array", items: { type: "string" }, description: "people: replaces whose it is (members' names or ids)" },
           version: { type: "string", description: "restore_version: which one" },

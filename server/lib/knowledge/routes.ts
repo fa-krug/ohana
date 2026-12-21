@@ -17,10 +17,11 @@
 // POST /knowledge/documents/{id}/reindex       202 {document}
 // POST /knowledge/documents/{id}/exclude       {excluded} → {document}
 // POST /knowledge/documents/{id}/card          202 {document} (the card made again; 409 unless ready with text)
-// GET  /knowledge/tags                         {tags: [{tag, count}]} (the documents' tags, then those added that none carries, count 0)
+// GET  /knowledge/tags                         {tags: [{tag, count, color?}]} (the documents' tags, then those added that none carries, count 0)
 // POST /knowledge/tags                         {tag} → 201 {tags} added to the family's list; 200 {tags} when it has it already (case ignored; agent tokens 403)
 // POST /knowledge/tags/rename                  {from, to} → {tags, changed, kept} (on every file on the server, the trash too, and the list; `kept`: linked folders' documents with it, which only their device changes; agent tokens 403)
 // POST /knowledge/tags/remove                  {tag} → {tags, changed, kept} (the same)
+// POST /knowledge/tags/color                   {tag, color: gray|green|purple|blue|yellow|red|orange|null} → {tags} (Finder's palette; the tag's files change for the devices; 404 for a tag the family hasn't; agent tokens 403)
 //      /knowledge/files/…                      the files themselves, on the server (files/routes.ts)
 
 import type { Ctx, Loaded } from "@/lib/api/family-api";
@@ -53,6 +54,7 @@ import { cleanFileInfo, cleanFolderFilter, readLimitedBody } from "./input";
 import { applyManifest, cleanDevice, cleanManifestFiles } from "./manifest";
 import { putPageScan, scansEnabled } from "./scans";
 import { addFamilyTag, existingTag, newTag, retagFamily } from "./tags";
+import { cleanTagColor, setTagColor } from "./tag-colors";
 
 /** Request bodies: a manifest of 20 000 files, an upload's 2 MB of text as JSON. */
 const MAX_MANIFEST_BODY = 16_000_000;
@@ -105,6 +107,10 @@ function route(ctx: Ctx, { family, access }: Loaded): Promise<Response> {
       }
       if (id === "rename" || id === "remove") {
         if (method === "POST") return retagRoute(ctx, familyId, id);
+        throw notAllowed();
+      }
+      if (id === "color") {
+        if (method === "POST") return colorTagRoute(ctx, familyId);
         throw notAllowed();
       }
       throw notFound();
@@ -279,6 +285,14 @@ async function addTagRoute(ctx: Ctx, familyId: string): Promise<Response> {
   const body = await readLimitedBody(ctx.req, 10_000);
   const { added } = addFamilyTag(ctx.db, familyId, newTag(body.tag, "tag"), ctx.now);
   return json({ tags: listTags(ctx.db, familyId) }, added ? 201 : 200);
+}
+
+/** Settings → Knowledge's tags: a tag's color (`{tag, color}`, null: none), which Finder and Files show. */
+async function colorTagRoute(ctx: Ctx, familyId: string): Promise<Response> {
+  const body = await readLimitedBody(ctx.req, 10_000);
+  const tag = existingTag(body.tag, "tag");
+  setTagColor(ctx.db, familyId, tag, cleanTagColor(body.color === undefined ? null : body.color), ctx.now);
+  return json({ tags: listTags(ctx.db, familyId) });
 }
 
 /** Settings → Knowledge's tags: a tag renamed (`{from, to}`) or removed (`{tag}`) on every file on
