@@ -85,6 +85,8 @@ enum Prefetch {
                 fetch(RecipeListModel.statusRequest(api)),
                 Job { _ = try await RecipeCatalogCache.load(api); return [] },
             ]
+            // The plan's recipe column and swapping a meal: editors only.
+            if family.canEdit { jobs.append(Job { _ = try await MealPlanRecipes.fetch(api); return [] }) }
         }
         if family.isEnabled(.finance) { jobs += finance(api) }
         if family.isEnabled(.appointments) { jobs.append(fetch(AppointmentsView.request(api))) }

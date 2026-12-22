@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // The meal plan as the server sends it: GET /meals/plan (server/lib/meals/app-routes-plan.ts,
 // `getMealPlanView` in server/lib/meals/queries/meal-plan.ts, `awayDays`, `listTags`).
@@ -176,20 +177,73 @@ enum MealPlanDrop: Equatable {
     }
 }
 
-/// The family's recipes for planning: GET /recipes, every page.
+/// The family's recipes for planning: GET /recipes, every page, kept on the device as one copy (the
+/// plan's recipe column, swapping a meal and the prefetch share it).
 enum MealPlanRecipes {
-    static func load(_ api: FamilyAPI) async throws -> [MealPlanRecipeOption] {
-        var all: [MealPlanRecipeOption] = []
-        var offset = 0
-        while true {
-            let page: MealPlanRecipePage = try await api.get("/recipes", query: [
-                "limit": "100", "offset": "\(offset)", "locale": MealPlanLanguage.current,
-            ])
-            all += page.items
-            offset += page.items.count
-            if page.items.isEmpty || offset >= page.totalCount { break }
-        }
+    /// The copy on the device, at once when it was decoded before in this launch.
+    static func saved(_ api: FamilyAPI) async -> Saved<[MealPlanRecipeOption]>? {
+        guard let copy = await copy(api).savedOffMain() else { return nil }
+        return Saved(value: copy.value.items, date: copy.date)
+    }
+
+    /// Every recipe from the server: the first page, then the others side by side.
+    static func fetch(_ api: FamilyAPI) async throws -> [MealPlanRecipeOption] {
+        let query = ["locale": MealPlanLanguage.current]
+        let first: MealPlanRecipePage = try await api.get("/recipes", query: RecipePages.query(query, offset: 0))
+        let rest: [MealPlanRecipePage] = try await RecipePages.rest(api, "/recipes", query: query,
+                                                                    upTo: first.totalCount)
+        // A recipe added meanwhile shifts the pages: none twice.
+        var seen = Set<String>()
+        let all = ([first] + rest).flatMap(\.items).filter { seen.insert($0.id).inserted }
+        await keep(MealPlanRecipePage(items: all, totalCount: all.count), api)
         return all
+    }
+
+    /// Loads them into `state`, the copy on the device meanwhile.
+    static func load(_ state: Binding<LoadState<[MealPlanRecipeOption]>>, _ api: FamilyAPI) async {
+        await LoadState.run(state, savedOffMain: { await saved(api) }, { try await fetch(api) })
+    }
+
+    /// Where the copy is filed: the route without its pages.
+    private static func copy(_ api: FamilyAPI) -> CachedGet<MealPlanRecipePage> {
+        api.cached("/recipes", query: ["locale": MealPlanLanguage.current])
+    }
+
+    private static func keep(_ page: MealPlanRecipePage, _ api: FamilyAPI) async {
+        guard let cache = api.client.cache, let data = await encoded(page) else { return }
+        let key = copy(api).key
+        cache.write(data, for: key)
+        cache.remember(page, date: .now, for: key)
+    }
+
+    @concurrent
+    private nonisolated static func encoded(_ page: MealPlanRecipePage) async -> Data? {
+        try? JSONEncoder().encode(page)
+    }
+}
+
+/// Lists of recipes longer than the server gives in one answer.
+enum RecipePages {
+    /// The most recipes in one answer.
+    static let limit = 100
+
+    static func query(_ query: [String: String?], offset: Int) -> [String: String?] {
+        query.merging(["offset": String(offset), "limit": String(limit)]) { $1 }
+    }
+
+    /// The pages after the first (of `limit` rows) until `count` rows, asked for side by side, in order.
+    static func rest<Page: OffMainDecodable>(_ api: FamilyAPI, _ path: String, query: [String: String?],
+                                             upTo count: Int) async throws -> [Page] {
+        let offsets = Array(stride(from: limit, to: count, by: limit))
+        return try await withThrowingTaskGroup(of: (Int, Page).self) { group in
+            for offset in offsets {
+                let query = Self.query(query, offset: offset)
+                group.addTask { (offset, try await api.get(path, query: query)) }
+            }
+            var pages: [Int: Page] = [:]
+            for try await (offset, page) in group { pages[offset] = page }
+            return offsets.compactMap { pages[$0] }
+        }
     }
 }
 

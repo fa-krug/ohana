@@ -2,10 +2,11 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { AuthError } from "@/lib/auth/errors";
 import { recipes } from "@/lib/db/schema";
+import { deleteVariants } from "@/lib/meals/images/storage";
 
 function ownedRecipe(db: Db, familyId: string, recipeId: string) {
   const row = db
-    .select({ id: recipes.id, listType: recipes.listType })
+    .select({ id: recipes.id, listType: recipes.listType, image: recipes.image })
     .from(recipes)
     .where(and(eq(recipes.id, recipeId), eq(recipes.familyId, familyId)))
     .get();
@@ -26,6 +27,7 @@ export function moveRecipe(
 }
 
 export function deleteRecipe(db: Db, familyId: string, recipeId: string): void {
-  ownedRecipe(db, familyId, recipeId);
+  const { image } = ownedRecipe(db, familyId, recipeId);
   db.delete(recipes).where(eq(recipes.id, recipeId)).run();
+  deleteVariants(image);
 }

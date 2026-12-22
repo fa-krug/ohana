@@ -6,9 +6,12 @@ struct MealPlanRecipeColumn: View {
     @Environment(FamilyContext.self) private var family
     /// Recipes the active iteration plans already.
     let planned: Set<String>
+    /// The recipes, loaded by the plan's page: the column is built anew when the server's plan
+    /// takes the place of the copy on the device.
+    let state: LoadState<[MealPlanRecipeOption]>
+    var retry: () async -> Void
     var open: (MealPlanRecipeOption) -> Void
 
-    @State private var state: LoadState<[MealPlanRecipeOption]> = .idle
     @State private var query = ""
 
     var body: some View {
@@ -22,12 +25,11 @@ struct MealPlanRecipeColumn: View {
             }
             .padding(.horizontal, 4)
             searchField
-            LoadStateView(state: state, retry: load) { all in
+            LoadStateView(state: state, retry: retry, keepsContent: true) { all in
                 list(all.matching(query))
             }
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-        .task(id: family.revision(.recipes)) { await load() }
     }
 
     private var searchField: some View {
@@ -91,10 +93,6 @@ struct MealPlanRecipeColumn: View {
                 .mealDraggable(MealDragItem(familyID: family.family.id, recipeID: recipe.id, title: recipe.title))
             }
         }
-    }
-
-    private func load() async {
-        await LoadState.run($state) { try await MealPlanRecipes.load(family.api) }
     }
 }
 

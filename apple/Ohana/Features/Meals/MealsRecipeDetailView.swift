@@ -31,7 +31,7 @@ struct MealsRecipeDetailView: View {
     @State private var photoBusy = false
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { recipe in
+        LoadStateView(state: state, retry: load, keepsContent: true) { recipe in
             content(recipe)
         }
         .ohanaBackground(ModuleTint.meals)

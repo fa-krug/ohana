@@ -247,7 +247,7 @@ export function apiRoutes(db: Db): Hono {
       if (e instanceof AuthError) return Response.json({ error: e.message }, { status: e.status });
       throw e;
     }
-    return serveImage(db, user?.id ?? null, pathAfter(c, "/api/images").join("/"));
+    return serveImage(db, user?.id ?? null, pathAfter(c, "/api/images").join("/"), c.req.query("size"));
   });
 
   return api;

@@ -523,10 +523,24 @@ final class FamilyContext {
         return serverInfo?.isEnabled(module) ?? true
     }
 
-    private(set) var revisions: [DataArea: Int] = [:]
+    /// An area's counter: an object of its own, so a change redraws only the views that read that
+    /// area's (in one dictionary a ticked chore redrew every page).
+    @Observable
+    fileprivate final class Revision {
+        var count = 0
+    }
+
+    @ObservationIgnored private var revisions: [DataArea: Revision] = [:]
+
+    private func counter(_ area: DataArea) -> Revision {
+        if let counter = revisions[area] { return counter }
+        let counter = Revision()
+        revisions[area] = counter
+        return counter
+    }
 
     /// A counter per area that grows with every change; views reload with `.task(id:)` on it.
-    func revision(_ area: DataArea) -> Int { revisions[area, default: 0] }
+    func revision(_ area: DataArea) -> Int { counter(area).count }
 
     /// Something changed `areas` (the assistant, another screen): views showing them reload.
     func didChange(_ areas: DataArea...) {
@@ -535,7 +549,7 @@ final class FamilyContext {
 
     /// The widgets reload too (`WidgetSync`).
     func didChange(_ areas: [DataArea]) {
-        for area in areas { revisions[area, default: 0] += 1 }
+        for area in areas { counter(area).count += 1 }
         if !api.client.isDemo { WidgetSync.reloadSoon() }
         if areas.contains(.events) || areas.contains(.calendar) { AppleCalendarSync.shared.ohanaChanged(self) }
         if areas.contains(.chores) { AppBadge.refresh(api.client) }
@@ -543,7 +557,7 @@ final class FamilyContext {
     }
 
     fileprivate func adoptRevisions(from other: FamilyContext) {
-        revisions = other.revisions
+        for (area, revision) in other.revisions { counter(area).count = revision.count }
         if let store = other.choresStore { adopt(store) }
         knowledgeIndexer = other.knowledgeIndexer
         if let server = other.serverFiles { adopt(server) }

@@ -30,15 +30,20 @@ const PHOTOS = [
   [families, families.photoOriginal],
 ] as const;
 
+/** The paths of all photos the database refers to. */
+export function photoPaths(db: Pick<Db, "select">): Set<string> {
+  const out = new Set<string>();
+  for (const [table, column] of PHOTOS) {
+    for (const { path } of db.select({ path: column }).from(table).where(isNotNull(column)).all()) if (path) out.add(path);
+  }
+  return out;
+}
+
 /** Everything under MEDIA_ROOT the database refers to, with its size (null for a photo: the database
  *  doesn't know). Throws when it can't say. */
 export function neededFiles(db: Pick<Db, "select">): Map<string, number | null> {
   const out = new Map<string, number | null>(neededContents(db));
-  for (const [table, column] of PHOTOS) {
-    for (const { path } of db.select({ path: column }).from(table).where(isNotNull(column)).all()) {
-      if (path && isBackedUp(path)) out.set(path, null);
-    }
-  }
+  for (const path of photoPaths(db)) if (isBackedUp(path)) out.set(path, null);
   return out;
 }
 

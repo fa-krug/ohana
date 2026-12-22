@@ -5,6 +5,7 @@ import { finishFamilyDeletions } from "@/lib/families/manage";
 import { deleteExpiredInvites } from "@/lib/families/invites";
 import { pruneDismissals } from "@/lib/digest/digest";
 import { pruneFailedImports } from "@/lib/meals/ai/import-queue";
+import { sweepVariants } from "@/lib/meals/images/variants";
 import { pruneMissingDocuments } from "@/lib/knowledge/documents";
 import { cleanupFiles } from "@/lib/knowledge/files/cleanup";
 import { pruneScans } from "@/lib/knowledge/scan-files";
@@ -18,7 +19,8 @@ import { pruneChatFiles } from "@/lib/assistant/page-images";
  *  while the module is off: its data stays) and the knowledge base's page scans (their pictures
  *  too) older than 7 days (always: they are only on their way to the AI) and the page images of
  *  the assistant's chats that are gone, and what is over in the family's files on the server (the
- *  trash and earlier versions after 30 days, leftovers: lib/knowledge/files/cleanup.ts). Finishes
+ *  trash and earlier versions after 30 days, leftovers: lib/knowledge/files/cleanup.ts), and smaller
+ *  copies of photos that are gone (lib/meals/images/variants.ts). Finishes
  *  deleting families whose files are still there. */
 export function cleanup(
   db: Db,
@@ -34,6 +36,7 @@ export function cleanup(
   scans: number;
   chatFiles: number;
   files: number;
+  variants: number;
 } {
   finishFamilyDeletions(db, now);
   return {
@@ -47,5 +50,6 @@ export function cleanup(
     scans: pruneScans(db, now),
     chatFiles: pruneChatFiles(db),
     files: cleanupFiles(db, now),
+    variants: sweepVariants(db, now),
   };
 }

@@ -479,7 +479,8 @@ final class RecipeListModel {
     /// The first page again (keeping as many rows as were loaded, so a reload doesn't jump).
     /// Another query, or nothing loaded yet, shows its copy on the device meanwhile.
     func reload(_ api: FamilyAPI, _ q: Query) async {
-        let limit = q == loadedQuery ? min(100, max(Self.pageSize, items.count)) : Self.pageSize
+        let wanted = q == loadedQuery ? max(Self.pageSize, items.count) : Self.pageSize
+        let limit = min(RecipePages.limit, wanted)
         let get = Self.firstPage(api, q, limit: limit)
         if let shown = saved, loadedQuery == q {
             saved = (shown.date, true)
@@ -502,10 +503,14 @@ final class RecipeListModel {
             } else {
                 try await api.get("/meals/recipes", query: get.query)
             }
+            // More rows were loaded than one answer holds: the others too, or the list would jump.
+            let rest: [RecipeListPage] = try await RecipePages.rest(
+                api, "/meals/recipes", query: Self.parameters(q, offset: 0), upTo: min(wanted, page.totalCount))
             // Another query took over while this one was decoded: its answer would flash.
             try Task.checkCancellation()
             generation += 1
-            items = page.items
+            var seen = Set<String>()
+            items = ([page] + rest).flatMap(\.items).filter { seen.insert($0.id).inserted }
             totalCount = page.totalCount
             loadedQuery = q
             error = nil

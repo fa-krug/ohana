@@ -655,7 +655,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
 - **Backups (`lib/maintenance/`):** `backup.ts` writes the nightly database copy to `backups/`.
   **S3** (`s3/`, the settings' `backup.s3`, off without them, half a setup is recorded as an error; read at
   every tick, another target starts a full run): `S3BackupRunner` every slow tick, one run at a time: files of `MEDIA_ROOT` the bucket doesn't have (`backup_objects`
-  remembers; not `knowledge/`, `assistant/`, hidden, `.tmp`), then the newest nightly copy or, when files changed and the last
+  remembers; not `knowledge/`, `assistant/`, `variants/`, hidden, `.tmp`), then the newest nightly copy or, when files changed and the last
   went up over an hour ago, one made now (`copies.ts`), always chosen before the files are listed and sent after them.
   A full run (start, new nightly copy, daily) compares with the bucket and prunes: gone here for 30 days and
   in no kept copy (`backup.keep` nightly, 5 between). `missing.ts`: what the database has but the disk
@@ -923,7 +923,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `app-routes-plan.ts` (changes need an editor). REST in `http/api.ts`:
   `/api/v1/families/{id}/{recipes,recipes/{id}}` (API token, `lib/meals/route-auth.ts`). Photos: `sharp` → WebP under `MEDIA_ROOT` (`recipes/<id>_<ts>.webp`),
   served by `/api/images/…` to members of the recipe's family only
-  (`lib/meals/images/serve.ts`). **AI** (`lib/meals/ai/`, from cookless's `lib/ai`): `prompt.ts`
+  (`lib/meals/images/serve.ts`); every photo there also as `?size=200|800` (longest side; `images/variants.ts`:
+  made at the first request, kept under `MEDIA_ROOT/variants/`, never backed up, deleted with the photo
+  (`deleteImageFile` / `deleteVariants`: a new way to delete a photo must use them), swept hourly by `cleanup`). **AI** (`lib/meals/ai/`, from cookless's `lib/ai`): `prompt.ts`
   (ported), `recipes.ts` (prompt context, tag/unit ids, `generateRecipeImage`), `generate.ts`
   (one chat completion through `lib/assistant/provider.ts` with the family's model —
   `familyModel()` in `lib/assistant/routes.ts` —; photos via `POST {base}/images/generations`
@@ -1002,7 +1004,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   checks `GET /api/v1/server` when connecting and on refresh (`AppModel.serverInfo`,
   `Phase.outdated`) and hides turned-off modules. In the app:
   `App/AppModel.swift` (server, token in the Keychain, `/api/v1/me`, selected family,
-  `FamilyContext`: `FamilyAPI` + `didChange`/`revision` signals between modules),
+  `FamilyContext`: `FamilyAPI` + `didChange`/`revision` signals between modules, one observable counter
+  per area, so a change redraws only that area's views),
   `Core/API/APIClient.swift` (errors `{error}` / `{message}` → `APIError`, 401 signs out),
   `Core/API/ResponseCache.swift` (offline: the last answer of each screen's GET kept under
   Caches per server, `api.cached("/meals/plan")` → `CachedGet` `saved()` / `fetch()`; the
@@ -1013,7 +1016,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   to show yet `PageLoadingView`, empty for 0.4 s, then a spinner), and
   keeps it while the server can't be reached (`APIError.isUnreachable`: offline, no answer, a
   gateway's 502–504; any other failure goes to the banner, `showUnlessUnreachable`), loading
-  again when the connection is back (`reloadsWhenReconnected`); editing waits for the server's
+  again when the connection is back (`reloadsWhenReconnected`); `LoadStateView(keepsContent: true)` keeps the
+  content the same view when the answer replaces the copy (else it's built twice; not for content with
+  `@State` worked out from the first value, such as the cook view); editing waits for the server's
   answer; `AppModel` opens on the saved account and
   families; signing out or a new pairing clears it; `Core/Support/Connectivity.swift`;
   `Core/API/Prefetch.swift` loads the selected family's main screens and the meal plan's
@@ -1028,7 +1033,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   with `await get.savedOffMain()` (re-checking after the await that it's still the one wanted),
   not `saved()`; members that need the main actor go into a `@MainActor extension`. Polling
   stores skip an answer whose bytes are the ones shown (`CalendarStore.load`). Photos:
-  `RemoteImage` decodes off the main thread at `maxPixelSize` and keeps the files under the
+  `RemoteImage` asks for the smallest of the server's sizes that fits `maxPixelSize` (`?size=200|800`, always
+  give it one for a thumbnail), decodes off the main thread and keeps the files under the
   server's `ResponseCache` folder (`RemoteImageStore`). Offline
   writes, server wins (a refusal drops the change and reloads): the calendar's queue of entry /
   note ops is kept on disk (`CalendarStore.queueFile`, shown on top of what's loaded)),
@@ -1094,7 +1100,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (More among them) don't show in a narrower window.
   Drag and drop (iPad, Mac) carries the payloads of `Core/Support/DragItems.swift` (own UTTypes,
   declared in `project.yml`, each naming its family): a recipe or a planned meal onto a day of the
-  meal plan (`MealPlanDrop`; the plan's recipe column, `MealPlanRecipeColumn.swift`), a calendar
+  meal plan (`MealPlanDrop`; the plan's recipe column, `MealPlanRecipeColumn.swift`, its recipes loaded by
+  `MealPlanView` and kept on the device as one copy, `MealPlanRecipes`), a calendar
   event onto another day (`CalendarEventDrag.swift`, `CalendarStore.moveEvent`; the grids' selection
   gestures step aside on an event label).
   Chores (`Features/Chores/`): `ChoresView` shows one day (a day bar under the navigation bar:

@@ -245,6 +245,14 @@ paths:
           description: The recipe's `image` or the member's `photo` / `photoOriginal` path (may contain `/`).
           schema: {type: string}
           example: recipes/0b6c…_1730000000000.webp
+        - name: size
+          in: query
+          required: false
+          description: >-
+            The longest side in px of a smaller version, `200` or `800` (aspect ratio kept, never
+            enlarged). Without it, or with any other value, the full photo; also when the smaller
+            one can't be made.
+          schema: {type: string, examples: ["200", "800"]}
       responses:
         "200":
           description: The image.

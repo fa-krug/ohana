@@ -19,7 +19,7 @@ struct MealPlanSwapSheet: View {
 
     var body: some View {
         NavigationStack {
-            LoadStateView(state: state, retry: load) { _ in
+            LoadStateView(state: state, retry: load, keepsContent: true) { _ in
                 List {
                     let known = filtered.filter(\.isFavourite)
                     let toTry = filtered.filter { !$0.isFavourite }
@@ -74,6 +74,6 @@ struct MealPlanSwapSheet: View {
     }
 
     private func load() async {
-        await LoadState.run($state) { try await MealPlanRecipes.load(family.api) }
+        await MealPlanRecipes.load($state, family.api)
     }
 }
