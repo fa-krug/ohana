@@ -8,6 +8,8 @@ nonisolated struct OutboxScan: Codable, Equatable, Identifiable, Sendable {
     /// With ".pdf".
     var name: String
     var tags: [String]
+    /// `ScanToSend.peopleChosen`; nil: kept by an older version.
+    var peopleChosen: Bool?
     var hash: String
     /// In ms since 1970.
     var mtime: Int64
@@ -113,6 +115,7 @@ final class ScanOutbox {
             var upload = FilesUpload(name: scan.name, hash: scan.hash, mtime: scan.mtime)
             // A member's name among them (whose letter it is) makes them its person.
             upload.setFinderTags(KnowledgeTags.cleaned(scan.tags))
+            upload.peopleEdited = scan.peopleChosen ?? false
             upload.ifNew = true
             upload.rename = true
             let item = try await files.upload(file, as: upload).item
@@ -159,7 +162,8 @@ final class ScanOutbox {
         do {
             let file = temporary.appending(path: fileName)
             try new.pdf.write(to: file)
-            let scan = OutboxScan(name: new.name, tags: new.tags, hash: try FilesHash.sha256(of: file).hash,
+            let scan = OutboxScan(name: new.name, tags: new.tags, peopleChosen: new.peopleChosen,
+                                  hash: try FilesHash.sha256(of: file).hash,
                                   mtime: max(FilesDate.milliseconds(Date()), earliest), pages: new.pages)
             try JSONEncoder().encode(scan).write(to: temporary.appending(path: infoName))
             try manager.moveItem(at: temporary, to: folder(of: scan, in: directory))

@@ -311,6 +311,7 @@ nonisolated extension FilesAPI {
         if let names = upload.finderTags, !names.isEmpty {
             query.append(("finderTags", String(bytes: try JSONEncoder().encode(names), encoding: .utf8)))
         }
+        if upload.peopleEdited { query.append(("peopleEdited", "1")) }
         if !upload.tagColors.isEmpty {
             query.append(("tagColors", String(bytes: try JSONEncoder().encode(upload.tagColors), encoding: .utf8)))
         }

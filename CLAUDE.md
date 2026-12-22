@@ -1174,7 +1174,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`ScanFilingSettings.hiddenTags`, this device; saving a scan with it typed in brings it back); a family member named in the letter brings the tag of their name or its
   short form, `NameMatch`: "Michi" for Michael; whose letter it is (`person`, not necessarily who scans it) names the file
   "date_Person_Title" with that person's tag; the server's `filing` (from `POST …/ai/letter`, sent the
-  existing tags) beats Apple's model, which beats the rules, field by field (`LetterReview.merged`); never over the user's edits). From the shell (assistant on, editor, not the demo) the sheet also sends only the
+  existing tags) beats Apple's model, which beats the rules, field by field (`LetterReview.merged`); never over the user's edits).
+  Into the family's files on the server (`ScanFolder.server`) any scan has people of its own instead of name tags: `ScanFiling.members` /
+  `people` (the *People* chips), suggested from the letter's person and from the tags that stand for just one member
+  (`LetterReview.suggestedPeople`, `NameMatch.members(namedBy:in:)`; those tags are neither suggested nor in *Recently used*); sent by
+  name in `finderTags`, never remembered as tags, with `peopleEdited=1` once the members were there to pick from (the upload's people are
+  exactly those named, also nobody: `people_edited`, so the card never guesses over the user's choice). Other folders keep the name tags. From the shell (assistant on, editor, not the demo) the sheet also sends only the
   text to `POST …/ai/letter` (`LetterFind.swift`) and lists the events, tasks and deadlines found at
   its bottom, ticked, each editable (`LetterItemEditor`); Done saves the PDF, then adds the ticked
   ones with `AssistantSuggestionsApply` (failed ones stay, Done retries them). The paperclip

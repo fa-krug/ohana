@@ -4204,8 +4204,14 @@ paths:
             (case and spacing ignored; the first of that name) makes them one of the new file's people, after
             those its document has already (one of a linked folder taken over), as an editor sets them; the
             rest are tags (at most 50, else 400). No member named: the people aren't touched (the card may
-            still guess them). A duplicate (`ifNew`) changes nothing on the file there.
+            still guess them), unless `peopleEdited` is given. A duplicate (`ifNew`) changes nothing on the file there.
           schema: {type: string}
+        - name: peopleEdited
+          in: query
+          description: >-
+            `1`: an editor chose whose the new file is. The members named in `finderTags` are exactly its people,
+            also when none is named, and the card no longer guesses them (as `PATCH /knowledge/documents/{id}`).
+          schema: {type: string, enum: ["1", "true"]}
         - name: tagColors
           in: query
           description: 'JSON `{tag: color}`, the colors Finder gave its tags, e.g. `{"Auto": "red"}`: taken for the file''s tags the family hasn''t colored (as PATCH).'

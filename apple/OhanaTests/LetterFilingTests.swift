@@ -148,6 +148,12 @@ struct LetterFilingTests {
         #expect(NameMatch.member("Oma", in: ["Mia Krug"]) == nil)
         #expect(NameMatch.member(" ", in: ["Mia Krug"]) == nil)
         #expect(NameMatch.tag(for: "Michael Krug", known: ["Arzt", "Michi"], family: ["Michael Krug", "Mia"]) == "Michi")
+        let family = ["Michael Krug", "Mia", "Leo A", "Leo B"]
+        #expect(NameMatch.members(namedBy: ["Arzt", "mia", "Michi", "Michael", "Mia Arzt"], in: family)
+            == ["Mia", "Michael Krug"])
+        // Two of one first name: only the whole name says who.
+        #expect(NameMatch.members(namedBy: ["Leo"], in: family).isEmpty)
+        #expect(NameMatch.members(namedBy: ["leo b"], in: family) == ["Leo B"])
         #expect(NameMatch.tag(for: "Mia", known: ["Arzt", "Michi"], family: ["Michael Krug", "Mia"]) == nil)
 
         let prompt = LetterModel.prompt("Text", names: ["Mia Krug", "Sascha"], known: [])

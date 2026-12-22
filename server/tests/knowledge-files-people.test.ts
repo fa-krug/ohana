@@ -358,6 +358,25 @@ describe("upload finderTags", () => {
     expect(await itemPeople(b.data.item.id)).toEqual([{ id: viewerId, name: "Ben" }]);
   });
 
+  it("peopleEdited: exactly those named, also nobody, whatever the card says later", async () => {
+    const guess = (id: string) =>
+      db.update(kbDocuments).set({ personUserId: viewerId }).where(eq(kbDocuments.id, docOf(id).id)).run();
+    const nobody = (await put("a.pdf", { peopleEdited: "1", finderTags: JSON.stringify(["Post"]) })).data.item;
+    const bare = (await put("b.pdf", { peopleEdited: "1" })).data.item;
+    const anna = (await put("c.pdf", { peopleEdited: "1", finderTags: JSON.stringify(["Anna"]) })).data.item;
+    for (const item of [nobody, bare, anna]) {
+      expect(docOf(item.id).peopleEdited).toBe(true);
+      guess(item.id);
+    }
+    expect(nobody).toMatchObject({ tags: ["Post"], people: [] });
+    expect(await itemPeople(nobody.id)).toEqual([]);
+    expect(await itemPeople(bare.id)).toEqual([]);
+    expect(await itemPeople(anna.id)).toEqual([{ id: editorId, name: "Anna" }]);
+    // A duplicate stays as it is.
+    const res = await put("d.pdf", { ifNew: "1", peopleEdited: "1" }, "c.pdf");
+    expect(res.data).toMatchObject({ duplicate: true, item: { people: [{ id: editorId, name: "Anna" }] } });
+  });
+
   it("a duplicate changes nothing on the file there", async () => {
     const first = await put("a.pdf", { finderTags: JSON.stringify(["Alt"]) }, "same");
     const version = first.data.item.version;

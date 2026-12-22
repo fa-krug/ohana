@@ -113,6 +113,9 @@ export interface AddFile {
    *  those its document has already (one taken over from the linked folder), as an editor sets them.
    *  None: the people are left alone (the card may still guess). */
   people?: string[];
+  /** An editor chose `people` (upload `peopleEdited`): the file's people are exactly those, also none,
+   *  and the card no longer guesses. */
+  peopleEdited?: boolean;
 }
 
 /** Adds a file with the contents received in `temp` (which is used up, whatever happens). */
@@ -164,7 +167,10 @@ export function addReceived(
         now,
       );
       dropped = addEntry(tx, node, { path, hash: temp.hash, size: temp.size, mtime, tags }, known, userId, now);
-      if (input.people?.length) addPeople(tx as unknown as Db, familyId, node.id, input.people, now);
+      if (input.peopleEdited) {
+        const entry = entryOf(tx, node.id);
+        if (entry) setDocumentPeople(tx as unknown as Db, familyId, entry.id, input.people ?? [], now);
+      } else if (input.people?.length) addPeople(tx as unknown as Db, familyId, node.id, input.people, now);
       placeBlob(familyId, temp);
       return { node: reload(tx, node.id), duplicate: false };
     },

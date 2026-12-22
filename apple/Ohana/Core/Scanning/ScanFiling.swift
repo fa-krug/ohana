@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 /// "Save as PDF" for a scan, as the user sets it in `ScanFilingSection`: on or off (remembered per
 /// kind), the name and tags (suggested, then the user's once edited) and the folder (remembered
 /// for all scans; the family's knowledge folder instead while it's linked on this device:
-/// `knowledge`). `save(_:)` writes the PDF.
+/// `knowledge`). In the family's files on the server a scan also has people (whose it is): the
+/// members the suggestions name are suggested as people there, not as tags. `save(_:)` writes the PDF.
 @Observable
 final class ScanFiling {
     let kind: ScanKind
@@ -20,6 +21,14 @@ final class ScanFiling {
     private(set) var nameEdited = false
     private(set) var tags: [String] = []
     private(set) var tagsEdited = false
+    /// Whom it can belong to; empty unless it goes into the family's files (`loadMembers`).
+    private(set) var members: [KnowledgeMember] = []
+    /// Whose it is: `members`' ids in the order they were picked.
+    private(set) var people: [String] = []
+    private(set) var peopleEdited = false
+    /// The last suggestion: worked out again once the members are there.
+    @ObservationIgnored private var suggested: (tags: [String], people: [String]?)?
+    @ObservationIgnored private var membersTask: Task<[KnowledgeMember], Never>?
     private(set) var folder: ScanFolder
     private(set) var saving = false
     /// The PDF's file name once saved: saving again (a retry of what comes after) does nothing.
@@ -37,10 +46,58 @@ final class ScanFiling {
         folder = knowledge?.folder ?? settings.folder()
     }
 
-    /// Fills in what the user hasn't edited yet.
-    func suggest(name: String? = nil, tags: [String]? = nil) {
+    /// Fills in what the user hasn't edited yet. `people`: whose it is, by name; nil: whom the tags
+    /// name. Where a scan has no people only the tags count.
+    func suggest(name: String? = nil, tags: [String]? = nil, people: [String]? = nil) {
         if let name, !nameEdited { self.name = name }
-        if let tags, !tagsEdited { self.tags = ScanTags.cleaned(settings.suggestable(tags)) }
+        if let tags {
+            suggested = (tags, people)
+            fillSuggested()
+        }
+    }
+
+    private func fillSuggested() {
+        guard let suggested else { return }
+        if !tagsEdited {
+            tags = ScanTags.cleaned(settings.suggestable(suggested.tags.filter { !namesMember($0) }))
+        }
+        if !peopleEdited, !members.isEmpty {
+            let names = suggested.people ?? NameMatch.members(namedBy: suggested.tags, in: members.map(\.name))
+            people = Array(names.compactMap { member(named: $0)?.id }.prefix(KnowledgePeoplePick.max))
+        }
+    }
+
+    // MARK: People
+
+    /// Loads whom the scan can belong to, where it can have people (the family's files on the server).
+    func loadMembers() async {
+        guard folder == .server, let knowledge else { return }
+        let task = membersTask ?? Task { await knowledge.members() }
+        membersTask = task
+        let loaded = await task.value
+        guard loaded != members else { return }
+        members = loaded
+        fillSuggested()
+    }
+
+    func togglePerson(_ id: String) {
+        people = KnowledgePeoplePick.toggled(id, in: people)
+        peopleEdited = true
+    }
+
+    private func member(named name: String) -> KnowledgeMember? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return members.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// `tag` stands for one of the `members`, who is picked as a person instead.
+    private func namesMember(_ tag: String) -> Bool {
+        !NameMatch.members(namedBy: [tag], in: members.map(\.name)).isEmpty
+    }
+
+    /// The people's names, then the tags, as the server takes them (`FilesUpload.setFinderTags`).
+    private var tagsWithPeople: [String] {
+        people.compactMap { id in members.first { $0.id == id }?.name } + tags
     }
 
     func editName(_ value: String) {
@@ -48,8 +105,13 @@ final class ScanFiling {
         nameEdited = true
     }
 
-    /// Adds a tag (tidied; one that's there already isn't added again).
+    /// Adds a tag (tidied; one that's there already isn't added again). A member's very name picks
+    /// them instead, as the server would.
     func addTag(_ tag: String) {
+        if let member = member(named: tag) {
+            if !people.contains(member.id) { togglePerson(member.id) }
+            return
+        }
         let added = ScanTags.cleaned(tags + [tag], limit: .max)
         guard added != tags else { return }
         tags = added
@@ -92,11 +154,11 @@ final class ScanFiling {
         return await knowledge.tags()
     }
 
-    /// The tags used before that this scan hasn't got.
+    /// The tags used before that this scan hasn't got (not those that stand for one of the `members`).
     var recentTags: [String] {
         _ = hiddenRevision
         let current = Set(tags.map { $0.lowercased() })
-        return settings.recentTags.filter { !current.contains($0.lowercased()) }
+        return settings.recentTags.filter { !current.contains($0.lowercased()) && !namesMember($0) }
     }
 
     // MARK: The folder
@@ -177,14 +239,15 @@ final class ScanFiling {
     /// it works offline too.
     private func send(_ pages: [ScanPage], title: String) async throws -> String {
         guard let knowledge, let send = knowledge.send else { throw ScanFilingError.noFolder }
-        let tags = tags
+        let tags = tags, all = tagsWithPeople, chosen = !members.isEmpty
         saving = true
         defer { saving = false }
         let pdf = await Task.detached(priority: .userInitiated) {
-            ScanPDF.make(pages: pages, title: title, tags: tags)
+            ScanPDF.make(pages: pages, title: title, tags: all)
         }.value
         let name = ScanFileName.sanitized(title) + ".pdf"
-        try await send(ScanToSend(pdf: pdf, name: name, tags: tags, pages: ScanKnowledge.texts(pages)))
+        try await send(ScanToSend(pdf: pdf, name: name, tags: all, pages: ScanKnowledge.texts(pages),
+                                  peopleChosen: chosen))
         settings.remember(tags: tags)
         savedFile = name
         return name
@@ -213,9 +276,12 @@ nonisolated struct ScanToSend: Sendable {
     var pdf: Data
     /// With ".pdf".
     var name: String
+    /// The names of whose it is among them (`FilesUpload.setFinderTags`).
     var tags: [String]
     /// The text of each page.
     var pages: [String]
+    /// The user had the family's members to pick from: whose it is is their choice, also nobody.
+    var peopleChosen = false
 }
 
 /// The family's knowledge folder as scans see it (`FamilyContext.scanKnowledge`): while it's linked
@@ -230,6 +296,8 @@ struct ScanKnowledge {
     var tags: () async -> [String] = { [] }
     /// Keeps a scan for the family's files on the server and sends it; nil: scans go into the folder.
     var send: ((ScanToSend) async throws -> Void)?
+    /// Whom a scan in the family's files can belong to (`members(_:)`).
+    var members: () async -> [KnowledgeMember] = { [] }
     /// Tells the user what went wrong (the tests keep it).
     var report: (any Error) -> Void = { ErrorBanner.shared.show($0) }
 
@@ -261,6 +329,18 @@ struct ScanKnowledge {
     /// text layer hold it.
     static func texts(_ pages: [ScanPage]) -> [String] {
         pages.map { ReceiptParser.lines($0.lines.map(\.piece)).joined(separator: "\n") }
+    }
+
+    /// The family's members under the names the server knows them by (an account without a name: its
+    /// email's first part). It takes people by name, so of several with one name only the first.
+    static func members(_ household: FamilyHousehold) -> [KnowledgeMember] {
+        var seen = Set<String>()
+        return KnowledgeMember.all(household).compactMap { member in
+            let nameless = household.members.contains { $0.userId == member.id && $0.name.isEmpty }
+            let name = nameless ? String(member.name.prefix { $0 != "@" }) : member.name
+            guard !name.isEmpty, seen.insert(name.lowercased()).inserted else { return nil }
+            return KnowledgeMember(id: member.id, name: name, color: member.color, photo: member.photo)
+        }
     }
 
     /// `GET /knowledge/tags`, the most used first; the copy on the device when the server can't be
@@ -338,7 +418,8 @@ extension View {
 }
 
 /// The "Save as PDF" sections of a form (its folder picker: `scanFolderPicker`): the switch, and
-/// when it's on one section with the name, the tags (chips to remove, a field to add, the recently
+/// when it's on one section with the name, whose it is (in the family's files: the members, a tap
+/// picks one), the tags (chips to remove, a field to add, the recently
 /// used ones while the field has the focus or there are no tags yet) and the folder (a row that
 /// opens the picker; the knowledge folder's isn't one to change).
 struct ScanFilingSection: View {
@@ -351,6 +432,7 @@ struct ScanFilingSection: View {
     var body: some View {
         Section {
             Toggle("Save as PDF", isOn: $filing.savesPDF)
+                .task { await filing.loadMembers() }
         } footer: {
             if filing.savesPDF {
                 if filing.folder == .server {
@@ -367,11 +449,46 @@ struct ScanFilingSection: View {
                 TextField("Name", text: Binding(get: { filing.name }, set: { filing.editName($0) }))
                     .autocorrectionDisabled()
                     .lineLimit(1)
+                peopleRow
                 tagsRow
                 folderRow
             } footer: {
                 if suggesting {
                     Label { Text("Suggesting a name and tags…") } icon: { ProgressView().controlSize(.small) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var peopleRow: some View {
+        if !filing.members.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("People")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                RecipeFlowLayout(spacing: 6) {
+                    ForEach(filing.members) { member in
+                        let picked = filing.people.contains(member.id)
+                        Button {
+                            filing.togglePerson(member.id)
+                        } label: {
+                            HStack(spacing: 4) {
+                                FamilyAvatar(name: member.name, tint: MemberColor.color(member.color),
+                                             photo: member.photo, size: 18)
+                                    .accessibilityHidden(true)
+                                Text(verbatim: member.name).lineLimit(1)
+                                Image(systemName: picked ? "checkmark" : "plus")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .font(.callout)
+                            .chip(tint: picked ? .accentColor : nil)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!picked && filing.people.count >= KnowledgePeoplePick.max)
+                        .accessibilityAddTraits(picked ? .isSelected : [])
+                    }
                 }
             }
         }
