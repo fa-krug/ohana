@@ -245,6 +245,9 @@ nonisolated struct FilesUpload: Equatable, Sendable {
     /// file's people and the rest its tags (a duplicate stays as it is); an older one reads `tags`, the
     /// same list (`setFinderTags`).
     var finderTags: [String]?
+    /// The user chose whose it is: exactly the members among `finderTags`, also nobody; the server's
+    /// summary no longer guesses (an older server does).
+    var peopleEdited = false
     /// The colors Finder gave the tags: the server takes them for tags the family hasn't colored.
     var tagColors: [String: TagColor] = [:]
     /// Where the device has it ("Insurance/Car"): the server adds its folders' names to the tags, and

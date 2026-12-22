@@ -345,6 +345,24 @@ nonisolated enum NameMatch {
         return known.first { isVariant($0, of: first, family: firsts) }
     }
 
+    /// The members of the family (`names`, as listed) that `tags` stand for, each once: a tag that is
+    /// a member's name, or one word that is the first name (or a variant) of just one of them.
+    static func members(namedBy tags: [String], in names: [String]) -> [String] {
+        let firsts = firstNames(names)
+        var found: [String] = []
+        for tag in tags {
+            let tag = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            let exact = names.first { $0.caseInsensitiveCompare(tag) == .orderedSame }
+            let matches = tag.contains(where: \.isWhitespace) ? [] : names.filter { name in
+                firstNames([name]).first.map { isVariant(tag, of: $0, family: firsts) } ?? false
+            }
+            guard let member = exact ?? (matches.count == 1 ? matches[0] : nil),
+                  !found.contains(member) else { continue }
+            found.append(member)
+        }
+        return found
+    }
+
     /// Lowercased, without accents, letters only.
     static func folded(_ text: String) -> String {
         String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter(\.isLetter))

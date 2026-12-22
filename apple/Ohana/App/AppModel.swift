@@ -667,9 +667,10 @@ final class FamilyContext {
     var scanKnowledge: ScanKnowledge? {
         guard knowledgeEditable else { return nil }
         if let server = knowledgeFiles {
-            let tags = api.knowledgeTags()
+            let tags = api.knowledgeTags(), household = FamilySettingsModel.request(api)
             return ScanKnowledge(state: { .none }, enqueue: { _, _ in },
-                                 tags: { await ScanKnowledge.serverTags(tags) }, send: server.send(_:))
+                                 tags: { await ScanKnowledge.serverTags(tags) }, send: server.send(_:),
+                                 members: { (try? await household.fetchOrSaved()).map(ScanKnowledge.members) ?? [] })
         }
         let location = KnowledgeLocation(server: api.client.baseURL, familyID: api.familyID)
         guard knowledgeIndexer != nil || KnowledgeFolder(location: location).isLinked else { return nil }

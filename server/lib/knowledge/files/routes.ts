@@ -9,12 +9,14 @@
 // GET    /changes?since=&limit=               {items, deleted: [id], anchor, more}; 410: read everything anew
 // GET    /items/{id}/content[?version=<hash>] the bytes (Range, ETag: "<hash>", an attachment)
 // POST   /folders                             400: folders aren't used any more (older apps still ask)
-// PUT    /upload?name=&hash=&mtime=&tags=&finderTags=&tagColors=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
+// PUT    /upload?name=&hash=&mtime=&tags=&finderTags=&peopleEdited=&tagColors=&folder=&ifNew=&rename=&source=   (bytes) → 201 / 200 {item, duplicate}
 //                                             (always into the root; `folder`'s parts become tags; parentId
 //                                             is ignored, 400 when it names a file; source: inbox = *New*;
 //                                             folder = the linked folder moving here; finderTags, sent with
 //                                             `tags` and winning over it: a member's name makes them one of
 //                                             the new file's people (after its document's), the rest are tags;
+//                                             peopleEdited=1: an editor chose them, so they are exactly
+//                                             its people, also none: the card no longer guesses;
 //                                             a duplicate changes nothing)
 // POST   /folder-moved                        {folderId} → {removed, left} (the linked folder is on the server now)
 // GET    /lookup?hash=                        {item} | 404
@@ -284,6 +286,7 @@ async function uploadRoute(ctx: Ctx, familyId: string, viewer: Viewer): Promise<
     mtime: number(p, "mtime"),
     tags: finder ? finder.tags : tagsParam(p.get("tags")),
     people: finder?.people,
+    peopleEdited: flag(p, "peopleEdited"),
     ifNew: flag(p, "ifNew"),
     rename: flag(p, "rename"),
     source,

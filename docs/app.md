@@ -241,8 +241,8 @@ once, and you can undo them in the chat. For viewers, and with changes turned of
 
 *Scan letter* (in the family menu, as a Shortcut, or by sharing a photo or PDF with Ohana) scans a
 letter with the camera; on the Mac you pick photos or a PDF. The text is read on the device. The
-review suggests a name ("date_Person_Title"), the date and tags (only ones you already use, such
-as the name of whose letter it is), and saves the letter as a **searchable PDF** among the
+review suggests a name ("date_Person_Title"), the date, **whose letter it is** (tap a family member
+to add or remove them; with nobody ticked it stays nobody's) and tags (only ones you already use), and saves the letter as a **searchable PDF** among the
 family's documents on your server. With the assistant on, editors also see the **events, tasks and
 deadlines** found in it, ticked and editable: *Done* adds the events to the family's calendar and
 the tasks and deadlines to Reminders. Receipts scanned in Finance can be kept as PDFs the same
@@ -250,7 +250,8 @@ way.
 
 Without a connection the scan waits on the device and is sent later, even if you quit the app.
 Viewers, and everyone on a server without the
-knowledge base, pick a folder on the device instead.
+knowledge base, pick a folder on the device instead. A file there has only tags, so whose
+letter it is is suggested as a tag.
 
 ## Knowledge base
 

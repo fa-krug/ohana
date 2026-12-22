@@ -2,7 +2,8 @@ import CoreGraphics
 import SwiftUI
 
 /// A scanned letter on its way: cropped (picked pages), its text read on the device, the
-/// suggested file name and tags (whose letter it is among them; the server's answer over Apple's
+/// suggested file name, tags and whose letter it is (a person in the family's files on the server,
+/// else among the tags; the server's answer over Apple's
 /// on-device model over the heuristic, whichever comes first; a field the user edited stays
 /// theirs), what the server found in it to add (with a `finder`: the shell's flow) and what the
 /// user chooses in `LetterReviewSheet`.
@@ -102,6 +103,7 @@ final class LetterReview: Identifiable {
         }
         let names = await names()
         people = names
+        await filing.loadMembers()
         apply(LetterHeuristic.suggest(text, names: names, known: known), from: .heuristic)
         if !text.isEmpty, LetterModel.isAvailable {
             modelSuggesting = true
@@ -165,7 +167,21 @@ final class LetterReview: Identifiable {
         let label = merged.person.map { person in
             NameMatch.tag(for: person, known: known, family: people) ?? NameMatch.firstNames([person]).first ?? person
         }
-        filing.suggest(name: merged.fileName(today: today, label: label), tags: merged.tags)
+        filing.suggest(name: merged.fileName(today: today, label: label), tags: merged.tags,
+                       people: suggestedPeople)
+    }
+
+    /// Whose letter it is, by the best source that names anyone: its person, then whom its tags
+    /// stand for. Not mixed: a worse source's tags name everyone the letter mentions.
+    var suggestedPeople: [String] {
+        for source in SuggestionSource.allCases {
+            guard let suggestion = suggestions[source] else { continue }
+            let person = suggestion.person.flatMap { NameMatch.member($0, in: people) }
+            let tagged = NameMatch.members(namedBy: suggestion.tags, in: people).filter { $0 != person }
+            let named = (person.map { [$0] } ?? []) + tagged
+            if !named.isEmpty { return named }
+        }
+        return []
     }
 
     /// Each field from the best source that has it (the server's, Apple's model's, the

@@ -239,6 +239,93 @@ struct FilesReaderTests {
         #expect(parts.scans.waiting.isEmpty)
     }
 
+    /// A letter's review whose scans go into the family's files, with these members.
+    private func review(_ device: ImportDevice, tags: [String], names: [String],
+                        send: @escaping (ScanToSend) -> Void = { _ in }) async -> LetterReview {
+        let settings = ScanFilingSettings(defaults: device.defaults)
+        settings.remember(tags: tags)
+        let members = names.enumerated().map { KnowledgeMember(id: "m\($0)", name: $1, color: nil, photo: nil) }
+        let review = LetterReview(
+            images: [LetterFilingTests.image()], settings: settings,
+            knowledge: ScanKnowledge(state: { .none }, enqueue: { _, _ in }, send: { send($0) }, members: { members }))
+        review.people = names
+        await review.filing.loadMembers()
+        return review
+    }
+
+    @Test func aScanSuggestsPeopleInsteadOfTheirTags() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        var sent: [ScanToSend] = []
+        let review = await review(device, tags: ["Michi", "Arzt", "Mia"], names: ["Michael Krug", "Mia"]) {
+            sent.append($0)
+        }
+        let filing = review.filing
+        // The heuristic: everyone mentioned; the server's person wins alone.
+        review.apply(LetterSuggestion(title: "Befund", tags: ["Arzt", "Michi", "Mia"]), from: .heuristic)
+        #expect(filing.tags == ["Arzt"] && filing.people == ["m0", "m1"])
+        review.apply(LetterSuggestion(person: "Michael Krug"), from: .server)
+        #expect(filing.tags == ["Arzt"] && filing.people == ["m0"])
+        #expect(filing.name.contains("Michi"))
+        #expect(filing.recentTags.isEmpty)
+        // Sent by name, which the server makes a person; only tags are remembered as tags.
+        _ = try await filing.save([])
+        #expect(sent.first?.tags == ["Michael Krug", "Arzt"] && sent.first?.peopleChosen == true)
+        #expect(filing.settings.knownTags == ["Arzt", "Michi", "Mia"])
+    }
+
+    @Test func nobodyTickedIsAChoiceToo() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        var sent: [ScanToSend] = []
+        let filing = await review(device, tags: [], names: ["Mia"]) { sent.append($0) }.filing
+        filing.suggest(name: "Brief", tags: [], people: ["Mia"])
+        filing.togglePerson("m0")
+        _ = try await filing.save([])
+        let scan = try #require(sent.first)
+        #expect(scan.tags.isEmpty && scan.peopleChosen)
+        // Also after waiting on the disk.
+        try await device.parts().scans.add(scan)
+        #expect(await (try device.parts().scans).flush() == .done)
+        let upload = try #require(device.server.requests("PUT /knowledge/files/upload").first)
+        #expect(upload.query["peopleEdited"] == "1" && upload.query["finderTags"] == nil)
+        // Without the members to pick from nothing was chosen.
+        try await device.parts().scans.add(self.scan("Zweiter.pdf"))
+        #expect(await (try device.parts().scans).flush() == .done)
+        #expect(device.server.requests("PUT /knowledge/files/upload").last?.query["peopleEdited"] == nil)
+    }
+
+    @Test func pickedPeopleStay() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let filing = await review(device, tags: ["Arzt"], names: ["Michael Krug", "Mia"]).filing
+        // A member's very name typed as a tag picks them.
+        filing.addTag("mia")
+        #expect(filing.people == ["m1"] && filing.tags.isEmpty && !filing.tagsEdited)
+        filing.suggest(tags: ["Arzt"], people: ["Michael Krug"])
+        #expect(filing.people == ["m1"] && filing.tags == ["Arzt"])
+        filing.togglePerson("m1")
+        #expect(filing.people.isEmpty)
+    }
+
+    @Test func aSuggestionWaitsForTheMembers() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let mia = KnowledgeMember(id: "m1", name: "Mia", color: nil, photo: nil)
+        let filing = ScanFiling(
+            kind: .receipt, settings: ScanFilingSettings(defaults: device.defaults),
+            knowledge: ScanKnowledge(state: { .none }, enqueue: { _, _ in }, send: { _ in }, members: { [mia] }))
+        filing.suggest(tags: ["Mia", "Auto"])
+        #expect(filing.tags == ["Mia", "Auto"] && filing.people.isEmpty)
+        await filing.loadMembers()
+        #expect(filing.tags == ["Auto"] && filing.people == ["m1"])
+        // Without the family's files a scan has only tags.
+        let folder = ScanFiling(kind: .receipt, settings: ScanFilingSettings(defaults: device.defaults))
+        folder.suggest(tags: ["Mia"], people: ["Mia"])
+        await folder.loadMembers()
+        #expect(folder.tags == ["Mia"] && folder.members.isEmpty && folder.people.isEmpty)
+    }
+
     // MARK: Originals
 
     @Test func originalsAreKeptByTheirContents() async throws {
