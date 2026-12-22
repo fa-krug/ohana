@@ -15,8 +15,9 @@ import type { BackupS3Config } from "./config";
 import { type DatabaseCopy, databaseCopy } from "./copies";
 import { encrypt, encryptedSize, keyId, nameHider } from "./crypto";
 
-/** Folders of MEDIA_ROOT that only hold pictures on their way to the AI. */
-export const TEMPORARY_FOLDERS = new Set(["knowledge", "assistant"]);
+/** Folders of MEDIA_ROOT that only hold pictures on their way to the AI, or smaller copies of the
+ *  photos (made again when asked for). */
+export const TEMPORARY_FOLDERS = new Set(["knowledge", "assistant", "variants"]);
 /** A document's contents, named by their SHA-256: files/<family>/<its first 2>/<hash>. */
 const BLOB = /^files\/[^/]+\/([0-9a-f]{2})\/(\1[0-9a-f]{62})$/;
 

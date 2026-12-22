@@ -34,9 +34,37 @@ export function resolveMediaPath(relativePath: string): string | null {
   return abs;
 }
 
+/** Deletes an image and its smaller variants (the original first: variants.ts keeps none whose original is gone). */
 export function deleteImageFile(relativePath: string): void {
   const abs = resolveMediaPath(relativePath);
   if (abs && existsSync(abs)) rmSync(abs);
+  deleteVariants(relativePath);
+}
+
+/** The folder under MEDIA_ROOT that holds the smaller variants of the photos (variants.ts). */
+export const VARIANTS_DIR = "variants";
+/** The longest sides `GET /api/images/{path}?size=` gives, in px. */
+export const VARIANT_SIZES = [200, 800] as const;
+export type VariantSize = (typeof VARIANT_SIZES)[number];
+
+/** Where a photo's variant is, relative to the media root: variants/<size>/<the photo's path>. */
+export function variantPath(relativePath: string, size: VariantSize): string {
+  return `${VARIANTS_DIR}/${size}/${relativePath}`;
+}
+
+/** Deletes the variants of a photo, or of all photos in a folder; never throws (the cleanup
+ *  sweeps what is left). */
+export function deleteVariants(relativePath: string): void {
+  if (!relativePath) return;
+  for (const size of VARIANT_SIZES) {
+    const abs = resolveMediaPath(variantPath(relativePath, size));
+    if (!abs?.startsWith(resolveMediaPath(`${VARIANTS_DIR}/${size}`)! + sep)) continue;
+    try {
+      rmSync(abs, { recursive: true, force: true });
+    } catch (e) {
+      console.warn(`[images] could not delete the smaller variants of ${relativePath}:`, e);
+    }
+  }
 }
 
 export async function readImage(relativePath: string): Promise<Buffer | null> {

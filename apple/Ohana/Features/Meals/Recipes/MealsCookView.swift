@@ -352,6 +352,16 @@ private struct RecipeCookSession: View {
         }
     }
 
+    /// A finished timer's bell. On the Mac only a few times: a symbol effect without end keeps the
+    /// main thread busy there.
+    private static var doneWiggle: SymbolEffectOptions {
+        #if os(macOS)
+        .repeat(.periodic(5))
+        #else
+        .repeating
+        #endif
+    }
+
     private func timerChip(_ timer: CookTimer) -> some View {
         let done = timer.isDone(at: timers.now)
         let title = timer.recipeID == recipe.detail.id ? timer.stepLabel : "\(timer.recipeTitle) · \(timer.stepLabel)"
@@ -362,7 +372,7 @@ private struct RecipeCookSession: View {
                 HStack(spacing: 8) {
                     Image(systemName: done ? "bell.fill" : "timer")
                         .foregroundStyle(ModuleTint.meals)
-                        .symbolEffect(.wiggle, options: .repeating, isActive: done)
+                        .symbolEffect(.wiggle, options: Self.doneWiggle, isActive: done)
                     Text(verbatim: title)
                         .lineLimit(1)
                     if done {

@@ -26,6 +26,8 @@ struct MealPlanView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("meals.plan.recipes") private var showsRecipes = true
     @State private var state: LoadState<MealPlanResponse> = .idle
+    /// The recipe column's.
+    @State private var recipes: LoadState<[MealPlanRecipeOption]> = .idle
     @State private var showSetup = false
     @State private var shownRecipe: MealsRecipeRef?
     @State private var cooking: MealsRecipeRef?
@@ -50,7 +52,7 @@ struct MealPlanView: View {
     }
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { data in
+        LoadStateView(state: state, retry: load, keepsContent: true) { data in
             content(data)
         }
         .navigationTitle("Meal plan")
@@ -84,6 +86,11 @@ struct MealPlanView: View {
             }
         }
         .task(id: family.revision(.mealPlan)) { await load() }
+        .task(id: RecipesLoad(shown: showsRecipes && offersRecipeColumn(state.value?.plan),
+                              revision: family.revision(.recipes))) {
+            guard showsRecipes, offersRecipeColumn(state.value?.plan) else { return }
+            await loadRecipes()
+        }
         .sheet(isPresented: $showSetup) {
             if let data = state.value {
                 MealPlanSetupSheet(initial: data.plan.map(MealPlanSetupInput.init(plan:)) ?? .initial,
@@ -125,6 +132,16 @@ struct MealPlanView: View {
         await LoadState.run($state, Self.request(family.api))
     }
 
+    /// What the recipe column's loading waits on.
+    private struct RecipesLoad: Hashable {
+        var shown: Bool
+        var revision: Int
+    }
+
+    private func loadRecipes() async {
+        await MealPlanRecipes.load($recipes, family.api)
+    }
+
     /// The plan's GET (the prefetch asks the same).
     static func request(_ api: FamilyAPI) -> CachedGet<MealPlanResponse> {
         api.cached("/meals/plan")
@@ -132,9 +149,11 @@ struct MealPlanView: View {
 
     // MARK: Content
 
-    /// Editors on iPad and Mac with an active iteration may show the recipes beside the plan.
+    /// Editors on iPad and Mac with an active iteration may show the recipes beside the plan: at once
+    /// beside the copy on the device too (the days take a drop once the server answered), not while
+    /// the server can't be reached.
     private func offersRecipeColumn(_ plan: MealPlanDTO?) -> Bool {
-        canEdit && sizeClass != .compact && plan?.activeIteration != nil
+        family.canEdit && !state.isStale && sizeClass != .compact && plan?.activeIteration != nil
     }
 
     @ViewBuilder
@@ -143,7 +162,8 @@ struct MealPlanView: View {
             HStack(spacing: 0) {
                 days(plan, away: data.away)
                 if showsRecipes, offersRecipeColumn(plan), let active = plan.activeIteration {
-                    MealPlanRecipeColumn(planned: plan.recipeIDs(in: active.id)) { recipe in
+                    MealPlanRecipeColumn(planned: plan.recipeIDs(in: active.id), state: recipes,
+                                         retry: loadRecipes) { recipe in
                         shownRecipe = MealsRecipeRef(recipeID: recipe.id)
                     }
                     .contentCard(padding: 12)
@@ -169,13 +189,16 @@ struct MealPlanView: View {
     }
 
     private func days(_ plan: MealPlanDTO, away: [String: [String]]) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+        // Asked once, not per card: it looks the list up in Reminders.
+        let shoppingLabel = shoppingLabel
+        return ScrollView {
+            // Lazy: the past plans grow by one a week.
+            LazyVStack(alignment: .leading, spacing: 20) {
                 if canEdit, plan.activeEnded(today: .today) {
                     endedBanner
                 }
                 if let active = plan.activeIteration {
-                    card(active, plan: plan, away: away, archived: false)
+                    card(active, away: away, archived: false, shoppingLabel: shoppingLabel)
                 } else {
                     ContentUnavailableView {
                         Label("No active plan", systemImage: "calendar.badge.exclamationmark")
@@ -194,7 +217,7 @@ struct MealPlanView: View {
                         .padding(.horizontal, 4)
                         .padding(.top, 8)
                     ForEach(past) { iteration in
-                        card(iteration, plan: plan, away: away, archived: true)
+                        card(iteration, away: away, archived: true, shoppingLabel: shoppingLabel)
                     }
                 }
             }
@@ -206,7 +229,8 @@ struct MealPlanView: View {
         .refreshable { await load() }
     }
 
-    private func card(_ iteration: MealPlanIteration, plan: MealPlanDTO, away: [String: [String]], archived: Bool) -> some View {
+    private func card(_ iteration: MealPlanIteration, away: [String: [String]], archived: Bool,
+                      shoppingLabel: String?) -> some View {
         MealPlanIterationCard(
             iteration: iteration,
             away: away,

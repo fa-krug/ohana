@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { deletedFamilies, families, familyMembers, users } from "@/lib/db/schema";
+import { deletedFamilies, families, familyMembers, recipes, users } from "@/lib/db/schema";
 import { AuthError } from "@/lib/auth/errors";
 import { insertPresetTypes } from "@/lib/calendar/presets";
 import { seedDefaultTags } from "@/lib/meals/recipes/tags";
@@ -11,7 +11,7 @@ import { pickMemberColor } from "./colors";
 import { deleteFamilyPhotos } from "./photos";
 import { FILES_DIR, deleteFamilyFiles } from "@/lib/knowledge/files/blobs";
 import { SCAN_DIR, deleteFamilyScanFiles } from "@/lib/knowledge/scan-files";
-import { resolveMediaPath } from "@/lib/meals/images/storage";
+import { deleteVariants, resolveMediaPath } from "@/lib/meals/images/storage";
 import { type Actor, type Role, isRole, requireRole } from "./roles";
 
 export type Family = typeof families.$inferSelect;
@@ -118,6 +118,7 @@ export function deleteFamily(db: Db, actor: Actor, familyId: string): void {
       throw new AuthError(400, "Remove the other members first, or ask an administrator.");
     }
   }
+  const images = db.select({ image: recipes.image }).from(recipes).where(eq(recipes.familyId, familyId)).all();
   db.transaction(
     (tx) => {
       tx.delete(families).where(eq(families.id, familyId)).run(); // cascades members, people, invites
@@ -126,6 +127,7 @@ export function deleteFamily(db: Db, actor: Actor, familyId: string): void {
     { behavior: "immediate" },
   );
   deleteFamilyFolders(db, familyId);
+  for (const { image } of images) deleteVariants(image);
 }
 
 /** Deletes a deleted family's files under MEDIA_ROOT, and its mark once they are gone. */

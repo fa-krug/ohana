@@ -10,7 +10,8 @@ typealias PlatformImage = NSImage
 
 /// An image from the Ohana server (recipe photos, member photos under /api/images/…), fetched
 /// with the device's token: `AsyncImage` can't send one. Decoded off the main thread at most
-/// `maxPixelSize` on its long side, kept in memory for the session and its file on the device
+/// `maxPixelSize` on its long side (a small one is asked for
+/// small: `RemoteImageStore.sizes`), kept in memory for the session and its file on the device
 /// (`RemoteImageStore`: the paths name a version, so a kept file never goes stale). One already
 /// in memory shows at once, without its placeholder first.
 struct RemoteImage<Placeholder: View>: View {
@@ -42,13 +43,18 @@ struct RemoteImage<Placeholder: View>: View {
     private func load(_ key: String?) async {
         guard let key, let path, let client = app.client else { loaded = nil; return }
         if let image = RemoteImageStore.memory(key) { loaded = (key, image); return }
-        let file = client.cache.map { RemoteImageStore.file($0, path: path) }
-        if let file, let image = await RemoteImageStore.decode(file: file, maxPixelSize: maxPixelSize) {
+        let size = RemoteImageStore.size(for: maxPixelSize)
+        let file = client.cache.map { RemoteImageStore.file($0, path: path, size: size) }
+        // The full photo, when it's here already, does for a small one too.
+        let files = [file, size == nil ? nil : client.cache.map { RemoteImageStore.file($0, path: path) }]
+        for file in files.compactMap(\.self) {
+            guard let image = await RemoteImageStore.decode(file: file, maxPixelSize: maxPixelSize) else { continue }
             RemoteImageStore.remember(image, key)
             loaded = (key, image.cgImage)
             return
         }
-        guard let (data, _) = try? await client.data(for: client.request(.get, path)),
+        let request = client.request(.get, path, query: ["size": size.map(String.init)])
+        guard let (data, _) = try? await client.data(for: request),
               let image = await RemoteImageStore.decode(data, keepingAt: file, maxPixelSize: maxPixelSize),
               !Task.isCancelled else { return }
         RemoteImageStore.remember(image, key)
@@ -67,6 +73,14 @@ extension RemoteImage where Placeholder == Color {
 nonisolated enum RemoteImageStore {
     /// The server's photos are at most 1024 px (recipes; members' 512).
     static let fullSize = 1024
+    /// The smaller ones the server makes of a photo (`?size=`, the long side); an older server
+    /// ignores it and sends the full photo.
+    static let sizes = [200, 800]
+
+    /// The smallest of `sizes` that has `maxPixelSize`; nil: the full photo.
+    static func size(for maxPixelSize: Int) -> Int? {
+        sizes.first { $0 >= maxPixelSize }
+    }
 
     /// A decoded image, handed from the decoding thread to the view.
     struct Decoded: @unchecked Sendable {
@@ -99,9 +113,10 @@ nonisolated enum RemoteImageStore {
         cache.setObject(Entry(image), forKey: key as NSString, cost: image.bytesPerRow * image.height)
     }
 
-    static func file(_ cache: ResponseCache, path: String) -> URL {
+    /// Where a photo is kept; `size`: one of the smaller ones, beside the full photo.
+    static func file(_ cache: ResponseCache, path: String, size: Int? = nil) -> URL {
         let name = String(path.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_" ? $0 : "-" })
-        return cache.directory.appending(path: "images/\(name)")
+        return cache.directory.appending(path: "images/\(size.map { "\($0)-" } ?? "")\(name)")
     }
 
     /// The kept file, decoded; nil without one.

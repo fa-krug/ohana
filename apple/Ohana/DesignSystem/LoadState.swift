@@ -121,9 +121,22 @@ extension LoadState where Value: Decodable {
 struct LoadStateView<Value, Content: View>: View {
     let state: LoadState<Value>
     var retry: (() async -> Void)?
+    /// The content stays the same view when the server's answer takes the copy's place (its scroll
+    /// position too), instead of being built a second time. For content that keeps nothing it
+    /// worked out from the first value in a `@State`.
+    var keepsContent = false
     @ViewBuilder var content: (Value) -> Content
 
     var body: some View {
+        if keepsContent, let value = state.value {
+            content(value)
+                .reloadsWhenReconnected(stale: state.isStale, retry)
+        } else {
+            phases
+        }
+    }
+
+    @ViewBuilder private var phases: some View {
         switch state {
         case .idle, .loading:
             PageLoadingView()

@@ -49,6 +49,7 @@ describe("cleanup", () => {
       tokens: 1, invites: 1, rateLimits: 0, dismissals: 0, imports: 0, bankSyncs: 0, documents: 0, scans: 0,
       chatFiles: 0,
       files: 0,
+      variants: 0,
     });
   });
 });

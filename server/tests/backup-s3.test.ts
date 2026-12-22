@@ -129,6 +129,7 @@ describe("a run", () => {
     const doc = blob(randomBytes(2500)); // in three parts
     put("knowledge/f/scan.jpg", "temporary");
     put("assistant/f/c/1.jpg", "temporary");
+    put("variants/200/recipes/1_1.webp", "small soup");
     put("files/family-aaaa/.tmp/x.part", "unfinished");
     put("files/family-aaaa/ab/notes.txt", "not a document");
     await nightly();

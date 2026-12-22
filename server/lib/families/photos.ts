@@ -18,7 +18,7 @@ import { z } from "zod";
 import type { Db } from "@/lib/db";
 import { families, familyMembers, familyPeople } from "@/lib/db/schema";
 import { AuthError } from "@/lib/auth/errors";
-import { deleteImageFile, readImage, resolveMediaPath, writeMediaFile } from "@/lib/meals/images/storage";
+import { deleteImageFile, deleteVariants, readImage, resolveMediaPath, writeMediaFile } from "@/lib/meals/images/storage";
 import { type Actor, requireRole } from "./roles";
 
 export const PHOTO_SIZE = 512;
@@ -153,6 +153,7 @@ export function deleteFamilyPhotos(familyId: string): void {
   } catch (e) {
     console.warn(`Could not delete the photos of family ${familyId}:`, e);
   }
+  deleteVariants(`members/${familyId}`);
 }
 
 // ---- One member's or person's photo ----
