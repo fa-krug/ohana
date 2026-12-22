@@ -10,14 +10,14 @@
 
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { finInsightDismissals } from "@/lib/db/schema";
+import { finInsightDismissals, finRevisions } from "@/lib/db/schema";
 import { addDays, diffDays } from "@/lib/calendar/dates";
 import { categoryTree } from "./category-tree";
 import {
   listAccounts,
+  matchTransfers,
   merchantOf,
   publicTransaction,
-  transferPairs,
 } from "./finance";
 import {
   groupOf,
@@ -469,24 +469,71 @@ export function validInsightKey(v: unknown): v is string {
 
 // ------------------------------------------------------------------ all together
 
+/** How many families' insights are kept, and how many periods of each. */
+const KEPT_FAMILIES = 50;
+const KEPT_PERIODS = 12;
+
+type Kept = { revision: number; periods: Map<string, Promise<Insights>> };
+/** Per database (tests have many) and family, the insights worked out at a revision; the ones
+ *  used last at the end. */
+const kept = new WeakMap<Db, Map<string, Kept>>();
+
+function financeRevision(db: Db, familyId: string): number {
+  return db.select({ revision: finRevisions.revision }).from(finRevisions)
+    .where(eq(finRevisions.familyId, familyId)).get()?.revision ?? 0;
+}
+
+function dropOldest<V>(map: Map<string, V>, max: number) {
+  while (map.size > max) map.delete(map.keys().next().value!);
+}
+
+/** The insights of the period, kept until the family's finances change (`fin_revisions`): working
+ *  them out reads the whole history. Shared by who asks: don't change the answer. */
+export function buildInsights(
+  db: Db,
+  store: Store,
+  familyId: string,
+  range: { from?: string; to?: string; today: string },
+): Promise<Insights> {
+  // Read before the data: a change that comes meanwhile makes the answer outdated, never kept as new.
+  const revision = financeRevision(db, familyId);
+  let families = kept.get(db);
+  if (!families) kept.set(db, families = new Map());
+  let family = families.get(familyId);
+  if (family?.revision !== revision) family = { revision, periods: new Map() };
+  families.delete(familyId);
+  families.set(familyId, family);
+  dropOldest(families, KEPT_FAMILIES);
+
+  const { periods } = family;
+  const key = `${range.from ?? ""}|${range.to ?? ""}|${range.today}`;
+  const answer = periods.get(key) ?? computeInsights(db, store, familyId, range);
+  periods.delete(key);
+  periods.set(key, answer);
+  dropOldest(periods, KEPT_PERIODS);
+  answer.catch(() => {
+    if (periods.get(key) === answer) periods.delete(key);
+  });
+  return answer;
+}
+
 /**
  * The insights of the period (all time without from / to). The changes compare the period's
  * months (up to today) with the BASELINE_MONTHS completed months before it (as far as there are
  * transactions); regular payments are found up to `today`, whatever the period; issues are those
  * of the period's transactions.
  */
-export async function buildInsights(
+async function computeInsights(
   db: Db,
   store: Store,
   familyId: string,
   { from, to, today }: { from?: string; to?: string; today: string },
 ): Promise<Insights> {
-  const [settings, all, categories, accounts, suggestions] = await Promise.all([
+  const [settings, all, categories, accounts] = await Promise.all([
     store.getFinanceSettings(familyId),
     store.listTransactions(familyId),
     store.listCategories(familyId),
     listAccounts(store, familyId),
-    transferPairs(store, familyId, from, to),
   ]);
   const dismissed = listDismissals(db, familyId);
   let hidden = 0;
@@ -539,6 +586,7 @@ export async function buildInsights(
   const linked = (t: TransactionRow) => !!groupOf(t, links.groups) || !!t.split_of || links.splits.has(t.id);
   const plain = all.filter((t) => !linked(t));
   const periodRows = plain.filter((t) => inRange(t.day, from, to));
+  const suggestions = matchTransfers(periodRows); // as transferPairs, without reading them again
   const pub = (t: TransactionRow) => publicTransaction(t, links);
   const issues: Issue[] = [];
 
@@ -565,12 +613,13 @@ export async function buildInsights(
 
   // Unusual amounts: against the payee's earlier expenses.
   const history = new Map<string, TransactionRow[]>();
-  for (const t of [...plain].sort((a, b) => a.day.localeCompare(b.day))) {
+  for (const t of [...plain].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
     if (t.amount_cents >= 0) continue;
     const key = similarKey(t);
     if (!key) continue;
     const earlier = history.get(key) ?? [];
-    if (earlier.length >= AMOUNT_MIN && inRange(t.day, from, to)) {
+    // The median last: it's the costly part, and most amounts are too small to stand out.
+    if (-t.amount_cents >= AMOUNT_MIN_CENTS && earlier.length >= AMOUNT_MIN && inRange(t.day, from, to)) {
       const usual = median(earlier.map((e) => -e.amount_cents));
       const cents = -t.amount_cents;
       if (cents >= usual * AMOUNT_FACTOR && cents - usual >= AMOUNT_MIN_CENTS) {

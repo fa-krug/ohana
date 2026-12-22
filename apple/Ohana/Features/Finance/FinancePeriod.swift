@@ -103,6 +103,12 @@ struct FinancePeriod: Hashable {
             return [average(.all, (nil, nil))]
         }
     }
+
+    /// Whether the range is just this period, so its summary is the period's own.
+    func covers(_ range: FinanceComparisonRange) -> Bool {
+        let own = self.range
+        return range.from == own.from && range.to == own.to
+    }
 }
 
 /// The months from `a` to `b` (YYYY-MM), both counted.
@@ -152,6 +158,8 @@ struct FinanceComparison: Hashable {
     static func == (a: FinanceComparison, b: FinanceComparison) -> Bool {
         a.key == b.key && a.first == b.first && a.last == b.last && a.months == b.months
             && a.incomeCents == b.incomeCents && a.expenseCents == b.expenseCents
+            && a.average == b.average && a.categories.count == b.categories.count
+            && a.categories.allSatisfy { id, amounts in b.categories[id].map { $0 == amounts } ?? false }
     }
 
     func hash(into hasher: inout Hasher) {
