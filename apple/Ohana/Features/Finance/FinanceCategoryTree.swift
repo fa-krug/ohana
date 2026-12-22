@@ -19,6 +19,8 @@ struct FinanceCategoryTree {
     let roots: [String]
     private let nodes: [String: Node]
     private let parents: [String: String]
+    /// `usuallyIncome` per category: every category menu asks for all top-level ones.
+    private let usual: [String: Bool]
 
     init(_ categories: [FinanceCategory]) {
         let known = Set(categories.map(\.id))
@@ -58,6 +60,15 @@ struct FinanceCategoryTree {
         self.roots = roots
         self.nodes = nodes
         self.parents = parents
+        // Children come after their parents, so backwards each category's sum is complete.
+        var balance: [String: Int] = [:]
+        for node in ordered.reversed() {
+            let own = (node.category.inCount ?? 0) - (node.category.outCount ?? 0)
+            let sum = balance[node.id, default: 0] + own
+            balance[node.id] = sum
+            if let parent = parents[node.id] { balance[parent, default: 0] += sum }
+        }
+        usual = balance.filter { $0.value != 0 }.mapValues { $0 > 0 }
     }
 
     var isEmpty: Bool { ordered.isEmpty }
@@ -102,14 +113,7 @@ struct FinanceCategoryTree {
     /// Which way a category (its subcategories included) has been used, from GET /finance's
     /// counts: true mostly for money coming in, false for money going out, nil when unused or
     /// both alike. Every category takes either: within it they cancel out.
-    func usuallyIncome(_ id: String) -> Bool? {
-        var moneyIn = 0, moneyOut = 0
-        for sid in subtree(id) {
-            moneyIn += nodes[sid]?.category.inCount ?? 0
-            moneyOut += nodes[sid]?.category.outCount ?? 0
-        }
-        return moneyIn == moneyOut ? nil : moneyIn > moneyOut
-    }
+    func usuallyIncome(_ id: String) -> Bool? { usual[id] }
 
     /// The top-level categories for a transaction going this way: first those usually used
     /// that way, then the others (`nil`: all in order, as `rest`).

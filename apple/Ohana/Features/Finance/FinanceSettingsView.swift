@@ -61,7 +61,7 @@ struct FinanceSettingsForm: View {
                 PageLoadingView()
             }
         }
-        .reloadsWhenReconnected(stale: store.savedCopy?.updating == false) { await store.loadOverview() }
+        .reloadsWhenReconnected(stale: store.couldNotUpdate) { await store.loadOverview() }
         .task(id: family.revision(.finance)) { await store.openSettings(family.revision(.finance)) }
         .sheet(item: $sheet) { sheet in
             switch sheet {

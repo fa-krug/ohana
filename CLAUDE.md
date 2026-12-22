@@ -259,7 +259,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   unpaired (transfer words or another account's name, not among the suggested pairs, ≥ 2
   accounts), amount (≥ 3× the payee's median of ≥ 5 earlier ones and ≥ 50 € above), category (not
   the payee's usual one: ≥ 4 categorized, ≥ 75 %, nor above / below it in the tree);
-  `uncategorized`, `transferSuggestions`, `balanceDrift`. Thresholds are constants there. "Looks
+  `uncategorized`, `transferSuggestions`, `balanceDrift`. Thresholds are constants there.
+  `buildInsights` reads the whole history, so its answers are kept in memory (per family, period and
+  `today`; shared, never change one) until `fin_revisions.revision` moves: triggers (hand-written in
+  `drizzle/0056_finance_revisions.sql`) raise it with every row of the tables the insights read,
+  whichever process writes; a table they newly read needs its triggers too. "Looks
   fine": `fin_insight_dismissals` (family + `key` "<kind>:<ids>" / "recurring:<payee>:<interval>",
   migration `0036`; cleared with the finances, never exported), `POST /finance/insights/dismiss
   {key}`, `DELETE …/dismiss/{key}` (editors). Assistant: `finance_insights`, `dismiss_finance_insights`
@@ -272,7 +276,14 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (breakdown, comparison, statistic average, changes) `FinanceCategoryDetailSheet` with its payees
   (`FinanceStore.payees`) → `FinanceFilter.payee`; `FinanceActiveFilters` shows what the list is
   narrowed to; `FinanceStore.insights` loads with the summary (quietly, cached per period,
-  prefetched), `dismissInsight` with Undo in the toast (`restoreInsight`). The demo answers
+  prefetched), each request of the overview once (`loadSummary` joins a load of the same period and
+  revision; a month's own summary is its comparison's, `FinancePeriod.covers`), the numbers before the
+  comparisons, the month before the one shown loaded ahead (`loadAhead`, `Prefetch.finance`), *Show
+  more* only the next page (`offset`, `FinanceTransactionList.appending`), `dismissInsight` with Undo in the toast (`restoreInsight`). Keeping the page
+  quiet: an answer equal to the one shown isn't assigned (`FinanceStore.show(_:_:)`), the copies' states aren't
+  observed (`showsStaleCopy`, `couldNotUpdate` are), an `.animation(_:value:)` never wraps the list or the page (it
+  animates every row that changes with it), and the overview's cards are placed by `FinanceTwoColumns`, never by a
+  `ViewThatFits` of two arrangements (it builds every chart twice). The demo answers
   `/finance/payees` and `?payee=`, not the insights.
   **Bank sync** (`lib/finance/bank/`): an account can be linked to a bank (`fin_bank_links`,
   PK family + account, composite FK to `fin_accounts` ON DELETE CASCADE: deleting / clearing /

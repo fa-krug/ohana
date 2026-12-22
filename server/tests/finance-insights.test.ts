@@ -2,7 +2,8 @@
 // (GET /finance/insights, /finance/payees, ?payee=, dismissals) and the assistant's tools.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NetOptions } from "@/lib/assistant/net";
 import { runTool, type ToolContext, TOOLS } from "@/lib/assistant/tools";
 import { addDays } from "@/lib/calendar/dates";
@@ -17,6 +18,7 @@ import {
   validInsightKey,
 } from "@/lib/finance/insights";
 import { DrizzleFinanceStore, type TransactionRow } from "@/lib/finance/store";
+import { families, finRevisions, finTransactions } from "@/lib/db/schema";
 import { type AssistantTest, assistantTest } from "@/lib/test/assistant";
 
 const TODAY = "2026-11-12";
@@ -269,6 +271,48 @@ it("GET /finance/insights points out changes, regular payments and issues", asyn
   await call("DELETE", `${f}/insights/dismiss/${encodeURIComponent(key)}`);
   const again = await call("GET", `${f}/insights?from=2026-11-01&to=2026-11-30&today=${TODAY}`);
   expect(again.issues[0].key).toBe(key);
+});
+
+it("the insights are kept until the family's finances change, whoever changes them", async () => {
+  const { t, call, f, add } = await family();
+  await history(add);
+  const url = `${f}/insights?from=2026-11-01&to=2026-11-30&today=${TODAY}`;
+  const familyId = t.db.select({ id: finRevisions.familyId }).from(finRevisions).get()!.id;
+  const read = vi.spyOn(DrizzleFinanceStore.prototype, "listTransactions");
+  try {
+    const first = await call("GET", url);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await call("GET", url)).toEqual(first);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // Another period is its own answer.
+    await call("GET", `${f}/insights?from=2026-10-01&to=2026-10-31&today=${TODAY}`);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    // Each table they're made of counts, also written past the routes (the worker's process).
+    const store = new DrizzleFinanceStore(t.db);
+    const [account] = await store.listAccounts(familyId);
+    const [category] = await store.listCategories(familyId);
+    const changes = [
+      () => store.upsertAccounts([{ ...account, name: "Renamed" }]),
+      () => store.upsertCategories([{ ...category, name: "Renamed" }]),
+      () => store.saveFinanceSettings({ family_id: familyId, currency: "CHF", csv_mappings: [] }),
+      () => t.db.update(finTransactions).set({ note: "x" }).run(),
+      () => t.db.delete(finTransactions).run(),
+    ];
+    for (const change of changes) {
+      await change();
+      read.mockClear();
+      await call("GET", url);
+      expect(read).toHaveBeenCalledTimes(1);
+    }
+    expect(await call("GET", url)).toMatchObject({ currency: "CHF", issues: [], recurring: [] });
+  } finally {
+    read.mockRestore();
+  }
+  // A family deleted takes its count along.
+  t.db.delete(families).where(eq(families.id, familyId)).run();
+  expect(t.db.select().from(finRevisions).all()).toEqual([]);
 });
 
 it("dismissals need an editor and a known key", async () => {

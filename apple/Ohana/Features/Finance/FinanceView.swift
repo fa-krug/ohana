@@ -108,7 +108,7 @@ struct FinanceScreen: View {
                 if compact && !selecting { viewPicker.padding(.horizontal).padding(.vertical, 8) }
             }
             #endif
-            .reloadsWhenReconnected(stale: store.savedCopy?.updating == false) { await store.reloadAll() }
+            .reloadsWhenReconnected(stale: store.couldNotUpdate) { await store.reloadAll() }
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             .overlay { if dropping { dropHint } }
             // A bank statement dragged from the Finder or Files opens the import with it.
@@ -174,8 +174,6 @@ struct FinanceScreen: View {
             // Selecting on the iPhone: the selection's actions take the tab bar's place.
             .toolbar(compact && selecting ? .hidden : .automatic, for: .tabBar)
             #endif
-            .animation(.spring(duration: 0.3), value: store.toast)
-            .animation(.spring(duration: 0.3), value: store.selected.isEmpty)
             // Edit → Undo / Redo (⌘Z, ⇧⌘Z) for the changes made here, while the page is shown.
             .onChange(of: undoManager, initial: true) { store.undoRegistry.attach(undoManager) }
             .onDisappear { store.undoRegistry.forgetAll() }
@@ -291,10 +289,18 @@ struct FinanceScreen: View {
             .transition(.opacity)
     }
 
-    @ViewBuilder
+    /// Its animations are its own: around the page they also animated the list's changes that came
+    /// with a toast, every row of them.
     private var bottomBar: some View {
+        VStack(spacing: 0) { bottomBarContent }
+            .animation(.spring(duration: 0.3), value: store.toast)
+            .animation(.spring(duration: 0.3), value: store.hasSelection)
+    }
+
+    @ViewBuilder
+    private var bottomBarContent: some View {
         #if os(macOS)
-        let showSelection = store.canEdit && !store.selected.isEmpty && tab == .transactions
+        let showSelection = store.canEdit && store.hasSelection && tab == .transactions
         #else
         // iOS shows the selection's actions in the bottom toolbar.
         let showSelection = false

@@ -220,3 +220,15 @@ export const finInsightDismissals = sqliteTable(
   },
   (t) => ({ pk: primaryKey({ columns: [t.familyId, t.key] }) }),
 );
+
+/** Counts the changes of a family's finances: triggers (hand-written in
+ *  drizzle/0056_finance_revisions.sql) raise it with every row written to or deleted from what the
+ *  insights are made of (transactions, accounts, categories, settings, bank links, dismissals), in
+ *  the same transaction and whichever process writes. lib/finance/insights.ts keeps its answers
+ *  until it changes. No row: nothing written yet. */
+export const finRevisions = sqliteTable("fin_revisions", {
+  familyId: text("family_id")
+    .primaryKey()
+    .references(() => families.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull(),
+});
