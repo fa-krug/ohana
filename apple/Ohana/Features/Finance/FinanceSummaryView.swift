@@ -48,35 +48,66 @@ struct FinanceSummaryView: View {
                 FinanceBenchmarkCard(store: store, actions: cardActions)
             }
         } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(spacing: 16) {
-                        tiles(summary)
-                        FinanceWorthALookCard(store: store, actions: cardActions)
-                        FinanceChangesCard(store: store, actions: cardActions)
-                        FinanceComparisonCard(store: store, actions: cardActions)
-                        FinanceBenchmarkCard(store: store, actions: cardActions)
-                    }
-                    VStack(spacing: 16) {
-                        if store.period.mode != .month { FinanceMonthlyChart(store: store, summary: summary, actions: cardActions) }
-                        FinanceCategoryBreakdown(store: store, summary: summary, actions: cardActions)
-                        FinanceRecurringCard(store: store, actions: cardActions)
-                        FinanceFrequentCard(store: store, actions: cardActions)
-                    }
-                }
-                .frame(minWidth: 860)
+            FinanceTwoColumns(minWidth: 860) {
                 VStack(spacing: 16) {
                     tiles(summary)
                     FinanceWorthALookCard(store: store, actions: cardActions)
                     FinanceChangesCard(store: store, actions: cardActions)
                     FinanceComparisonCard(store: store, actions: cardActions)
                     FinanceBenchmarkCard(store: store, actions: cardActions)
+                }
+                VStack(spacing: 16) {
                     if store.period.mode != .month { FinanceMonthlyChart(store: store, summary: summary, actions: cardActions) }
                     FinanceCategoryBreakdown(store: store, summary: summary, actions: cardActions)
                     FinanceRecurringCard(store: store, actions: cardActions)
                     FinanceFrequentCard(store: store, actions: cardActions)
                 }
             }
+        }
+    }
+}
+
+/// Two views side by side from `minWidth` on (the first `leading` wide, else both alike), one
+/// below the other when narrower. A `ViewThatFits` of both arrangements built every card and chart
+/// twice (nested, four times) and measured the hidden ones at each step of a resize.
+struct FinanceTwoColumns: Layout {
+    var minWidth: CGFloat
+    var leading: CGFloat?
+    var spacing: CGFloat = 16
+    /// Between them one below the other.
+    var stackedSpacing: CGFloat = 16
+
+    /// The columns' widths; nil: one below the other.
+    func columns(_ width: CGFloat?) -> (first: CGFloat, second: CGFloat)? {
+        guard let width, width.isFinite, width >= minWidth else { return nil }
+        let first = leading ?? (width - spacing) / 2
+        return (first, width - spacing - first)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        if let width = proposal.width, let columns = columns(width) {
+            let heights = [subviews[0].sizeThatFits(.init(width: columns.first, height: nil)).height,
+                           subviews[1].sizeThatFits(.init(width: columns.second, height: nil)).height]
+            return CGSize(width: width, height: heights.max() ?? 0)
+        }
+        let sizes = subviews.map { $0.sizeThatFits(.init(width: proposal.width, height: nil)) }
+        let widest = sizes.map(\.width).max() ?? 0
+        let width = proposal.width.map { $0.isFinite ? $0 : widest } ?? widest
+        return CGSize(width: width, height: sizes[0].height + stackedSpacing + sizes[1].height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        if let columns = columns(bounds.width) {
+            subviews[0].place(at: bounds.origin, proposal: .init(width: columns.first, height: nil))
+            subviews[1].place(at: CGPoint(x: bounds.minX + columns.first + spacing, y: bounds.minY),
+                              proposal: .init(width: columns.second, height: nil))
+        } else {
+            let size = ProposedViewSize(width: bounds.width, height: nil)
+            subviews[0].place(at: bounds.origin, proposal: size)
+            let below = subviews[0].sizeThatFits(size).height + stackedSpacing
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + below), proposal: size)
         }
     }
 }
@@ -534,7 +565,14 @@ struct FinanceMonthlyChart: View {
                 }
             }
             .chartForegroundStyleScale([income: Color.green, expenses: Color.orange])
-            .chartXSelection(value: $selected)
+            // By month: the pointer's every step drew the whole chart again.
+            .chartXSelection(value: Binding(get: { selected }, set: { date in
+                let month = date.map { date in
+                    let day = Day(date)
+                    return FinanceDates.monthDate(String(format: "%04d-%02d", day.year, day.month))
+                }
+                if month != selected { selected = month }
+            }))
             .chartYAxis {
                 AxisMarks { value in
                     AxisGridLine()
@@ -647,15 +685,9 @@ struct FinanceCategoryBreakdown: View {
             if rows.isEmpty {
                 Text("No transactions in this period yet.").font(.callout).foregroundStyle(.secondary)
             } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 20) {
-                        donut(rows, total: total).frame(width: 180, height: 180)
-                        list(rows, total: total).frame(minWidth: 320)
-                    }
-                    VStack(spacing: 16) {
-                        donut(rows, total: total).frame(height: 180)
-                        list(rows, total: total)
-                    }
+                FinanceTwoColumns(minWidth: 520, leading: 180, spacing: 20) {
+                    donut(rows, total: total).frame(height: 180)
+                    list(rows, total: total)
                 }
             }
         }

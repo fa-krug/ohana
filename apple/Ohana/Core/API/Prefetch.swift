@@ -136,16 +136,27 @@ enum Prefetch {
     }
 
     /// What the finance page starts with (`FinanceStore.reloadAll`): this month, no filter, the
-    /// first page, the balances and the summary with its comparisons and insights.
+    /// first page, the balances and the summary with its comparisons and insights; and the month
+    /// before, the one looked at next.
     private static func finance(_ api: FamilyAPI) -> [Job] {
         let period = FinancePeriod.current()
-        var jobs = [
-            fetch(FinanceStore.overviewRequest(api)),
-            fetch(FinanceStore.listRequest(api, FinanceStore.listQuery(period, FinanceFilter(), limit: FinanceStore.page))),
-        ]
-        if let at = period.balanceDay() { jobs.append(fetch(FinanceStore.balancesRequest(api, at: at))) }
-        jobs += FinanceStore.summaryQueries(period).map { fetch(FinanceStore.summaryRequest(api, $0)) }
-        jobs.append(fetch(FinanceStore.insightsRequest(api, period)))
+        return [fetch(FinanceStore.overviewRequest(api))] + finance(api, periods: [period, period.stepped(-1)])
+    }
+
+    /// What the finance page shows of the periods.
+    static func finance(_ api: FamilyAPI, periods: [FinancePeriod]) -> [Job] {
+        var jobs: [Job] = []
+        var summaries: [[String: String?]] = [] // a month is also the next one's comparison
+        for period in periods {
+            let list = FinanceStore.listQuery(period, FinanceFilter(), limit: FinanceStore.page)
+            jobs.append(fetch(FinanceStore.listRequest(api, list)))
+            if let day = period.balanceDay() { jobs.append(fetch(FinanceStore.balancesRequest(api, at: day))) }
+            for query in FinanceStore.summaryQueries(period) where !summaries.contains(query) {
+                summaries.append(query)
+                jobs.append(fetch(FinanceStore.summaryRequest(api, query)))
+            }
+            jobs.append(fetch(FinanceStore.insightsRequest(api, period)))
+        }
         return jobs
     }
 }

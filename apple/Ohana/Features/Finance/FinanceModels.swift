@@ -368,6 +368,17 @@ nonisolated struct FinanceTransactionList: Codable, Hashable, OffMainDecodable {
     var total: Int
     var incomeCents: Int
     var expenseCents: Int
+
+    /// The list with its next page; nil when that is of another list: something changed meanwhile.
+    func appending(_ next: FinanceTransactionList) -> FinanceTransactionList? {
+        guard next.total == total, next.incomeCents == incomeCents, next.expenseCents == expenseCents,
+              !next.transactions.isEmpty else { return nil }
+        let known = Set(transactions.map(\.id))
+        guard !next.transactions.contains(where: { known.contains($0.id) }) else { return nil }
+        var longer = self
+        longer.transactions += next.transactions
+        return longer
+    }
 }
 
 nonisolated struct FinanceSummaryMonth: Codable, Hashable, Identifiable, Sendable {

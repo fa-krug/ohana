@@ -5,9 +5,17 @@ import AppKit
 
 /// The transactions of one day, in the server's order (newest first).
 struct FinanceDayGroup: Identifiable {
-    var date: String
+    let date: String
+    /// "Sunday, 1 November 2026"
+    let title: String
     var items: [FinanceTransaction]
     var id: String { date }
+
+    init(date: String, items: [FinanceTransaction]) {
+        self.date = date
+        self.items = items
+        title = Day(date)?.formatted(.dateTime.weekday(.wide).day().month(.wide).year()) ?? date
+    }
 
     static func groups(_ transactions: [FinanceTransaction]) -> [FinanceDayGroup] {
         var out: [FinanceDayGroup] = []
@@ -15,11 +23,6 @@ struct FinanceDayGroup: Identifiable {
             if out.last?.date == t.date { out[out.count - 1].items.append(t) } else { out.append(FinanceDayGroup(date: t.date, items: [t])) }
         }
         return out
-    }
-
-    var title: String {
-        guard let day = Day(date) else { return date }
-        return day.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
     }
 }
 
@@ -136,6 +139,7 @@ struct FinanceTransactionsView: View {
     private func more(_ list: FinanceTransactionList) -> some View {
         Button("Show more (\(list.total - list.transactions.count) left)") { Task { await store.showMore() } }
             .buttonStyle(.bordered)
+            .disabled(store.loadingMore)
             .padding(.bottom, 8)
     }
 
@@ -176,7 +180,7 @@ struct FinanceTransactionsView: View {
                     .listRowSeparator(.hidden)
                     .selectionDisabled()
             }
-            ForEach(FinanceDayGroup.groups(list.transactions)) { group in
+            ForEach(store.dayGroups) { group in
                 Section(group.title) {
                     ForEach(group.items) { t in
                         row(t, info: info)
@@ -192,8 +196,8 @@ struct FinanceTransactionsView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
-        .opacity(store.loadingList ? 0.6 : 1)
-        .animation(.default, value: store.loadingList)
+        // Only the dimming: `.animation(_:value:)` also animated every row that came with it.
+        .animation(.default) { $0.opacity(store.loadingList ? 0.6 : 1) }
     }
 
     @ViewBuilder

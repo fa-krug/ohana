@@ -548,6 +548,183 @@ struct FinanceSavedCopyTests {
     }
 }
 
+/// How often the finance page asks, and what for.
+@MainActor
+struct FinanceLoadingTests {
+    private func store(_ host: String, cache: ResponseCache? = nil) -> FinanceStore {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FinancePagesProtocol.self]
+        let client = APIClient(baseURL: URL(string: "https://\(host)")!, token: nil,
+                               session: URLSession(configuration: config), cache: cache)
+        let family = FamilySummary(id: "f1", name: "Family", role: .editor, memberCount: 1)
+        return FinanceStore(family: FamilyContext(family: family, api: FamilyAPI(client: client, familyID: "f1")))
+    }
+
+    @Test func theOverviewAsksForEachSummaryOnce() async {
+        let host = "finance-once.example"
+        FinancePagesProtocol.serve(host, total: 1)
+        let store = store(host)
+        // The page and the overview both ask when the page opens on it.
+        async let page: Void = store.loadSummary()
+        async let overview: Void = store.loadSummary()
+        _ = await (page, overview)
+        // This month (also its own comparison) and the last one; the insights once.
+        #expect(FinancePagesProtocol.requests(host, "/finance/summary").count == 2)
+        #expect(FinancePagesProtocol.requests(host, "/finance/insights").count == 1)
+        #expect(store.summary != nil)
+        #expect(store.comparisons?.map(\.key) == [.month, .lastMonth])
+        // Asked again later, or after a change: anew.
+        await store.loadSummary()
+        #expect(FinancePagesProtocol.requests(host, "/finance/summary").count == 4)
+    }
+
+    @Test func showMoreAsksForTheNextPageOnly() async {
+        let host = "finance-more.example"
+        FinancePagesProtocol.serve(host, total: 450)
+        let store = store(host)
+        await store.loadList()
+        #expect(store.list?.transactions.count == 200)
+        await store.showMore()
+        #expect(store.list?.transactions.count == 400)
+        await store.showMore()
+        #expect(store.list?.transactions.map(\.id) == (0..<450).map { "t\($0)" })
+        let asked = FinancePagesProtocol.requests(host, "/finance/transactions")
+        #expect(asked.map { $0["offset"] ?? "0" } == ["0", "200", "400"])
+        #expect(asked.allSatisfy { $0["limit"] == "200" })
+
+        // Something was added elsewhere: the list is loaded anew instead of joined wrongly.
+        await store.setFilter { $0.kind = .expense }
+        FinancePagesProtocol.serve(host, total: 451)
+        await store.showMore()
+        #expect(store.list?.total == 451)
+        #expect(store.list?.transactions.map(\.id) == (0..<400).map { "t\($0)" })
+    }
+
+    @Test func aLongListReloadsPastTheServersPageSize() async {
+        let host = "finance-long.example"
+        FinancePagesProtocol.serve(host, total: 1300)
+        let store = store(host)
+        store.limit = 1200
+        await store.loadList()
+        #expect(store.list?.transactions.map(\.id) == (0..<1200).map { "t\($0)" })
+    }
+
+    /// Counts how often what `read` reads changes.
+    private final class Changes {
+        var count = 0
+        private let read: () -> Void
+        init(_ read: @escaping () -> Void) {
+            self.read = read
+            track()
+        }
+        private func track() {
+            withObservationTracking { read() } onChange: { [self] in
+                MainActor.assumeIsolated { count += 1 }
+                Task { @MainActor in track() }
+            }
+        }
+    }
+
+    @Test func aRefreshWithoutNewsDrawsNothingAgain() async {
+        let host = "finance-quiet.example"
+        FinancePagesProtocol.serve(host, total: 30)
+        let store = store(host)
+        await store.loadOverview()
+        await store.loadList()
+        await store.loadSummary()
+        let changes = Changes {
+            _ = (store.canEdit, store.couldNotUpdate, store.loadingList, store.hasSelection)
+            _ = (store.overview, store.overviewRevision, store.list, store.listRevision, store.linkInfo)
+            _ = (store.summary, store.comparisons, store.insights, store.selected)
+        }
+        await store.loadOverview()
+        await store.loadList()
+        await store.loadSummary()
+        #expect(changes.count == 0)
+
+        FinancePagesProtocol.serve(host, total: 31)
+        await store.loadList()
+        #expect(changes.count > 0)
+        #expect(store.dayGroups.flatMap(\.items).count == 31)
+    }
+
+    @Test func tickingMoreKeepsWhatOnlyAsksForASelection() {
+        let store = store("finance-ticks.example")
+        let changes = Changes { _ = store.hasSelection }
+        store.selected = ["a"]
+        #expect(store.hasSelection && changes.count == 1)
+        let more = Changes { _ = store.hasSelection }
+        store.selected = ["a", "b"]
+        #expect(more.count == 0)
+        store.selected = []
+        #expect(!store.hasSelection)
+    }
+
+    @Test func comparisonsDifferByTheirCategoriesToo() {
+        func column(_ cents: Int) -> FinanceComparison {
+            FinanceComparison(key: .month, average: false, first: "2026-11", last: "2026-11", months: 1,
+                              incomeCents: 0, expenseCents: 100, categories: ["food": (0, cents), "": (0, 100 - cents)])
+        }
+        #expect(column(40) == column(40))
+        #expect(column(40) != column(60))
+    }
+
+    @Test func theColumnsStackWhenNarrow() {
+        let cards = FinanceTwoColumns(minWidth: 860)
+        #expect(cards.columns(859) == nil && cards.columns(nil) == nil && cards.columns(.infinity) == nil)
+        #expect(cards.columns(1016)?.first == 500 && cards.columns(1016)?.second == 500)
+        let donut = FinanceTwoColumns(minWidth: 520, leading: 180, spacing: 20)
+        #expect(donut.columns(520)?.first == 180 && donut.columns(520)?.second == 320)
+    }
+
+    @Test func aMonthIsItsOwnComparison() {
+        let month = FinancePeriod(mode: .month, year: 2026, month: 11)
+        #expect(FinanceStore.summaryQueries(month) == [month.query, month.stepped(-1).query])
+        #expect(FinanceStore.summaryQueries(FinancePeriod(mode: .all, year: 2026, month: 0)).count == 2)
+    }
+}
+
+/// A server with `total` transactions, paged as the real one does; it notes what it's asked.
+nonisolated final class FinancePagesProtocol: URLProtocol {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var totals: [String: Int] = [:]
+    nonisolated(unsafe) private static var asked: [String: [(path: String, query: [String: String])]] = [:]
+
+    static func serve(_ host: String, total: Int) { lock.withLock { totals[host] = total } }
+
+    static func requests(_ host: String, _ path: String) -> [[String: String]] {
+        lock.withLock { (asked[host] ?? []).filter { $0.path.hasSuffix(path) }.map(\.query) }
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let url = request.url!, host = url.host() ?? ""
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let query = Dictionary(items.map { ($0.name, $0.value ?? "") }) { first, _ in first }
+        let total = Self.lock.withLock {
+            Self.asked[host, default: []].append((url.path(), query))
+            return Self.totals[host] ?? 0
+        }
+        let offset = Int(query["offset"] ?? "") ?? 0, limit = min(1000, Int(query["limit"] ?? "") ?? 200)
+        let rows = (offset..<max(offset, min(total, offset + limit))).map {
+            #"{"id":"t\#($0)","date":"2026-11-01","amountCents":-100,"payee":"P","description":"","#
+                + #""note":"","imported":false}"#
+        }
+        let body = """
+        {"currency":"EUR","csvMappings":[],"accounts":[],
+         "transactions":[\(rows.joined(separator: ","))],"total":\(total),
+         "incomeCents":0,"expenseCents":\(total * 100),"count":\(total),"months":[],"categories":[]}
+        """
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 /// Answers every request with what `answer` set (`ResponseCacheTests`' stub isn't in the
 /// generated project yet).
 nonisolated final class FinanceStubProtocol: URLProtocol {

@@ -165,6 +165,8 @@ final class FinanceStore {
     }
 
     static let page = 200
+    /// The most transactions one GET /finance/transactions answers.
+    static let maxPage = 1000
     /// The most ops POST /finance/transactions takes.
     static let maxOps = 2000
     /// Transactions per categorize request (the server takes at most 200).
@@ -207,14 +209,21 @@ final class FinanceStore {
     var balances: FinanceBalances?
     /// Whether the assistant is set up: auto-categorize uses the AI too.
     var aiConfigured = false
-    /// A list request is on its way and what's shown isn't its copy on the device (the list dims).
+    /// The list shown is another query's than the one asked for (it dims); a refresh of the one
+    /// shown is quiet.
     var loadingList = false
+    /// The next page of the list is on its way (Show more).
+    private(set) var loadingMore = false
     var error: String?
     var period = FinancePeriod.current()
     var filter = FinanceFilter()
     var limit = FinanceStore.page
     /// Transactions ticked in the list.
-    var selected: Set<String> = []
+    var selected: Set<String> = [] {
+        didSet { if hasSelection == selected.isEmpty { hasSelection.toggle() } }
+    }
+    /// Whether any is ticked: what only needs that isn't drawn again with every tick.
+    private(set) var hasSelection = false
     var categorizing: FinanceProgress?
     var toast: FinanceToast?
     /// Changes register their undo in the window's undo manager too (Edit → Undo, ⌘Z); the
@@ -222,10 +231,12 @@ final class FinanceStore {
     @ObservationIgnored let undoRegistry = FinanceUndoRegistry()
 
     /// What shows the copy on the device instead of the server's answer; nil once it answered.
-    private(set) var overviewCopy: SavedCopy?
-    private(set) var listCopy: SavedCopy?
-    private(set) var balancesCopy: SavedCopy?
-    private(set) var summaryCopy: SavedCopy?
+    /// Not observed: every refresh writes them; the views read what follows from them
+    /// (`showsStaleCopy`, `couldNotUpdate`), which seldom changes.
+    @ObservationIgnored private(set) var overviewCopy: SavedCopy? { didSet { copiesChanged() } }
+    @ObservationIgnored private(set) var listCopy: SavedCopy? { didSet { copiesChanged() } }
+    @ObservationIgnored private(set) var balancesCopy: SavedCopy? { didSet { copiesChanged() } }
+    @ObservationIgnored private(set) var summaryCopy: SavedCopy? { didSet { copiesChanged() } }
     /// What the list, the balances and the summary shown are for: another query shows its copy
     /// on the device (if there is one) until the server answers.
     private var listQuery: [String: String?]?
@@ -237,7 +248,22 @@ final class FinanceStore {
     private var opened = false
     private var summaryWanted = false
     private var listSeq = 0
+    @ObservationIgnored private var listUnderway = false
     private var summarySeq = 0
+    /// The summary's load under way: who asks for the same meanwhile waits for it (the page and
+    /// the overview both ask when the page opens on it).
+    private var summaryLoad: SummaryLoad?
+
+    private struct SummaryLoad {
+        let id = UUID()
+        let period: FinancePeriod
+        let revision: Int
+        let task: Task<Void, Never>
+    }
+
+    /// The month before the one shown, loaded ahead, and those already loaded.
+    private var aheadTask: Task<Void, Never>?
+    private var loadedAhead: Set<FinancePeriod> = []
     private var insightsSeq = 0
     /// The period `insights` are for.
     private var insightsPeriod: FinancePeriod?
@@ -266,8 +292,20 @@ final class FinanceStore {
     /// Changes wait while what's shown may be stale: until the server first answered (the
     /// overview is still the copy) and while it can't be reached. A new period's copy, shown for
     /// the moment its answer takes, leaves the buttons alone.
-    var showsStaleCopy: Bool {
-        overviewCopy != nil || savedCopy?.updating == false
+    private(set) var showsStaleCopy = false
+    /// A copy is shown and the server couldn't be reached for a newer answer.
+    private(set) var couldNotUpdate = false
+
+    private func copiesChanged() {
+        let failed = savedCopy?.updating == false, stale = overviewCopy != nil || failed
+        if couldNotUpdate != failed { couldNotUpdate = failed }
+        if showsStaleCopy != stale { showsStaleCopy = stale }
+    }
+
+    /// Shows an answer unless it's what is shown already: a refresh that brings nothing new
+    /// draws nothing again.
+    private func show<Value: Equatable>(_ value: Value, _ path: ReferenceWritableKeyPath<FinanceStore, Value>) {
+        if self[keyPath: path] != value { self[keyPath: path] = value }
     }
 
     var currency: String { overview?.currency ?? "EUR" }
@@ -323,9 +361,9 @@ final class FinanceStore {
             overviewCopy?.updating = true
         }
         do {
-            overview = try await get.fetch()
+            show(try await get.fetch(), \.overview)
             overviewCopy = nil
-            error = nil
+            show(nil, \.error)
         } catch {
             if overviewCopy != nil {
                 // The copy stays while the failure may pass (offline, the server down): silently,
@@ -353,6 +391,7 @@ final class FinanceStore {
     func loadList() async {
         listSeq += 1
         let seq = listSeq
+        listUnderway = true
         let query = Self.listQuery(period, filter, limit: limit)
         // Only the first page is kept on the device, and not a search's.
         let get = limit == Self.page && filter.q.trimmingCharacters(in: .whitespaces).isEmpty
@@ -367,18 +406,18 @@ final class FinanceStore {
         } else {
             listCopy?.updating = true
         }
-        loadingList = listCopy == nil || query != listQuery
+        show(query != listQuery, \.loadingList)
         do {
             let list = if let get { try await get.fetch() }
-                else { try await api.get("/finance/transactions", query: query, as: FinanceTransactionList.self) }
+                else { try await fetchList(period, filter, count: limit) }
             guard seq == listSeq else { return } // a newer request is on its way
-            self.list = list
+            show(list, \.list)
             listQuery = query
             listCopy = nil
-            error = nil
+            show(nil, \.error)
             // Keep only what is still shown ticked.
             let ids = Set(list.transactions.map(\.id))
-            selected = selected.intersection(ids)
+            show(selected.intersection(ids), \.selected)
         } catch {
             guard seq == listSeq else { return }
             if listCopy != nil, APIError.isTemporary(error) {
@@ -394,7 +433,30 @@ final class FinanceStore {
                 if list == nil { self.error = error.localizedDescription } else { ErrorBanner.shared.show(error) }
             }
         }
-        if seq == listSeq { loadingList = false }
+        if seq == listSeq {
+            listUnderway = false
+            show(false, \.loadingList)
+        }
+    }
+
+    /// The first `count` transactions, in as many requests as the server's page size needs.
+    private func fetchList(_ period: FinancePeriod, _ filter: FinanceFilter,
+                           count: Int) async throws -> FinanceTransactionList {
+        var list = try await fetchPage(period, filter, offset: 0, limit: min(count, Self.maxPage))
+        while list.transactions.count < min(count, list.total) {
+            let next = try await fetchPage(period, filter, offset: list.transactions.count,
+                                           limit: min(count - list.transactions.count, Self.maxPage))
+            guard let longer = list.appending(next) else { break } // changed meanwhile: what came so far
+            list = longer
+        }
+        return list
+    }
+
+    private func fetchPage(_ period: FinancePeriod, _ filter: FinanceFilter,
+                           offset: Int, limit: Int) async throws -> FinanceTransactionList {
+        var query = Self.listQuery(period, filter, limit: limit)
+        if offset > 0 { query["offset"] = String(offset) }
+        return try await api.get("/finance/transactions", query: query, as: FinanceTransactionList.self)
     }
 
     func loadBalances() async {
@@ -420,7 +482,7 @@ final class FinanceStore {
         do {
             let res = try await get.fetch()
             guard seq == balancesSeq else { return }
-            balances = Self.balances(res, at: at)
+            show(Self.balances(res, at: at), \.balances)
             balancesAt = at
             balancesCopy = nil
         } catch {
@@ -443,9 +505,22 @@ final class FinanceStore {
     /// The summary of the period, the comparison columns and the insights.
     func loadSummary() async {
         summaryWanted = true
-        async let insights: Void = loadInsights()
-        async let summary: Void = loadSummaryAndComparisons()
-        _ = await (insights, summary)
+        // Every change of the finances raises the revision, so a load from before one isn't joined.
+        let period = self.period, revision = family.revision(.finance)
+        if let load = summaryLoad, load.period == period, load.revision == revision {
+            await load.task.value
+            return
+        }
+        // A task of its own: the view that asked first may go while another still waits for it.
+        let task = Task {
+            async let insights: Void = loadInsights()
+            async let summary: Void = loadSummaryAndComparisons()
+            _ = await (insights, summary)
+        }
+        let load = SummaryLoad(period: period, revision: revision, task: task)
+        summaryLoad = load
+        await task.value
+        if summaryLoad?.id == load.id { summaryLoad = nil }
     }
 
     private func loadSummaryAndComparisons() async {
@@ -460,16 +535,24 @@ final class FinanceStore {
             summaryPeriod = period
             summaryCopy = SavedCopy(date: copy.date, updating: true)
         } else {
+            if period != summaryPeriod { show(nil, \.comparisons) } // they belong to the period before
             summaryCopy?.updating = true
         }
         do {
             async let summary = fetchSummary(period.query)
-            async let comparisons = loadComparisons(period)
-            let (s, c) = try await (summary, comparisons)
+            async let others = fetchComparisonSummaries(period)
+            // The numbers show as soon as they're there; the comparisons follow.
+            let own = try await summary
             guard seq == summarySeq else { return }
-            self.summary = s
-            self.comparisons = c
+            show(own, \.summary)
             summaryPeriod = period
+            let compared = try await others
+            guard seq == summarySeq else { return }
+            let columns: [FinanceComparison] = period.comparisonRanges().enumerated().map { index, range in
+                if period.covers(range) { return .from(own, range: range) }
+                return compared[index].map { .from($0, range: range) } ?? .none(range)
+            }
+            show(columns, \.comparisons)
             summaryCopy = nil
         } catch {
             guard seq == summarySeq else { return }
@@ -504,7 +587,7 @@ final class FinanceStore {
         do {
             let fresh = try await get.fetch()
             guard seq == insightsSeq else { return }
-            insights = fresh
+            show(fresh, \.insights)
             insightsPeriod = period
         } catch {
             guard seq == insightsSeq, insightsPeriod != period else { return }
@@ -593,21 +676,18 @@ final class FinanceStore {
         return (summary.value, comparisons, date)
     }
 
-    /// The comparison columns' summaries, asked for together; in the ranges' order.
-    private func loadComparisons(_ period: FinancePeriod) async throws -> [FinanceComparison] {
-        let ranges = period.comparisonRanges()
-        let summaries = try await withThrowingTaskGroup(of: (Int, FinanceSummary).self) { group in
-            for (i, range) in ranges.enumerated() {
-                if let from = range.from, range.to < from { continue } // no completed month yet
+    /// The comparison columns' summaries by the ranges' index, asked for together; without those
+    /// of the period itself (its own summary) and those without a completed month yet.
+    private func fetchComparisonSummaries(_ period: FinancePeriod) async throws -> [Int: FinanceSummary] {
+        try await withThrowingTaskGroup(of: (Int, FinanceSummary).self) { group in
+            for (index, range) in period.comparisonRanges().enumerated() where !period.covers(range) {
+                if let from = range.from, range.to < from { continue }
                 let query = Self.summaryQuery(range)
-                group.addTask { (i, try await self.fetchSummary(query)) }
+                group.addTask { (index, try await self.fetchSummary(query)) }
             }
             var out: [Int: FinanceSummary] = [:]
-            for try await (i, summary) in group { out[i] = summary }
+            for try await (index, summary) in group { out[index] = summary }
             return out
-        }
-        return ranges.enumerated().map { i, range in
-            summaries[i].map { .from($0, range: range) } ?? .none(range)
         }
     }
 
@@ -664,6 +744,7 @@ final class FinanceStore {
     /// a completed month).
     static func summaryQueries(_ period: FinancePeriod) -> [[String: String?]] {
         [period.query] + period.comparisonRanges().compactMap { range in
+            if period.covers(range) { return nil }
             if let from = range.from, range.to < from { return nil }
             return summaryQuery(range)
         }
@@ -692,12 +773,30 @@ final class FinanceStore {
     func setPeriod(_ period: FinancePeriod) async {
         guard period != self.period else { return }
         self.period = period
-        comparisons = nil // they belong to the period before
-        insights = nil
-        insightsPeriod = nil
+        if !summaryWanted {
+            comparisons = nil // they belong to the period before
+            insights = nil
+            insightsPeriod = nil
+        } // else their load replaces them: gone and back a moment later, the cards jumped
         limit = Self.page
         selected = []
+        aheadTask?.cancel()
         await reload()
+        if period == self.period { loadAhead() }
+    }
+
+    /// Loads the month before the one shown in the background, so going back shows its copy at
+    /// once; like the prefetch at launch (`Prefetch`), not in the demo nor in Low Data Mode.
+    private func loadAhead() {
+        let client = api.client
+        guard period.mode == .month, !client.isDemo, client.cache != nil,
+              Connectivity.shared.isOnline, !Connectivity.shared.isConstrained else { return }
+        let before = period.stepped(-1)
+        guard !loadedAhead.contains(before) else { return }
+        aheadTask = Task(priority: .utility) { [weak self, api] in
+            let answered = await Prefetch.run(Prefetch.finance(api, periods: [before]))
+            if answered > 0, !Task.isCancelled { self?.loadedAhead.insert(before) }
+        }
     }
 
     func step(_ step: Int) async { await setPeriod(period.stepped(step)) }
@@ -746,10 +845,38 @@ final class FinanceStore {
         return list?.transactions.first { $0.id == id }
     }
 
+    /// The next page, added to the list. When the list is a copy, or changed since it was loaded,
+    /// it's loaded anew with one page more.
     func showMore() async {
-        limit += Self.page
-        await loadList()
+        guard !loadingMore, !loadingList else { return }
+        guard let list, listCopy == nil, !listUnderway else {
+            limit += Self.page
+            return await loadList()
+        }
+        let seq = listSeq
+        loadingMore = true
+        defer { loadingMore = false }
+        do {
+            let next = try await fetchPage(period, filter, offset: list.transactions.count, limit: Self.page)
+            guard seq == listSeq else { return } // another list is on its way
+            limit += Self.page
+            guard let longer = list.appending(next) else { return await loadList() }
+            self.list = longer
+            listQuery = Self.listQuery(period, filter, limit: limit)
+        } catch {
+            if seq == listSeq, !(error is CancellationError) { ErrorBanner.shared.show(error) }
+        }
     }
+
+    /// The list by day (the iPhone's), worked out once per answer.
+    var dayGroups: [FinanceDayGroup] {
+        let revision = listRevision // read: observed
+        if let kept = keptGroups, kept.revision == revision { return kept.groups }
+        let groups = FinanceDayGroup.groups(list?.transactions ?? [])
+        keptGroups = (revision, groups)
+        return groups
+    }
+    @ObservationIgnored private var keptGroups: (revision: Int, groups: [FinanceDayGroup])?
 
     var selectedTransactions: [FinanceTransaction] {
         list?.transactions.filter { selected.contains($0.id) } ?? []
