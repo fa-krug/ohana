@@ -664,18 +664,15 @@ struct FinanceCategoryBreakdown: View {
     /// The donut's hole, as a share of its radius.
     static let donutHole = 0.62
 
-    /// A slice's gap to the next one and its corner radius, in points. Swift Charts crashes
-    /// (a NaN in `Path.roundedSector`) when a slice is too thin for its corners and gap, or when
-    /// one slice is the whole ring, so those get neither.
-    static func sectorStyle(cents: Int, total: Int, radius: Double) -> (inset: Double, corner: Double) {
-        guard total > 0, cents > 0, cents < total, radius.isFinite, radius > 0 else { return (0, 0) }
-        let fraction = Double(cents) / Double(total)
+    /// A slice's gap to the next one, in points: none for a slice too thin for it, or one that
+    /// is the whole ring. The slices have no rounded corners: on iOS 27 Swift Charts trapped on a
+    /// NaN in `Path.roundedSector` → `addSectorCorner` while the slices animated into the previous
+    /// month's amounts, which no guard by the slices' final sizes prevented.
+    static func sectorInset(cents: Int, total: Int, radius: Double) -> Double {
+        guard total > 0, cents > 0, cents < total, radius.isFinite, radius > 0 else { return 0 }
         // The slice's length along the hole's edge, its narrowest part.
-        let arc = fraction * 2 * .pi * radius * donutHole
-        let thickness = radius * (1 - donutHole)
-        let inset = arc >= 6 ? 1.5 : 0
-        let corner = arc - inset >= 16 && thickness >= 12 ? 3.0 : 0
-        return (inset, corner)
+        let arc = Double(cents) / Double(total) * 2 * .pi * radius * donutHole
+        return arc >= 6 ? 1.5 : 0
     }
 
     private func donut(_ rows: [Row], total: Int) -> some View {
@@ -689,9 +686,8 @@ struct FinanceCategoryBreakdown: View {
 
     private func donutChart(_ rows: [Row], total: Int, radius: Double) -> some View {
         Chart(rows) { row in
-            let style = Self.sectorStyle(cents: row.cents, total: total, radius: radius)
-            SectorMark(angle: .value("Amount", row.cents), innerRadius: .ratio(Self.donutHole), angularInset: style.inset)
-                .cornerRadius(style.corner)
+            SectorMark(angle: .value("Amount", row.cents), innerRadius: .ratio(Self.donutHole),
+                       angularInset: Self.sectorInset(cents: row.cents, total: total, radius: radius))
                 .foregroundStyle(row.color.map(FinanceColor.color) ?? Color.secondary.opacity(0.4))
                 .accessibilityLabel(Text(row.label))
                 .accessibilityValue(Text(verbatim: "\(store.money(row.cents)), \(total > 0 ? Int((Double(row.cents) / Double(total) * 100).rounded()) : 0) %"))
