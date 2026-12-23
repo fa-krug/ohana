@@ -121,8 +121,8 @@ struct AppleSyncMappingTests {
         #expect(url.absoluteString == "ohana://f/fam1/calendar/2026-11-05?event=e1")
         #expect(AppleSyncMark(url, family: family) == .event("e1"))
         #expect(AppleSyncMark(url, family: "other") == nil)
-        #expect(AppleSyncMark(AppleSyncMark.url(family: family, day: d("2026-11-05"), .entry("vacation")), family: family)
-                == .entry("vacation"))
+        let entry = AppleSyncMark.url(family: family, day: d("2026-11-05"), .entry(["vacation"]))
+        #expect(AppleSyncMark(entry, family: family) == .entry(["vacation"]))
         #expect(AppleSyncMark(URL(string: "https://example.com"), family: family) == nil)
         // The link opens the day in the app.
         #expect(AppRoute.parse(webPath: "/f/fam1/calendar/2026-11-05", tab: nil)?.1 == .calendarDay(d("2026-11-05")))
@@ -140,9 +140,9 @@ struct AppleSyncMappingTests {
         ]
         let spans = AppleSyncMapping.spans(entries: entries, types: types, window: window)
         #expect(spans == [
-            AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-12-30"), last: d("2026-12-31")),
-            AppleSyncSpan(typeID: "vac", title: "Urlaub", first: d("2027-01-01"), last: d("2027-01-01")),
-            AppleSyncSpan(typeID: "vac", title: "Urlaub", first: d("2027-01-04"), last: d("2027-01-04")),
+            AppleSyncSpan(typeIDs: ["vac"], title: "Vacation", first: d("2026-12-30"), last: d("2026-12-31")),
+            AppleSyncSpan(typeIDs: ["vac"], title: "Urlaub", first: d("2027-01-01"), last: d("2027-01-01")),
+            AppleSyncSpan(typeIDs: ["vac"], title: "Urlaub", first: d("2027-01-04"), last: d("2027-01-04"))
         ])
     }
 
@@ -154,7 +154,7 @@ struct AppleSyncMappingTests {
         ]]
         let entries: [Day: [String]] = [d("2026-11-02"): ["vac", "shift", "sick"]]
         let spans = AppleSyncMapping.spans(entries: entries, types: types, window: window)
-        #expect(spans.map(\.typeID) == ["sick", "vac"])
+        #expect(spans.map(\.typeIDs) == [["sick"], ["vac"]])
     }
 
     @Test func leavesOutTheDaysACoverOnlyTypeDoesntCover() {
@@ -168,8 +168,8 @@ struct AppleSyncMappingTests {
         ]
         let spans = AppleSyncMapping.spans(entries: entries, types: types, window: window)
         #expect(spans == [
-            AppleSyncSpan(typeID: "grandma", title: "Grandma", first: d("2026-11-03"), last: d("2026-11-04")),
-            AppleSyncSpan(typeID: "kita", title: "Kita closed", first: d("2026-11-03"), last: d("2026-11-04")),
+            AppleSyncSpan(typeIDs: ["grandma"], title: "Grandma", first: d("2026-11-03"), last: d("2026-11-04")),
+            AppleSyncSpan(typeIDs: ["kita"], title: "Kita closed", first: d("2026-11-03"), last: d("2026-11-04"))
         ])
     }
 
@@ -182,7 +182,72 @@ struct AppleSyncMappingTests {
         let entries: [Day: [String]] = [d("2026-11-02"): ["vac", "kita", "off"]]
         let spans = AppleSyncMapping.spans(entries: entries, types: types, members: ["p1": "Mia"], window: window)
         // "Type (Member)" like an event's person; nobody's type (or a member who's gone) by its name.
-        #expect(spans.map(\.title) == ["Kita closed", "Off", "Vacation (Mia)"])
+        #expect(spans.map(\.title) == ["Kita closed", "Vacation (Mia), Off"])
+    }
+
+    @Test func mergesTheEntriesThatMeanTheSame() {
+        let types: [Int: [CalendarEntryType]] = [2026: [
+            CalendarEntryType(id: "k1", year: 2026, name: "Closed", memberId: "mia", color: "#1", role: .needsCover),
+            CalendarEntryType(id: "vac", year: 2026, name: "Vacation", memberId: "ann", color: "#2", role: .covers),
+            CalendarEntryType(id: "k2", year: 2026, name: "Closed", memberId: "leo", color: "#3", role: .needsCover),
+            CalendarEntryType(id: "off", year: 2026, name: "Off", memberId: "bob", color: "#4", role: .covers),
+            CalendarEntryType(id: "sick", year: 2026, name: "Sick", memberId: "ann", color: "#5", role: .none),
+            CalendarEntryType(id: "trip", year: 2026, name: "Trip", memberId: "bob", color: "#6", role: .none)
+        ]]
+        let entries: [Day: [String]] = [
+            // Stored in any order: the types' counts.
+            d("2026-11-02"): ["k2", "off", "k1", "vac"], d("2026-11-03"): ["k1", "vac", "k2", "off"],
+            d("2026-11-04"): ["k2", "vac", "off"], d("2026-11-09"): ["sick", "trip"]
+        ]
+        let spans = AppleSyncMapping.spans(entries: entries, types: types,
+                                           members: ["mia": "Mia", "leo": "Leo", "ann": "Ann", "bob": "Bob"],
+                                           window: window)
+        #expect(spans == [
+            AppleSyncSpan(typeIDs: ["k1", "k2"], title: "Closed (Mia, Leo)",
+                          first: d("2026-11-02"), last: d("2026-11-03")),
+            AppleSyncSpan(typeIDs: ["vac", "off"], title: "Vacation (Ann), Off (Bob)",
+                          first: d("2026-11-02"), last: d("2026-11-04")),
+            // Mia's is over: from here on only Leo's.
+            AppleSyncSpan(typeIDs: ["k2"], title: "Closed (Leo)", first: d("2026-11-04"), last: d("2026-11-04")),
+            // Without a role they have nothing in common.
+            AppleSyncSpan(typeIDs: ["sick"], title: "Sick (Ann)", first: d("2026-11-09"), last: d("2026-11-09")),
+            AppleSyncSpan(typeIDs: ["trip"], title: "Trip (Bob)", first: d("2026-11-09"), last: d("2026-11-09"))
+        ])
+    }
+
+    @Test func takesAMergedRunDeletedInAppleOutOfOhanaForEveryone() {
+        let run = AppleSyncSpan(typeIDs: ["k1", "k2"], title: "Closed (Mia, Leo)",
+                                first: d("2026-11-02"), last: d("2026-11-03"))
+        let mark = AppleSyncMark.url(family: family, day: run.first, .entry(run.typeIDs))
+        #expect(AppleSyncMark(mark, family: family) == .entry(["k1", "k2"]))
+        let current = apple("m1", AppleSyncMapping.apple(run), url: mark)
+        #expect(plan(apple: [current], spans: [run]).keepEntries == ["m1": run])
+        #expect(plan(apple: [], spans: [run], entryRuns: ["m1": run]).steps == [.deleteOhanaEntries(run)])
+        // Another device replaced it with one per type: put right, nothing deleted in Ohana.
+        let single = AppleSyncSpan(typeIDs: ["k1"], title: "Closed (Mia)", first: run.first, last: run.last)
+        let other = apple("m2", AppleSyncMapping.apple(single),
+                          url: AppleSyncMark.url(family: family, day: single.first, .entry(single.typeIDs)))
+        #expect(plan(apple: [other], spans: [run], entryRuns: ["m1": run]).steps
+                == [.deleteEntry(appleID: "m2"), .createEntry(run)])
+    }
+
+    @Test func readsRunsRecordedOnePerType() throws {
+        let run = AppleSyncSpan(typeIDs: ["vac"], title: "Vacation", first: d("2026-11-02"), last: d("2026-11-03"))
+        let data = try JSONEncoder().encode(run)
+        #expect(try JSONDecoder().decode(AppleSyncSpan.self, from: data) == run)
+        let old = try #require(String(data: data, encoding: .utf8))
+            .replacingOccurrences(of: "\"typeIDs\":[\"vac\"]", with: "\"typeID\":\"vac\"")
+        #expect(old.contains("\"typeID\""))
+        #expect(try JSONDecoder().decode(AppleSyncSpan.self, from: Data(old.utf8)) == run)
+    }
+
+    @Test func groupsADaysTypesByNameAndSymbol() {
+        let types = [
+            CalendarEntryType(id: "k1", name: "Closed", memberId: "mia", color: "#1", role: .needsCover),
+            CalendarEntryType(id: "vac", name: "Vacation", color: "#2", role: .covers),
+            CalendarEntryType(id: "k2", name: "Closed", memberId: "leo", color: "#3", role: .needsCover)
+        ]
+        #expect(CalendarMath.byName(types).map { $0.map(\.id) } == [["k1", "k2"], ["vac"]])
     }
 
     @Test func turnsOhanasSeriesIntoAppleEventsAndBack() {
@@ -407,15 +472,15 @@ struct AppleSyncPlannerTests {
     }
 
     @Test func keepsTheEntryRunsInStep() {
-        let span = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-02"), last: d("2026-11-06"))
+        let span = AppleSyncSpan(typeIDs: ["vac"], title: "Vacation", first: d("2026-11-02"), last: d("2026-11-06"))
         let current = apple("m1", AppleSyncMapping.apple(span),
-                            url: AppleSyncMark.url(family: family, day: d("2026-11-02"), .entry("vac")))
+                            url: AppleSyncMark.url(family: family, day: d("2026-11-02"), .entry(["vac"])))
         // As it should be: kept, and never imported.
         let kept = plan(apple: [current], spans: [span])
         #expect(kept.steps.isEmpty)
         #expect(kept.keepEntries == ["m1": span])
         // Shortened in Ohana: made again.
-        let shorter = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-02"), last: d("2026-11-04"))
+        let shorter = AppleSyncSpan(typeIDs: ["vac"], title: "Vacation", first: d("2026-11-02"), last: d("2026-11-04"))
         #expect(plan(apple: [current], spans: [shorter]).steps == [.deleteEntry(appleID: "m1"), .createEntry(shorter)])
         // Entries turned off: removed.
         #expect(plan(apple: [current], spans: nil).steps == [.deleteEntry(appleID: "m1")])
@@ -426,24 +491,26 @@ struct AppleSyncPlannerTests {
     }
 
     @Test func remakesARunWhenItsTypeChangesMember() {
-        let mia = AppleSyncSpan(typeID: "vac", title: "Vacation (Mia)", first: d("2026-11-02"), last: d("2026-11-06"))
+        let mia = AppleSyncSpan(typeIDs: ["vac"], title: "Vacation (Mia)",
+                                first: d("2026-11-02"), last: d("2026-11-06"))
         let current = apple("m1", AppleSyncMapping.apple(mia),
-                            url: AppleSyncMark.url(family: family, day: d("2026-11-02"), .entry("vac")))
+                            url: AppleSyncMark.url(family: family, day: d("2026-11-02"), .entry(["vac"])))
         #expect(plan(apple: [current], spans: [mia]).keepEntries == ["m1": mia])
         // Without its link (known by its id) it's still matched by its day and title.
         var unmarked = current
         unmarked.url = nil
         #expect(plan(apple: [unmarked], spans: [mia], entryIDs: ["m1"]).keepEntries == ["m1": mia])
         // Given to Leo: the title says so.
-        let leo = AppleSyncSpan(typeID: "vac", title: "Vacation (Leo)", first: d("2026-11-02"), last: d("2026-11-06"))
+        let leo = AppleSyncSpan(typeIDs: ["vac"], title: "Vacation (Leo)",
+                                first: d("2026-11-02"), last: d("2026-11-06"))
         #expect(plan(apple: [current], spans: [leo]).steps == [.deleteEntry(appleID: "m1"), .createEntry(leo)])
     }
 
     @Test func takesARunDeletedInAppleOutOfOhana() {
-        let span = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-02"), last: d("2026-11-06"))
-        let other = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-12-21"), last: d("2026-12-23"))
+        let span = AppleSyncSpan(typeIDs: ["vac"], title: "Vacation", first: d("2026-11-02"), last: d("2026-11-06"))
+        let other = AppleSyncSpan(typeIDs: ["vac"], title: "Vacation", first: d("2026-12-21"), last: d("2026-12-23"))
         let kept = apple("m2", AppleSyncMapping.apple(other),
-                         url: AppleSyncMark.url(family: family, day: other.first, .entry("vac")))
+                         url: AppleSyncMark.url(family: family, day: other.first, .entry(["vac"])))
         let runs = ["m1": span, "m2": other]
         // m1 is gone from Apple: its days lose the type, and it isn't made again.
         let deleted = plan(apple: [kept], spans: [span, other], entryIDs: ["m1", "m2"], entryRuns: runs)
@@ -453,11 +520,11 @@ struct AppleSyncPlannerTests {
         let viewer = plan(apple: [kept], canEdit: false, spans: [span, other], entryRuns: runs)
         #expect(viewer.steps == [.createEntry(span)])
         // Changed in Ohana meanwhile: Ohana's run wins and is made.
-        let longer = AppleSyncSpan(typeID: "vac", title: "Vacation", first: d("2026-11-02"), last: d("2026-11-08"))
+        let longer = AppleSyncSpan(typeIDs: ["vac"], title: "Vacation", first: d("2026-11-02"), last: d("2026-11-08"))
         #expect(plan(apple: [kept], spans: [longer, other], entryRuns: runs).steps == [.createEntry(longer)])
         // Another device made it again (a new copy): not a deletion.
         let copy = apple("m3", AppleSyncMapping.apple(span),
-                         url: AppleSyncMark.url(family: family, day: span.first, .entry("vac")))
+                         url: AppleSyncMark.url(family: family, day: span.first, .entry(["vac"])))
         #expect(plan(apple: [kept, copy], spans: [span, other], entryRuns: runs).steps.isEmpty)
         // Entries not synced any more: nothing deleted in Ohana.
         #expect(plan(apple: [kept], spans: nil, entryRuns: runs).steps == [.deleteEntry(appleID: "m2")])
@@ -466,7 +533,7 @@ struct AppleSyncPlannerTests {
     @Test func holdsBackRunsMissingFromACalendarThatDidNotLoad() {
         let runs = Dictionary(uniqueKeysWithValues: (0..<3).map { index in
             let day = d("2026-11-0\(index + 2)")
-            return ("m\(index)", AppleSyncSpan(typeID: "vac", title: "Vacation", first: day, last: day))
+            return ("m\(index)", AppleSyncSpan(typeIDs: ["vac"], title: "Vacation", first: day, last: day))
         })
         let spans = runs.values.sorted { $0.first < $1.first }
         let held = plan(apple: [], spans: spans, entryRuns: runs)

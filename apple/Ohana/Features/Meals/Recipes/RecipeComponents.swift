@@ -131,7 +131,7 @@ struct RecipeFlowLayout: Layout {
         for row in arrange(width: bounds.width, sizes: cache) {
             var x = bounds.minX
             for index in row.indices {
-                let size = cache[index]
+                let size = CGSize(width: min(cache[index].width, bounds.width), height: cache[index].height)
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
@@ -143,7 +143,9 @@ struct RecipeFlowLayout: Layout {
 
     private func arrange(width: CGFloat, sizes: [CGSize]) -> [Row] {
         var rows: [Row] = [Row()]
-        for (index, size) in sizes.enumerated() {
+        for (index, full) in sizes.enumerated() {
+            // One wider than the row is cut to it.
+            let size = CGSize(width: min(full.width, width), height: full.height)
             let extra = rows[rows.count - 1].indices.isEmpty ? size.width : size.width + spacing
             if rows[rows.count - 1].width + extra > width, !rows[rows.count - 1].indices.isEmpty {
                 rows.append(Row())

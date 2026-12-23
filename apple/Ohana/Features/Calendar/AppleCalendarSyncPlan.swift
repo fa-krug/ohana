@@ -8,8 +8,9 @@ import Foundation
 // other. When both changed since the last sync, Ohana's wins. A repeating event is synced as one
 // series (its rule and its first occurrence), and within the window the occurrences changed or
 // deleted on their own, day by day. Multi-day events keep their days. The day entries (vacation,
-// holidays, …) go to Apple as all-day events over each run of days: a run deleted in Apple takes
-// its days out of Ohana too, other Apple-side changes to them are put back. Copies Ohana writes
+// holidays, …) go to Apple as all-day events over each run of days, those that mean the same (who
+// needs care, who covers it, a day off) in one event: a run deleted in Apple takes its days out of
+// Ohana too, of every type in it, other Apple-side changes to them are put back. Copies Ohana writes
 // carry its link (`AppleSyncMark`) and imported events keep their Apple id on the server, so a
 // second device syncing the same (iCloud) calendar links them instead of copying them again. A
 // viewer only sends Ohana's events to Apple.
@@ -134,19 +135,53 @@ struct AppleSyncLink: Codable, Equatable {
     var exceptions: [Day: AppleSyncException] = [:]
 }
 
-/// A run of days with one entry type, as one all-day Apple event.
+/// A run of days with the same entry types of one meaning (`AppleSyncMapping.spans`), as one all-day
+/// Apple event.
 struct AppleSyncSpan: Codable, Equatable {
-    var typeID: String
+    /// In the types' order.
+    var typeIDs: [String]
     var title: String
     var first: Day
     var last: Day
+
+    init(typeIDs: [String], title: String, first: Day, last: Day) {
+        self.typeIDs = typeIDs
+        self.title = title
+        self.first = first
+        self.last = last
+    }
+
+    private enum CodingKeys: String, CodingKey { case typeIDs, typeID, title, first, last }
+
+    /// Runs recorded by an app that made one per type have a single `typeID`.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        typeIDs = try values.decodeIfPresent([String].self, forKey: .typeIDs)
+            ?? [values.decode(String.self, forKey: .typeID)]
+        title = try values.decode(String.self, forKey: .title)
+        first = try values.decode(Day.self, forKey: .first)
+        last = try values.decode(Day.self, forKey: .last)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(typeIDs, forKey: .typeIDs)
+        try values.encode(title, forKey: .title)
+        try values.encode(first, forKey: .first)
+        try values.encode(last, forKey: .last)
+    }
+
+    /// The order runs are made in.
+    static func inOrder(_ one: AppleSyncSpan, _ other: AppleSyncSpan) -> Bool {
+        one.first != other.first ? one.first < other.first : one.typeIDs.lexicographicallyPrecedes(other.typeIDs)
+    }
 }
 
 /// The Ohana link on an event Ohana wrote into the Apple calendar. It opens the day in the app
-/// (`AppRoute.parse`: `ohana://f/{family}/calendar/{day}`), and names the event or entry type.
+/// (`AppRoute.parse`: `ohana://f/{family}/calendar/{day}`), and names the event or the entry types.
 enum AppleSyncMark: Equatable {
     case event(String)
-    case entry(String)
+    case entry([String])
 
     static func url(family: String, day: Day, _ mark: AppleSyncMark) -> URL {
         var c = URLComponents()
@@ -155,7 +190,7 @@ enum AppleSyncMark: Equatable {
         c.path = "/\(family)/calendar/\(day)"
         switch mark {
         case let .event(id): c.queryItems = [URLQueryItem(name: "event", value: id)]
-        case let .entry(type): c.queryItems = [URLQueryItem(name: "entry", value: type)]
+        case let .entry(types): c.queryItems = types.map { URLQueryItem(name: "entry", value: $0) }
         }
         return c.url!
     }
@@ -169,10 +204,10 @@ enum AppleSyncMark: Equatable {
         let items = c.queryItems ?? []
         if let id = items.first(where: { $0.name == "event" })?.value, !id.isEmpty {
             self = .event(id)
-        } else if let type = items.first(where: { $0.name == "entry" })?.value, !type.isEmpty {
-            self = .entry(type)
         } else {
-            return nil
+            let types = items.filter { $0.name == "entry" }.compactMap(\.value).filter { !$0.isEmpty }
+            guard !types.isEmpty else { return nil }
+            self = .entry(types)
         }
     }
 }
@@ -236,39 +271,68 @@ enum AppleSyncMapping {
         return (read.title == o.title, read.location == o.location, read.note == o.note)
     }
 
-    /// The runs of days with the same type, in `window` (types are per year: a run ends with it);
+    /// Which of a day's types share an Apple event: those that need cover, those that cover, the days
+    /// off; a type without a role only with others of its name.
+    private enum SpanGroup: Hashable {
+        case role(CalendarRole)
+        case name(String)
+
+        init(_ type: CalendarEntryType) {
+            self = type.role == .none ? .name(type.name) : .role(type.role)
+        }
+    }
+
+    /// The runs of days with the same types of one `SpanGroup`, in `window`: where one of them starts
+    /// or ends, so does a run, so an event's title is true on each of its days (types are per year: a
+    /// run ends with it);
     /// none of a type kept out of Apple Calendar (`syncsToApple`), nor a "cover only" type's days
     /// it doesn't cover (`CalendarMath.isHidden`: Ohana's cells don't draw them either).
-    /// A run is titled "Type (Member)" for a type that belongs to someone (`members`: names by id),
-    /// like an event's person in brackets; a new member makes it a new run.
+    /// A run is titled "Type (Member, Member), Type (Member)" (`members`: names by id), like an event's
+    /// person in brackets; a new member makes it a new run.
     static func spans(entries: [Day: [String]], types: [Int: [CalendarEntryType]], members: [String: String] = [:],
                       window: ClosedRange<Day>) -> [AppleSyncSpan] {
-        var days: [String: [Day]] = [:]
+        struct Run: Hashable {
+            let year: Int
+            let typeIDs: [String]
+        }
+        var days: [Run: [Day]] = [:]
         let roles = types.mapValues { CalendarMath.roles($0) }
-        let coverOnly = types.mapValues { Dictionary($0.filter(\.showsOnlyCovering).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
         for (day, ids) in entries where window.contains(day) {
-            for id in ids {
-                if let type = coverOnly[day.year]?[id], CalendarMath.isHidden(type, on: ids, roles: roles[day.year] ?? [:]) { continue }
-                days["\(day.year)/\(id)", default: []].append(day)
+            // In the types' order, each once.
+            let shown = (types[day.year] ?? []).filter { type in
+                ids.contains(type.id) && type.syncsToApple
+                    && !CalendarMath.isHidden(type, on: ids, roles: roles[day.year] ?? [:])
+            }
+            for group in Dictionary(grouping: shown, by: SpanGroup.init).values {
+                days[Run(year: day.year, typeIDs: group.map(\.id)), default: []].append(day)
             }
         }
         var out: [AppleSyncSpan] = []
         for (key, list) in days {
-            let parts = key.split(separator: "/", maxSplits: 1)
-            guard let year = Int(parts[0]), let type = types[year]?.first(where: { $0.id == String(parts[1]) }),
-                  type.syncsToApple else { continue }
+            let shown = (types[key.year] ?? []).filter { key.typeIDs.contains($0.id) }
+            let title = title(shown, members: members)
             for run in CalendarMath.runs(list.sorted()) {
                 guard let first = run.first, let last = run.last else { continue }
-                out.append(AppleSyncSpan(typeID: type.id, title: title(type, members: members), first: first, last: last))
+                out.append(AppleSyncSpan(typeIDs: key.typeIDs, title: title, first: first, last: last))
             }
         }
-        return out.sorted { ($0.first, $0.typeID) < ($1.first, $1.typeID) }
+        return out.sorted(by: AppleSyncSpan.inOrder)
     }
 
-    /// A type's run's title: "Vacation (Mia)", or "Vacation" for nobody's.
-    static func title(_ type: CalendarEntryType, members: [String: String]) -> String {
-        guard let name = type.memberId.flatMap({ members[$0] }), !name.isEmpty else { return type.name }
-        return "\(type.name) (\(name))"
+    /// A run's title: "Closed (Mia, Leo), School holidays"; types of one name together, nobody's
+    /// by its name alone.
+    static func title(_ types: [CalendarEntryType], members: [String: String]) -> String {
+        var parts: [(name: String, members: [String])] = []
+        for type in types {
+            let member = type.memberId.flatMap { members[$0] }.flatMap { $0.isEmpty ? nil : $0 }
+            if let index = parts.firstIndex(where: { $0.name == type.name && $0.members.isEmpty == (member == nil) }) {
+                if let member, !parts[index].members.contains(member) { parts[index].members.append(member) }
+            } else {
+                parts.append((type.name, member.map { [$0] } ?? []))
+            }
+        }
+        return parts.map { $0.members.isEmpty ? $0.name : "\($0.name) (\($0.members.joined(separator: ", ")))" }
+            .joined(separator: ", ")
     }
 
     /// An entry run as its Apple event.
@@ -300,7 +364,7 @@ enum AppleSyncStep: Equatable {
     case deleteOhanaOccurrence(id: String, day: Day)
     case createEntry(AppleSyncSpan)
     case deleteEntry(appleID: String)
-    /// The run's Apple event was deleted: its days lose the type in Ohana.
+    /// The run's Apple event was deleted: its days lose its types in Ohana.
     case deleteOhanaEntries(AppleSyncSpan)
 
     /// A change to a whole series: its occurrences are looked at again in another pass.
@@ -465,12 +529,21 @@ enum AppleSyncPlanner {
         var wanted = spans ?? []
         if canEdit {
             let present = Set(apple.map(\.localID))
-            // Only a run Ohana still has as it was, and no other device's copy of it is left: one
-            // changed in Ohana, or replaced by another device, isn't the user's deletion.
+            // Only a run Ohana still has as it was, and no other device's copy of it is left, nor an
+            // event with one of its types on one of its days (another device, perhaps with an app that
+            // makes one per type, grouped them differently): one changed in Ohana, or replaced by
+            // another device, isn't the user's deletion.
+            func replaced(_ run: AppleSyncSpan) -> Bool {
+                entries.contains { event in
+                    guard case let .entry(types)? = AppleSyncMark(event.url, family: family) else { return false }
+                    return event.fields.day <= run.last && event.fields.lastDay >= run.first
+                        && types.contains { run.typeIDs.contains($0) }
+                }
+            }
             let deleted = entryRuns.filter { id, run in
                 !present.contains(id) && wanted.contains(run)
-                    && !apple.contains { $0.fields == AppleSyncMapping.apple(run) }
-            }.values.sorted { ($0.first, $0.typeID) < ($1.first, $1.typeID) }
+                    && !apple.contains { $0.fields == AppleSyncMapping.apple(run) } && !replaced(run)
+            }.values.sorted(by: AppleSyncSpan.inOrder)
             if heldBackEntries(deleted.count, known: entryRuns.count, appleIsEmpty: apple.isEmpty) {
                 plan.heldBack += deleted.count
             } else {
@@ -483,8 +556,10 @@ enum AppleSyncPlanner {
         for a in entries {
             // A calendar that drops the link (some do) keeps the run by its day and title.
             let mark = AppleSyncMark(a.url, family: family)
-            if let i = wanted.firstIndex(where: { (mark == nil || mark == .entry($0.typeID)) && AppleSyncMapping.apple($0) == a.fields }) {
-                plan.keepEntries[a.localID] = wanted.remove(at: i)
+            if let index = wanted.firstIndex(where: {
+                (mark == nil || mark == .entry($0.typeIDs)) && AppleSyncMapping.apple($0) == a.fields
+            }) {
+                plan.keepEntries[a.localID] = wanted.remove(at: index)
             } else {
                 plan.steps.append(.deleteEntry(appleID: a.localID))
             }

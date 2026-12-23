@@ -59,8 +59,10 @@ family. Events go both ways, edits and deletions too (when both sides changed an
 wins): events over several days keep their days, a repeating event stays one repeating event
 with its rule, and an occurrence changed or deleted on its own on one side is changed or deleted
 on the other. The day entries (vacation, holidays, …) go to Apple Calendar as all-day events
-over each run of days: deleting one there takes those days out of Ohana too, other changes made
-to them there are put back. It covers a month
+over each run of days. Entries that mean the same share one event: who needs care ("Closed (Mia,
+Leo)"), who covers it ("Vacation (Ann), Off (Bob)"), days off; where someone's days start or end, a
+new event does too. Deleting one there takes those days out of Ohana too, for everyone it names;
+other changes made to them there are put back. It covers a month
 back and a year ahead, and runs while the app is open: at launch, when it comes to the front,
 every 15 minutes, and when either side changes. Viewers only get the family's events, nothing
 goes back. Several devices can sync into the same iCloud calendar without copying events twice.
