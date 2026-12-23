@@ -161,30 +161,54 @@ struct CalendarEventRef: Hashable {
     var day: Day
 }
 
-/// A day's entry types as tinted capsules, each with its double icon (`CalendarTypeBadge`); whose
-/// type it is in the tip (hover, or a long press).
+/// A day's entry types as tinted capsules, wrapping: those of one name share one, with everyone's
+/// picture before the symbol (gray then: the colors are the members'). Whose they are is in the tip
+/// (hover, or a long press).
 struct CalendarDayTypes: View {
     let types: [CalendarEntryType]
     let store: CalendarStore
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(types) { type in
-                let badge = CalendarTypeBadge(type: type, member: store.member(of: type), size: 16, help: false)
-                HStack(spacing: 4) {
-                    badge
-                    // The badge reads the name (with the member's).
-                    Text(type.name).font(.subheadline).lineLimit(1).accessibilityHidden(true)
-                }
-                .padding(.leading, 3)
-                .padding(.trailing, 8)
-                .padding(.vertical, 3)
-                .background(Color(calendarHex: type.color).opacity(0.18), in: .capsule)
-                .contentShape(.capsule)
-                .longPressTip(badge.label)
+        RecipeFlowLayout(spacing: 6) {
+            ForEach(CalendarMath.byName(types), id: \.first?.id) { group in
+                if let type = group.first { chip(type, group) }
             }
         }
     }
+
+    private func chip(_ type: CalendarEntryType, _ group: [CalendarEntryType]) -> some View {
+        let members = group.compactMap { store.member(of: $0) }
+            .reduce(into: [CalendarMember]()) { if !$0.contains($1) { $0.append($1) } }
+        let label = members.isEmpty ? type.name : "\(type.name) (\(members.map(\.name).joined(separator: ", ")))"
+        let color = group.allSatisfy { $0.color == type.color } ? type.color : Self.shared
+        return HStack(spacing: 4) {
+            ForEach(members) { member in
+                FamilyAvatar(name: member.name, tint: MemberColor.color(member.color), photo: member.photo, size: 16)
+            }
+            CalendarDayTypeIcon(color: color, icon: type.icon)
+            Text(type.name).font(.subheadline).lineLimit(1)
+        }
+        .padding(.leading, 3)
+        .padding(.trailing, 8)
+        .padding(.vertical, 3)
+        .background(Color(calendarHex: color).opacity(0.18), in: .capsule)
+        .contentShape(.capsule)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label))
+        .longPressTip(label)
+    }
+
+    /// Several members' types: nobody's gray.
+    private static let shared = "#8b8d98"
+}
+
+/// `CalendarTypeIcon` as large as the avatars beside it.
+private struct CalendarDayTypeIcon: View {
+    let color: String
+    let icon: String
+    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 16
+
+    var body: some View { CalendarTypeIcon(color: color, icon: icon, size: size) }
 }
 
 /// An event in a list: what it is, when, how it repeats and where, in a few lines (the note and

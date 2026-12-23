@@ -93,6 +93,19 @@ nonisolated enum CalendarMath {
 
     // MARK: Coverage and counts
 
+    /// A day's types for its details: those of one name and symbol together, in the types' order.
+    static func byName(_ types: [CalendarEntryType]) -> [[CalendarEntryType]] {
+        var out: [[CalendarEntryType]] = []
+        for type in types {
+            if let index = out.firstIndex(where: { $0[0].name == type.name && $0[0].icon == type.icon }) {
+                out[index].append(type)
+            } else {
+                out.append([type])
+            }
+        }
+        return out
+    }
+
     static func roles(_ types: [CalendarEntryType]) -> [String: CalendarRole] {
         Dictionary(types.map { ($0.id, $0.role) }, uniquingKeysWith: { a, _ in a })
     }

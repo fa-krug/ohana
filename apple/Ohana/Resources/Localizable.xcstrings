@@ -8131,12 +8131,12 @@
         }
       }
     },
-    "Events sync both ways with the calendar you pick. Day entries go there too, and deleting one there deletes it in Ohana.": {
+    "Events sync both ways with the calendar you pick. Day entries go there too, and deleting one there deletes it in Ohana, for everyone it names.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Termine werden in beide Richtungen mit dem gewählten Kalender abgeglichen. Tageseinträge gehen auch dorthin; dort gelöschte werden auch in Ohana gelöscht."
+            "value": "Termine werden in beide Richtungen mit dem gewählten Kalender abgeglichen. Tageseinträge gehen auch dorthin; dort gelöschte werden auch in Ohana gelöscht, für alle darin Genannten."
           }
         }
       }

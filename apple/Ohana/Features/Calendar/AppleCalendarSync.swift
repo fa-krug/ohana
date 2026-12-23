@@ -406,15 +406,16 @@ final class AppleCalendarSync {
                     event.startDate = Day.calendar.startOfDay(for: span.first.date)
                     // Noon of the last day: read back as that day however the account stores the end.
                     event.endDate = span.last.date
-                    event.url = AppleSyncMark.url(family: family, day: span.first, .entry(span.typeID))
+                    event.url = AppleSyncMark.url(family: family, day: span.first, .entry(span.typeIDs))
                     try store.save(event, span: .thisEvent, commit: true)
                     entryRuns[event.calendarItemIdentifier] = span
                 case let .deleteEntry(appleID):
                     if let event = events.masters[appleID] { try store.remove(event, span: .futureEvents, commit: true) }
                 case let .deleteOhanaEntries(run):
                     let days = Array(sequence(first: run.first) { $0 < run.last ? $0.adding(days: 1) : nil })
-                    let removal = CalendarEntryOp(action: .remove, type: run.typeID, dates: days)
-                    try await context.api.perform(.post, "/entries", body: CalendarOpsBody(ops: [removal]))
+                    // Everyone's in it, in one request: all or none.
+                    let removals = run.typeIDs.map { CalendarEntryOp(action: .remove, type: $0, dates: days) }
+                    try await context.api.perform(.post, "/entries", body: CalendarOpsBody(ops: removals))
                     pass.changedEntries = true
                 }
             } catch {
