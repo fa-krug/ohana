@@ -9,6 +9,7 @@ import { runWithRequest } from "@/lib/http/request-context";
 import { getSettings } from "@/lib/settings/store";
 import { apiRoutes } from "./api";
 import { authRoutes } from "./auth-api";
+import { compressJson } from "./compress";
 import { pageRoutes } from "./pages/routes";
 
 /** Content-Security-Policy of the pages: their own script and stylesheet only. */
@@ -54,6 +55,7 @@ export function createApp({ db, publicDir = "./public" }: AppOptions): Hono {
     c.res.headers.set("X-Content-Type-Options", "nosniff");
   });
 
+  app.use("/api/*", compressJson());
   app.route("/api/auth", authRoutes(db));
   app.route("/api", apiRoutes(db));
   app.route("/", pageRoutes(db));

@@ -31,7 +31,7 @@ struct AppShell: View {
     /// background beats the start page.
     @State private var routeAt: Date?
     /// At launch the loading screen stays over the shell while the pages are built
-    /// (`prebuildPages`), so none has to be built when it's first opened.
+    /// (`prebuildPages`), so most needn't be built when first opened.
     @State private var launchLoading = !AppShell.launchBuilt
     /// iPad, Mac: the tab a route or a tap asked for while the launch built the tabs.
     @State private var tabAfterLaunch: Module?
@@ -40,6 +40,10 @@ struct AppShell: View {
     /// The pages were built at launch: later shells (another family, another server) build theirs
     /// when opened.
     private static var launchBuilt = false
+    /// How long the launch goes on building tabs ahead: the loading screen never waits for all of
+    /// them (a tab under way is finished). In the sidebar's order: the calendar, finance
+    /// and the meals come first.
+    private static let prebuildBudget = Duration.milliseconds(600)
 
     /// The tab on screen; the overview while the server has its module off (and on iPhone for the
     /// assistant, which isn't a page there).
@@ -80,7 +84,7 @@ struct AppShell: View {
                     storedModule = module
                     if Module.onPhone { phoneModule = module }
                 }
-            .modifier(AssistantPresentation(isPresented: $showAssistant, enabled: assistantOn))
+            .modifier(AssistantPresentation(isPresented: $showAssistant, enabled: assistantOn, launching: launchLoading))
             // The launch's loading screen, until the pages are built.
             .overlay {
                 // There from the first frame (the root's own loading screen fades into the shell):
@@ -369,26 +373,33 @@ extension AppShell {
     /// iPad, Mac: the tabs that weren't opened yet, built ahead behind the loading screen at launch
     /// (each takes a few hundred milliseconds, and built when first opened it showed a blank page or
     /// a spinner): each tab picked for a moment (a tab view builds a tab only when it's picked, and
-    /// keeps it), then the one to show. Not the search page or the assistant's: they take the keyboard
-    /// on appearing. Later shells (another family, another server) build theirs when opened. On
-    /// iPhone only the page on screen is built (the split view has one).
+    /// keeps it), then the one to show. Only for `prebuildBudget`, and not once a page was asked for
+    /// (a notification, a link): the rest are built when opened. Not the search page or the
+    /// assistant's: they take the keyboard on appearing. Later shells (another family, another server)
+    /// build theirs when opened. On iPhone only the page on screen is built (the split view has one),
+    /// so the loading screen goes as soon as that is drawn.
     private func prebuildPages(_ context: FamilyContext) async {
         guard launchLoading else { return }
         AppShell.launchBuilt = true
         // The loading screen drawn first.
         try? await Task.sleep(for: .milliseconds(16))
-        if !Module.onPhone {
-            let pages = ([.overview] + Module.modules + [.settings])
-                .filter { !Module.notPages.contains($0) && !$0.isWindow && context.isEnabled($0) }
-            let start = selection.wrappedValue
-            for page in pages where page != start && page != .assistant {
-                guard !Task.isCancelled else { break }
-                module = page
-                try? await Task.sleep(for: .milliseconds(16))
-            }
-            module = tabAfterLaunch ?? start
-            tabAfterLaunch = nil
+        if Module.onPhone {
+            launchToolbarHidden = false
+            withAnimation(.smooth(duration: 0.15)) { launchLoading = false }
+            return
         }
+        let started = ContinuousClock.now
+        let pages = ([.overview] + Module.modules + [.settings])
+            .filter { !Module.notPages.contains($0) && !$0.isWindow && context.isEnabled($0) }
+        let start = selection.wrappedValue
+        for page in pages where page != start && page != .assistant {
+            guard !Task.isCancelled, tabAfterLaunch == nil,
+                  ContinuousClock.now - started < Self.prebuildBudget else { break }
+            module = page
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+        module = tabAfterLaunch ?? start
+        tabAfterLaunch = nil
         // The last one drawn and the toolbar back (laid out under the loading screen), then the
         // pages show.
         launchToolbarHidden = false
@@ -574,7 +585,12 @@ private struct AssistantPresentation: ViewModifier {
     /// The server has the assistant on; off, the panel never shows (the views stay as they are,
     /// so turning it on or off doesn't rebuild the shell).
     var enabled = true
+    /// The loading screen is still over the shell: the closed panel isn't built yet.
+    var launching = false
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The floating panel was built (then it's kept while closed): a moment after the launch, with
+    /// its chat loaded (`preload`), or when it's first opened.
+    @State private var built = false
 
     /// Floating over the page, rather than a sheet.
     private var floats: Bool {
@@ -592,14 +608,22 @@ private struct AssistantPresentation: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottomTrailing) {
-                if floats { AssistantFloatingPanel(isOpen: enabled && isPresented) }
+                if floats, built || isPresented { AssistantFloatingPanel(isOpen: enabled && isPresented) }
             }
             .sheet(isPresented: sheet) {
                 AssistantPanel().errorBannerWhenCompact()
             }
             // Here, not in the shell: what reads the state is drawn again when it changes, and the
             // shell holds every module's page.
-            .onChange(of: isPresented) { UserDefaults.standard.set(isPresented, forKey: AppShell.assistantOpenKey) }
+            .onChange(of: isPresented) {
+                built = true
+                UserDefaults.standard.set(isPresented, forKey: AppShell.assistantOpenKey)
+            }
+            .task(id: launching) {
+                guard !launching, !built else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { built = true }
+            }
     }
 }
 

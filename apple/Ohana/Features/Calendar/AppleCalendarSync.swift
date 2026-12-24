@@ -59,7 +59,9 @@ final class AppleCalendarSync {
     /// Ohana events not deleted although their Apple events were missing.
     private(set) var heldBack: [String: Int] = [:]
 
-    @ObservationIgnored private var store = EKEventStore()
+    /// Made when first needed: it connects to the calendar service, which the launch (`start`)
+    /// shouldn't wait for.
+    @ObservationIgnored private lazy var store = EKEventStore()
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private var loaded = Set<String>()
     @ObservationIgnored private var pending: [String: Task<Void, Never>] = [:]

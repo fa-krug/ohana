@@ -220,14 +220,16 @@ final class AppModel {
     }
 
     private func take(_ response: MeResponse) {
-        me = response.user
-        families = response.families
+        // The server's answer is mostly the copy already shown: only what differs is assigned, else
+        // the shell with all its pages is worked out again.
+        if me != response.user { me = response.user }
+        if families != response.families { families = response.families }
         // A family the account left: its inbox isn't imported any more.
         for (id, context) in contexts where !families.contains(where: { $0.id == id }) { context.stopKnowledge() }
         if selectedFamilyID == nil || !families.contains(where: { $0.id == selectedFamilyID }) {
             selectedFamilyID = families.first?.id
         }
-        phase = .ready
+        if phase != .ready { phase = .ready }
     }
 
     private func connectDemo() {
@@ -271,7 +273,7 @@ final class AppModel {
         do {
             let response = try await Self.meRequest(client).fetch()
             if let info = await checked {
-                serverInfo = info
+                if serverInfo != info { serverInfo = info }
                 guard info.isSupported else {
                     phase = .outdated
                     return

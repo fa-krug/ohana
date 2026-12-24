@@ -130,6 +130,24 @@ struct DemoAssistantTests {
         #expect(store.currentID == nil)
     }
 
+    @Test func aQuietChatIsLeftBeforeTheAssistantOpens() async {
+        let store = store()
+        await store.restoreLatest(within: 3600)
+        let session = store.session
+        store.leaveQuietChat(within: 3600, now: .now.addingTimeInterval(60))
+        #expect(store.currentID == "chat-dinner")
+        #expect(store.session == session)
+        store.leaveQuietChat(within: 3600, now: .now.addingTimeInterval(3600))
+        #expect(store.currentID == nil)
+        #expect(store.session == session + 1)
+        // Only once, and never a chat the user opened.
+        store.leaveQuietChat(within: 0)
+        #expect(store.session == session + 1)
+        await store.open("chat-groceries")
+        store.leaveQuietChat(within: 0)
+        #expect(store.currentID == "chat-groceries")
+    }
+
     @Test func aReopenedChatGivesWayOnceQuiet() async {
         let store = store()
         await store.restoreLatest(within: 3600)

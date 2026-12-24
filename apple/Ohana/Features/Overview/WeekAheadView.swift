@@ -18,7 +18,7 @@ struct WeekAheadView: View {
     }
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { digest in
+        LoadStateView(state: state, retry: load, keepsContent: true) { digest in
             content(digest)
         }
         .ohanaBackground(ModuleTint.overview)

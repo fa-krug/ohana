@@ -20,7 +20,7 @@ struct OverviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                LoadStateView(state: state, retry: load) { dashboard in
+                LoadStateView(state: state, retry: load, keepsContent: true) { dashboard in
                     OverviewGrid(dashboard: dashboard)
                 }
                 .frame(minHeight: state.value == nil ? 280 : nil)

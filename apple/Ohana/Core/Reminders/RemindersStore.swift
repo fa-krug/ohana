@@ -21,7 +21,16 @@ final class RemindersStore {
     static let shared = RemindersStore()
     static let log = Logger(subsystem: "de.fa-krug.Ohana", category: "reminders")
 
-    @ObservationIgnored let eventStore = EKEventStore()
+    /// Made when first needed (it connects to the calendar service): the launch only asks for the
+    /// access. Its changes are watched from then on.
+    @ObservationIgnored private(set) lazy var eventStore: EKEventStore = {
+        let store = EKEventStore()
+        observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store,
+                                                          queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.storeChanged() }
+        }
+        return store
+    }()
 
     /// Whether the app may use Reminders; `refreshAccess()` reads it again.
     private(set) var access: RemindersAccess
@@ -32,10 +41,6 @@ final class RemindersStore {
 
     private init() {
         access = Self.currentAccess()
-        observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: eventStore,
-                                                          queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.storeChanged() }
-        }
     }
 
     private func storeChanged() {
