@@ -1011,7 +1011,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `Core/API/ResponseCache.swift` (offline: the last answer of each screen's GET kept under
   Caches per server, `api.cached("/meals/plan")` → `CachedGet` `saved()` / `fetch()`; the
   answers decoded last also in memory for the launch, `remember` / `recall`, ≤ 48, dropped when a
-  newer copy is written, so a page built again shows its copy without reading the file;
+  newer copy is written, so a page built again shows its copy without reading the file; an answer
+  whose body is the kept one's (`digest`) isn't decoded again but is that very value;
   `LoadState.run($state, api.cached(…))` shows the copy at once as `.saved(…, updating:)`,
   silently (no sync or save indicators anywhere: only errors show, in the error banner; with nothing
   to show yet `PageLoadingView`, empty for 0.4 s, then a spinner), and
@@ -1058,7 +1059,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   built again finds its data at once: the calendar's and finance's stores are kept by the shell per
   family (`ShellPageStores`, `\.pageStores`), the `LoadState` pages read the cache's memory; on iPad
   and the Mac the launch picks tabs behind the loading screen for at most 600 ms (`launchLoading`,
-  `prebuildPages`, `prebuildBudget`; the rest are built when opened; on iPhone the screen goes with the first page drawn; not the search or the assistant: they take the keyboard), the Mac's toolbar
+  `prebuildPages`, `prebuildBudget`: none is begun that would go past it if it took as long as the slowest so far; the rest are built when opened; on iPhone the screen goes once the first page shows its content, no `PageLoadingView` on screen, after 400 ms at most, `firstPageShown`; not the search or the assistant: they take the keyboard), the Mac's toolbar
   hidden meanwhile); settings pinned at the iPad sidebar's foot (`tabViewSidebarBottomBar`); on the Mac the assistant has a sidebar section of its own ("Tools") and *Scan letter* (`Module.scanLetter`, `isAction`: a tab only for its row, picking it opens the scanner; so not in the family menu there) and the foot *Settings* (`MacSidebarFooter`; `BarDividerHider` takes away the line SwiftUI draws above the bottom bar, `SidebarWidthKeeper` gives the sidebar a 200 pt minimum: the tab view's had none and cut its rows off), which are no tab but a window of their own (`Features/Settings/SettingsWindow.swift`, the `Settings` scene, ⌘,; its window is set to the unified toolbar, `UnifiedToolbarWindow`: the scene's own style puts the title on a row above the items): a sidebar like the system's Settings (account, the selected family's pages, the modules', this device's, administration) and the page beside it, following the main window's family; `AppShell.show(.settings)` opens it (`Module.isWindow`) and the window takes the settings route (`takeRoute(for: .settings)`; the memory and the data pushed on their parent page); family switcher: on iPad and Mac
   a system `Menu` (`FamilyMenu`) at the top of the sidebar, where the tab view has no sidebar (a
   narrow iPad window) the same menu from each page's toolbar with the settings in it
@@ -1223,7 +1224,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`AssistantPickers.swift`: SwiftUI's `.photosPicker` / `.fileImporter` never showed in the chat there). It opens on a new chat
   (the welcome: only the sparkles and "How can I help?"; earlier chats are in Chats) unless the latest chat runs or was
   active in the last 15 minutes (`restoreLatest`, `reopenWithin`; a chat reopened that way gives way
-  to a new one once quiet, `leaveQuietChat`, asked before the assistant opens, unless the user picked one); `preload()` (the shell, at start) decides on
+  to a new one once quiet, `leaveQuietChat`, asked before the assistant opens (its button, `AppShell.openAssistant` for ⌘J and the rest), unless the user picked one); `preload()` (the shell, at start) decides on
   the list's device copy and loads only that chat. A chat's answers are parsed off the main thread
   before it's shown (`AssistantMarkdownCache.prewarm`: its last 40 visible items, in `open` and
   `fetch`). Few moving parts: the floating button shows a still dot while a turn runs (it reads only

@@ -41,9 +41,11 @@ struct AppShell: View {
     /// when opened.
     private static var launchBuilt = false
     /// How long the launch goes on building tabs ahead: the loading screen never waits for all of
-    /// them (a tab under way is finished). In the sidebar's order: the calendar, finance
-    /// and the meals come first.
+    /// them (a tab under way is finished, none is begun that would go past it if it took as long as
+    /// the slowest so far). In the sidebar's order: the calendar, finance and the meals come first.
     private static let prebuildBudget = Duration.milliseconds(600)
+    /// iPhone: how long the loading screen waits for the first page's content at most.
+    private static let firstPageLimit = Duration.milliseconds(400)
 
     /// The tab on screen; the overview while the server has its module off (and on iPhone for the
     /// assistant, which isn't a page there).
@@ -111,6 +113,7 @@ struct AppShell: View {
             .environment(\.pageStores, pageStores)
             .id(family.id)
             .focusedSceneValue(\.shell, ShellFocus(module: selection, assistant: $showAssistant,
+                                                   toggleAssistant: { toggleAssistant(context) },
                                                    modules: Module.allCases.filter { context.isEnabled($0) },
                                                    ask: { context.ask(newChat: true) },
                                                    search: { context.startSearch() }))
@@ -118,7 +121,7 @@ struct AppShell: View {
                 guard context.assistantRequest != nil else { return }
                 // The assistant's page takes the request itself when it's on screen.
                 if selection.wrappedValue == .assistant, sizeClass != .compact { return }
-                showAssistant = true
+                openAssistant(context)
             }
             .onChange(of: AssistantInbox.shared.pending?.id, initial: true) {
                 // "Ask Ohana" from Siri, Shortcuts or Spotlight.
@@ -333,7 +336,7 @@ extension AppShell {
         }
         #endif
         if Module.notPages.contains(target) {
-            showAssistant = true
+            if let family = app.selectedFamily, let context = app.context(for: family) { openAssistant(context) }
             return
         }
         // The launch is going through the tabs: this one once it's done.
@@ -377,13 +380,14 @@ extension AppShell {
     /// (a notification, a link): the rest are built when opened. Not the search page or the
     /// assistant's: they take the keyboard on appearing. Later shells (another family, another server)
     /// build theirs when opened. On iPhone only the page on screen is built (the split view has one),
-    /// so the loading screen goes as soon as that is drawn.
+    /// so the loading screen goes as soon as that shows its content.
     private func prebuildPages(_ context: FamilyContext) async {
         guard launchLoading else { return }
         AppShell.launchBuilt = true
         // The loading screen drawn first.
         try? await Task.sleep(for: .milliseconds(16))
         if Module.onPhone {
+            await firstPageShown()
             launchToolbarHidden = false
             withAnimation(.smooth(duration: 0.15)) { launchLoading = false }
             return
@@ -392,11 +396,14 @@ extension AppShell {
         let pages = ([.overview] + Module.modules + [.settings])
             .filter { !Module.notPages.contains($0) && !$0.isWindow && context.isEnabled($0) }
         let start = selection.wrappedValue
+        var slowest = Duration.zero
         for page in pages where page != start && page != .assistant {
+            let began = ContinuousClock.now
             guard !Task.isCancelled, tabAfterLaunch == nil,
-                  ContinuousClock.now - started < Self.prebuildBudget else { break }
+                  began - started + slowest < Self.prebuildBudget else { break }
             module = page
             try? await Task.sleep(for: .milliseconds(16))
+            slowest = max(slowest, ContinuousClock.now - began)
         }
         module = tabAfterLaunch ?? start
         tabAfterLaunch = nil
@@ -405,6 +412,29 @@ extension AppShell {
         launchToolbarHidden = false
         try? await Task.sleep(for: .milliseconds(100))
         withAnimation(.smooth(duration: 0.3)) { launchLoading = false }
+    }
+
+    /// Until the first page shows its content instead of its (still empty) spinner: the copy on the
+    /// device is read off the main thread, a few frames after the page was built. At most
+    /// `firstPageLimit`: without a copy the page waits for the server, with its own spinner.
+    private func firstPageShown() async {
+        let started = ContinuousClock.now
+        while PageLoadingView.onScreen > 0, !Task.isCancelled,
+              ContinuousClock.now - started < Self.firstPageLimit {
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+    }
+
+    /// Opens the assistant from elsewhere than its button; a chat gone quiet is left first, so it
+    /// isn't laid out only to be replaced (`leaveQuietChat`).
+    private func openAssistant(_ context: FamilyContext) {
+        if !showAssistant { AssistantChatStore.shared(for: context.api).leaveQuietChat() }
+        showAssistant = true
+    }
+
+    /// ⌘J.
+    private func toggleAssistant(_ context: FamilyContext) {
+        if showAssistant { showAssistant = false } else { openAssistant(context) }
     }
 }
 

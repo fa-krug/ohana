@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import os
 import SwiftUI
@@ -37,9 +38,22 @@ nonisolated enum OffMainJSON {
     /// that no longer decodes).
     @concurrent
     static func saved<T: OffMainDecodable>(_ type: T.Type, cache: ResponseCache?, key: String) async -> Saved<T>? {
+        await savedWithDigest(T.self, cache: cache, key: key)?.copy
+    }
+
+    /// `saved`, with the `digest` of the body it was decoded from.
+    @concurrent
+    static func savedWithDigest<T: OffMainDecodable>(_ type: T.Type, cache: ResponseCache?, key: String) async
+        -> (copy: Saved<T>, digest: SHA256Digest)? {
         guard let (data, date) = cache?.read(key),
               let value = try? JSONDecoder().decode(T.self, from: data) else { return nil }
-        return Saved(value: value, date: date)
+        return (Saved(value: value, date: date), SHA256.hash(data: data))
+    }
+
+    /// Tells whether an answer is the very body a kept value came from.
+    @concurrent
+    static func digest(_ data: Data) async -> SHA256Digest {
+        SHA256.hash(data: data)
     }
 
     static func describe(_ error: any Error) -> String {
@@ -110,17 +124,27 @@ extension CachedGet where Value: OffMainDecodable {
     /// when there is one (`ResponseCache.recall`), at once.
     func savedOffMain() async -> Saved<Value>? {
         if let kept = client.cache?.recall(Value.self, key) { return kept }
-        let saved = await OffMainJSON.saved(Value.self, cache: client.cache, key: key)
-        if let saved { client.cache?.remember(saved.value, date: saved.date, for: key) }
+        guard let (saved, digest) = await OffMainJSON.savedWithDigest(Value.self, cache: client.cache, key: key)
+        else { return nil }
+        client.cache?.remember(saved.value, date: saved.date, digest: digest, for: key)
         return saved
     }
 
-    /// `fetch()`, decoded off the main thread.
+    /// `fetch()`, decoded off the main thread. An answer that is the copy's very body (the usual one
+    /// at launch and on coming back) isn't decoded again: the kept value is returned, so the views
+    /// showing it find nothing changed.
     func fetch() async throws -> Value {
         let (data, _) = try await client.data(for: client.request(.get, path, query: query))
-        let value = try await client.decode(Value.self, from: data)
-        client.cache?.write(data, for: key)
-        client.cache?.remember(value, date: .now, for: key)
+        guard let cache = client.cache else { return try await client.decode(Value.self, from: data) }
+        let digest = await OffMainJSON.digest(data)
+        let value: Value
+        if let kept = cache.recall(Value.self, key, digest: digest) {
+            value = kept
+        } else {
+            value = try await client.decode(Value.self, from: data)
+        }
+        cache.write(data, for: key)
+        cache.remember(value, date: .now, digest: digest, for: key)
         return value
     }
 

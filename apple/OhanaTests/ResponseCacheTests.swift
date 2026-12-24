@@ -70,6 +70,26 @@ struct ResponseCacheTests {
         #expect(cache.recall(String.self, "plan") == nil)
     }
 
+    @Test func theSameAnswerAgainIsTheValueKept() async throws {
+        let api = FamilyAPI(client: client("same.example", cache: cache()), familyID: "f1")
+        CacheStubProtocol.answer("same.example", status: 200, body: #"{"name":"Week 1"}"#)
+        let get = api.cached("/overview", as: Marked.self)
+        let first = try await get.fetch()
+        #expect(try await get.fetch().decoded == first.decoded)
+        // Read from the device (another launch): the same answer is that copy's value.
+        ResponseCache.waitForWrites()
+        let key = get.key
+        api.client.cache?.forget(key)
+        let copy = try #require(await get.savedOffMain()).value
+        #expect(copy.decoded != first.decoded)
+        #expect(try await get.fetch().decoded == copy.decoded)
+        // Another body is another value.
+        CacheStubProtocol.answer("same.example", status: 200, body: #"{"name":"Week 2"}"#)
+        let next = try await get.fetch()
+        #expect(next.name == "Week 2")
+        #expect(next.decoded != copy.decoded)
+    }
+
     @Test func forgetsTheLeastRecentlyUsedAnswer() {
         let cache = cache()
         for n in 0..<48 { cache.remember(n, date: .now, for: "k\(n)") }
@@ -287,4 +307,17 @@ nonisolated final class CacheStubProtocol: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+}
+
+/// An answer that says which decoding it came from.
+private nonisolated struct Marked: OffMainDecodable {
+    let name: String
+    let decoded: UUID
+
+    private enum CodingKeys: CodingKey { case name }
+
+    init(from decoder: any Decoder) throws {
+        name = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .name)
+        decoded = UUID()
+    }
 }
