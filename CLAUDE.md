@@ -280,7 +280,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   prefetched), each request of the overview once (`loadSummary` joins a load of the same period and
   revision; a month's own summary is its comparison's, `FinancePeriod.covers`), the numbers before the
   comparisons, the month before the one shown loaded ahead (`loadAhead`, `Prefetch.finance`), *Show
-  more* only the next page (`offset`, `FinanceTransactionList.appending`), `dismissInsight` with Undo in the toast (`restoreInsight`). Keeping the page
+  more* only the next page (`offset`, `FinanceTransactionList.appending`), `dismissInsight` with Undo in the toast (`restoreInsight`). A load goes on when its page goes away
+  (`revisionChanged`, a task of its own: the launch goes through the tabs, and a cancelled load was never asked again). Keeping the page
   quiet: an answer equal to the one shown isn't assigned (`FinanceStore.show(_:_:)`), the copies' states aren't
   observed (`showsStaleCopy`, `couldNotUpdate` are), an `.animation(_:value:)` never wraps the list or the page (it
   animates every row that changes with it), and the overview's cards are placed by `FinanceTwoColumns`, never by a
