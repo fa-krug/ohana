@@ -10,8 +10,6 @@ struct AssistantPanel: View {
     @FocusedValue(\.shell) private var shell
     /// Shown: the floating panel is kept while it is closed (`AssistantChatView.visible`).
     var visible = true
-    /// On iPhone: full height to type at once; half height keeps the page behind usable.
-    @State private var detent: PresentationDetent = .large
 
     /// The page beside the panel (web: `pageOf`), as the server knows it: a page it has no name
     /// for (the assistant's own, the knowledge base, the search) counts as the overview.
@@ -27,9 +25,6 @@ struct AssistantPanel: View {
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         }
         .id(family.family.id)
-        .presentationDetents([.medium, .large], selection: $detent)
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-        .presentationDragIndicator(.visible)
         .onChange(of: shell?.module.wrappedValue) { before, after in
             // The assistant's page came on screen: no panel beside it (as on the web).
             if after == .assistant, before != .assistant, sizeClass != .compact {

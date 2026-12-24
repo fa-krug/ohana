@@ -641,7 +641,7 @@ private struct AssistantPresentation: ViewModifier {
                 if floats, built || isPresented { AssistantFloatingPanel(isOpen: enabled && isPresented) }
             }
             .sheet(isPresented: sheet) {
-                AssistantPanel().errorBannerWhenCompact()
+                AssistantSheet().errorBannerWhenCompact()
             }
             // Here, not in the shell: what reads the state is drawn again when it changes, and the
             // shell holds every module's page.
@@ -654,6 +654,32 @@ private struct AssistantPresentation: ViewModifier {
                 try? await Task.sleep(for: .milliseconds(500))
                 if !Task.isCancelled { built = true }
             }
+    }
+}
+
+/// The assistant's sheet (iPhone, a narrow iPad): it starts to slide up empty, and the chat fades in
+/// while it moves. Built with the sheet, the chat held it back: after a tap nothing moved for a third
+/// of a second the first time.
+private struct AssistantSheet: View {
+    @State private var filled = false
+    /// Full height to type at once; half height keeps the page behind usable.
+    @State private var detent: PresentationDetent = .large
+
+    var body: some View {
+        ZStack {
+            Color.pageBackground.ignoresSafeArea()
+            if filled { AssistantPanel().transition(.opacity) }
+        }
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationDragIndicator(.visible)
+        .task {
+            // The frame that starts the sheet's slide first (the system moves it by itself from then
+            // on). Two waits: the first ends while the sheet is still being built.
+            try? await Task.sleep(for: .milliseconds(16))
+            try? await Task.sleep(for: .milliseconds(32))
+            withAnimation(.easeOut(duration: 0.15)) { filled = true }
+        }
     }
 }
 

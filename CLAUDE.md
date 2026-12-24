@@ -1078,7 +1078,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   banner at the page's bottom (the calendar's bar, the undo banners, Finance's toast) lifts it above
   itself with `.liftsAssistantButton()`) opening a panel floating over the page above it on iPad and the Mac
   (`AssistantFloatingPanel`, an overlay of the shell, 400 pt, below the page's toolbar: it never
-  resizes the page, opening only scales and fades it) and a `.sheet` on iPhone and a narrow iPad
+  resizes the page, opening only scales and fades it) and a `.sheet` on iPhone and a narrow iPad (`AssistantSheet`: it
+  slides up empty at once and the chat fades in on the way; built with it, the chat held up the slide)
   (`Module.notPages`; both presentations always attached, so a size class change doesn't rebuild the
   shell); the button counts as a viewer of the chat (`addViewer`), so a turn is followed
   to its end after the panel closes; and its own
