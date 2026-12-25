@@ -33,6 +33,8 @@ struct RecipeListView: View {
     @State private var deletes = MealsPendingDeletes.shared
     @State private var confirmDelete: RecipeSummary?
     @State private var cooking: MealsRecipeRef?
+    /// A recipe's page opens out of its card.
+    @Namespace private var cardZoom
 
     private var key: RecipeListModel.Query {
         .init(list: list, query: query.trimmingCharacters(in: .whitespaces), sort: sort, tags: tagFilter)
@@ -109,7 +111,7 @@ struct RecipeListView: View {
         }
         .alert("Delete recipe?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), presenting: confirmDelete) { recipe in
             Button("Delete", role: .destructive) {
-                withAnimation {
+                withAnimation(Motion.change) {
                     deletes.schedule(recipe.id, kind: .recipe, title: recipe.title, family: family,
                                      undoManager: undoManager)
                 }
@@ -137,8 +139,13 @@ struct RecipeListView: View {
         .padding(.top, 4)
     }
 
-    @ViewBuilder private var content: some View {
-        let visible = model.items.filter { !deletes.isHidden($0.id) }
+    /// Its first content fades in for the spinner (as `LoadStateView`'s does).
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 16) { shown }
+            .fadesInContent(loaded: model.loadedQuery != nil)
+    }
+
+    @ViewBuilder private var shown: some View {
         if let error = model.error, model.items.isEmpty {
             ContentUnavailableView {
                 Label("Couldn’t load", systemImage: "exclamationmark.triangle")
@@ -151,7 +158,16 @@ struct RecipeListView: View {
             .padding(.top, 40)
         } else if model.loadedQuery == nil {
             PageLoadingView().padding(.top, 80)
-        } else if visible.isEmpty && importCards.isEmpty {
+                .transition(.identity)
+        } else {
+            VStack(alignment: .leading, spacing: 16) { recipes }
+                .transition(.pageContent)
+        }
+    }
+
+    @ViewBuilder private var recipes: some View {
+        let visible = model.items.filter { !deletes.isHidden($0.id) && !deletes.deleted.contains($0.id) }
+        if visible.isEmpty && importCards.isEmpty {
             if !key.query.isEmpty {
                 ContentUnavailableView.search(text: key.query).padding(.top, 40)
             } else if !tagFilter.isEmpty {
@@ -194,10 +210,12 @@ struct RecipeListView: View {
                 ForEach(visible) { recipe in
                     NavigationLink {
                         MealsRecipeDetailView(recipeID: recipe.id).shellPageItems()
+                            .zooms(from: recipe.id, in: cardZoom)
                     } label: {
                         RecipeCard(recipe: recipe)
                     }
                     .buttonStyle(.plain)
+                    .zoomSource(id: recipe.id, in: cardZoom, cornerRadius: 22)
                     .contextMenu { menu(for: recipe) }
                     .onAppear {
                         if recipe.id == model.items.last?.id { Task { await model.loadMore(family.api) } }
@@ -510,11 +528,16 @@ final class RecipeListModel {
             try Task.checkCancellation()
             generation += 1
             var seen = Set<String>()
-            items = ([page] + rest).flatMap(\.items).filter { seen.insert($0.id).inserted }
-            totalCount = page.totalCount
-            loadedQuery = q
-            error = nil
-            saved = nil
+            let all = ([page] + rest).flatMap(\.items).filter { seen.insert($0.id).inserted }
+            // The same list again: cards added, removed or moved take their places. Another list,
+            // sort or search is simply there.
+            withAnimation(loadedQuery == q ? Motion.change : nil) {
+                items = all
+                totalCount = page.totalCount
+                loadedQuery = q
+                error = nil
+                saved = nil
+            }
         } catch is CancellationError {
             if let shown = saved, loadedQuery == q { saved = (shown.date, false) }
         } catch {

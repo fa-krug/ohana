@@ -98,7 +98,7 @@ struct FamilyBirthdayField: View {
     }
 
     var body: some View {
-        Toggle(title, isOn: hasBirthday.animation())
+        Toggle(title, isOn: hasBirthday.animation(Motion.change))
         if birthday != nil {
             DatePicker("Date", selection: date, in: ...Date(), displayedComponents: .date)
         }
@@ -179,7 +179,7 @@ struct FamilyPersonSheet: View {
             }
             if person == nil {
                 Section {
-                    Toggle("Create an invite link so they can sign in", isOn: $withInvite.animation())
+                    Toggle("Create an invite link so they can sign in", isOn: $withInvite.animation(Motion.change))
                     if withInvite {
                         FamilyRolePicker(title: "Joins as", role: $inviteRole)
                     }

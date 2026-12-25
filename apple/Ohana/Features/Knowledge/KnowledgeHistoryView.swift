@@ -11,7 +11,7 @@ struct KnowledgeHistoryView: View {
     @State private var restoring: FilesVersion?
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { list($0) }
+        LoadStateView(state: state, retry: load, keepsContent: true) { list($0) }
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .ohanaBackground(ModuleTint.knowledge)
             .navigationTitle("History")
@@ -112,7 +112,7 @@ struct KnowledgeHistoryView: View {
 
     private func load() async {
         guard let files = family.files, let node = document.nodeId else { return }
-        await LoadState.run($state) { try await files.history(of: node) }
+        await LoadState.run($state.animatingReloads()) { try await files.history(of: node) }
     }
 
     private func restore(_ version: FilesVersion) {

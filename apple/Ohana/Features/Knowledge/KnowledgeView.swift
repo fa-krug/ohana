@@ -259,7 +259,8 @@ private struct KnowledgeList: View {
             let merged = loaded.map { $0.refreshed(with: fresh, limit: limit) } ?? fresh
             // Polling (every 15 s while something waits): the same list isn't assigned again.
             if case let .loaded(shown) = state, shown == merged { return }
-            state = .loaded(merged)
+            // Rows trashed, renamed or new take their places; the first answer just shows.
+            withAnimation(loaded == nil ? nil : Motion.change) { state = .loaded(merged) }
         } catch {
             guard current == query, !Task.isCancelled, !(error is CancellationError) else { return }
             state = state.failing(error)
@@ -311,7 +312,8 @@ private struct KnowledgeList: View {
         VStack(spacing: 0) {
             if state.value != nil { KnowledgeConsentHint(consent: status?.aiConsent, width: Self.columnWidth) }
             if showsFilters, hasChips { filterBar }
-            LoadStateView(state: state, retry: { await refresh(full: true) }, content: { _ in content })
+            LoadStateView(state: state, retry: { await refresh(full: true) }, keepsContent: true,
+                          content: { _ in content })
         }
     }
 

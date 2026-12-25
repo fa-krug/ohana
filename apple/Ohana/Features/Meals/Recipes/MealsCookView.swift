@@ -108,7 +108,7 @@ private struct RecipeCookSession: View {
                 if hasBoth {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Change method", systemImage: "arrow.left.arrow.right") {
-                            withAnimation { started = false }
+                            withAnimation(Motion.change) { started = false }
                         }
                         .help("Back to servings and method")
                     }
@@ -146,7 +146,7 @@ private struct RecipeCookSession: View {
                         }
                         .font(.headline)
                     }
-                    .animation(.snappy, value: servings)
+                    .animation(Motion.change, value: servings)
                     if hasBoth {
                         Picker("Method", selection: Binding(get: { method ?? .manual }, set: { method = $0 })) {
                             ForEach(RecipeCookMethod.allCases) { Text($0.title).tag($0) }
@@ -182,7 +182,7 @@ private struct RecipeCookSession: View {
         if method == nil { method = recipe.detail.manualSteps.isEmpty ? .machine : .manual }
         let saved = UserDefaults.standard.object(forKey: progressKey) as? Int
         stepIndex = saved.flatMap { steps.indices.contains($0) ? $0 : nil } ?? 0
-        withAnimation { started = true }
+        withAnimation(Motion.change) { started = true }
     }
 
     /// The servings while cooking, in the toolbar: − count +.
@@ -198,7 +198,7 @@ private struct RecipeCookSession: View {
             Button { servings = min(50, servings + 1) } label: { Image(systemName: "plus").iconHitTarget() }
                 .accessibilityLabel("More servings")
         }
-        .animation(.snappy, value: servings)
+        .animation(Motion.change, value: servings)
     }
 
     /// The buttons' own space to hit is enough on iPhone and iPad.
@@ -337,7 +337,7 @@ private struct RecipeCookSession: View {
     // MARK: Timers
 
     private func startTimer(_ step: RecipeStep, index: Int, duration: Int, seconds: Int) {
-        withAnimation(.snappy) {
+        withAnimation(Motion.change) {
             _ = timers.start(source:"\(recipe.detail.id)/\(step.id)/\(duration)", recipeID: recipe.detail.id,
                              recipeTitle: recipe.detail.title, stepID: step.id,
                              stepLabel: String(localized: "Step \(index + 1)"), instruction: step.instruction,
@@ -359,12 +359,12 @@ private struct RecipeCookSession: View {
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .transition(.slides(from: .bottom, reduceMotion: reduceMotion))
+            .transition(.banner(edge: .bottom))
         }
     }
 
-    /// A finished timer's bell. On the Mac only a few times: a symbol effect without end keeps the
-    /// main thread busy there.
+    /// A finished timer's bell (still with Reduce Motion). On the Mac only a few times: a symbol
+    /// effect without end keeps the main thread busy there.
     private static var doneWiggle: SymbolEffectOptions {
         #if os(macOS)
         .repeat(.periodic(5))
@@ -402,7 +402,7 @@ private struct RecipeCookSession: View {
             .buttonStyle(.plain)
             .accessibilityHint("Shows the step")
             Button {
-                withAnimation(.snappy) { timers.remove(timer.id) }
+                withAnimation(Motion.change) { timers.remove(timer.id) }
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.secondary)
@@ -446,6 +446,10 @@ private struct RecipeCookSession: View {
             if stepIndex >= steps.count - 1 {
                 Button {
                     UserDefaults.standard.removeObject(forKey: progressKey)
+                    #if os(iOS)
+                    // Not `sensoryFeedback`: the view is gone before it would fire.
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    #endif
                     dismiss()
                 } label: {
                     Label("All done!", systemImage: "checkmark").frame(minWidth: 110)
@@ -471,7 +475,7 @@ private struct RecipeCookSession: View {
 
     /// Changes the step; the pages slide there, with Reduce Motion on they change at once.
     private func turn(_ change: () -> Void) {
-        withAnimation(reduceMotion ? nil : .snappy, change)
+        withAnimation(Motion.change, change)
     }
 
     private func go(_ delta: Int) {

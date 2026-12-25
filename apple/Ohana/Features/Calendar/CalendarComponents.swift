@@ -380,7 +380,7 @@ struct CalendarLegend: View {
                     .accessibilityLabel(Text("Clear highlight"))
                 }
             }
-            .animation(.snappy(duration: 0.2), value: highlight)
+            .animation(Motion.quick, value: highlight)
             .onKeyPress(.escape) { store.clearHighlight() ? .handled : .ignored }
         }
     }
@@ -510,7 +510,10 @@ struct CalendarCoveragePill: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
                     }
                 } else {
-                    Label { Text(CalendarText.plural("^[\(gaps.count) uncovered weekday](inflect: true)")) } icon: {
+                    Label {
+                        Text(CalendarText.plural("^[\(gaps.count) uncovered weekday](inflect: true)"))
+                            .contentTransition(.numericText())
+                    } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
                             .accessibilityHidden(true)
                     }
@@ -531,6 +534,7 @@ struct CalendarCoveragePill: View {
             .padding(.trailing, gaps.isEmpty ? 12 : 4)
             .padding(.vertical, 4)
             .background((gaps.isEmpty ? Color.green : Color.red).opacity(0.12), in: .capsule)
+            .animation(Motion.change, value: gaps.count)
             .help(gaps.isEmpty
                   ? String(localized: "All “\(names)” days in \(String(store.year)) are covered")
                   : String(localized: "\(CalendarText.weekdays(gaps.count)) with “\(names)” not covered yet"))
@@ -560,6 +564,8 @@ struct CalendarYearSwitcher: View {
             } label: {
                 Text(verbatim: String(store.year))
                     .font(.headline.monospacedDigit())
+                    .contentTransition(.numericText(value: Double(store.year)))
+                    .animation(Motion.change, value: store.year)
             }
             .menuIndicator(.hidden)
             .fixedSize()
@@ -578,10 +584,10 @@ struct CalendarYearSwitcher: View {
 /// change that can be undone (a deleted event).
 struct CalendarToast: View {
     let store: CalendarStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
+        // Around the `if`, so the toast's coming and going animates, and nothing but the toast.
+        ZStack {
             if let text = store.toast {
                 HStack(spacing: 12) {
                     Text(text).font(.callout)
@@ -596,9 +602,9 @@ struct CalendarToast: View {
                 .frame(minHeight: 44)
                 .glassEffect(.regular, in: .capsule)
                 .padding(.bottom, 8)
-                .transition(.slides(from: .bottom, reduceMotion: reduceMotion))
+                .transition(.banner(edge: .bottom))
             }
         }
-        .animation(.spring(duration: 0.3), value: store.toast)
+        .animation(Motion.banner, value: store.toast)
     }
 }

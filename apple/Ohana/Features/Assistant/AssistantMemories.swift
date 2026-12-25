@@ -307,7 +307,7 @@ struct AssistantMemoryOpRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if open {
-                Button { withAnimation(.snappy) { toggle() } } label: {
+                Button { withAnimation(Motion.change) { toggle() } } label: {
                     Image(systemName: picked ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(picked ? ModuleTint.assistant : .secondary)
                         .contentTransition(.symbolEffect(.replace.magic(fallback: .downUp.byLayer)))
@@ -376,7 +376,7 @@ struct AssistantMemoryOpRow: View {
         .font(.callout)
         .padding(.vertical, 4)
         .opacity(faded ? 0.6 : 1)
-        .animation(.snappy, value: open)
+        .animation(Motion.change, value: open)
     }
 
     private var actionTitle: Text {

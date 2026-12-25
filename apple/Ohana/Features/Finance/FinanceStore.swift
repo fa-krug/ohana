@@ -267,6 +267,9 @@ final class FinanceStore {
     private var insightsSeq = 0
     /// The period `insights` are for.
     private var insightsPeriod: FinancePeriod?
+    /// The insights shown are still those of the period before: dimmed and not to be tapped until
+    /// this period's are there. Taken away meanwhile, their cards went and came back a moment later.
+    var insightsOutdated: Bool { insights != nil && insightsPeriod != period }
     private var balancesSeq = 0
     private var categorizeQueue: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
@@ -584,14 +587,16 @@ final class FinanceStore {
         if period != insightsPeriod {
             let copy = await get.savedOffMain()
             guard seq == insightsSeq else { return }
-            insights = copy?.value
-            insightsPeriod = copy == nil ? nil : period
+            if let copy {
+                insights = copy.value
+                insightsPeriod = period
+            }
         }
         do {
             let fresh = try await get.fetch()
             guard seq == insightsSeq else { return }
             show(fresh, \.insights)
-            insightsPeriod = period
+            show(period, \.insightsPeriod)
         } catch {
             guard seq == insightsSeq, insightsPeriod != period else { return }
             insights = nil

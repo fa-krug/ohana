@@ -64,24 +64,28 @@ struct KnowledgeLoadingNote: ViewModifier {
     let cancel: () -> Void
 
     func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .bottom) {
-                if let text {
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
-                        text.font(.callout)
-                        Button("Cancel", action: cancel)
-                            .font(.callout.weight(.semibold))
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.bottom, 16)
-                    .liftsAssistantButton()
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        content.overlay(alignment: .bottom) { note }
+    }
+
+    /// The animation is the note's own, not the page's.
+    private var note: some View {
+        ZStack {
+            if let text {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    text.font(.callout)
+                    Button("Cancel", action: cancel)
+                        .font(.callout.weight(.semibold))
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.bottom, 16)
+                .liftsAssistantButton()
+                .transition(.banner(edge: .bottom))
             }
-            .animation(.spring(duration: 0.35), value: text != nil)
+        }
+        .animation(Motion.banner, value: text != nil)
     }
 }
 

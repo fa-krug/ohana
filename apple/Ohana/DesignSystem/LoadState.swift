@@ -116,6 +116,27 @@ extension LoadState where Value: Decodable {
     }
 }
 
+extension Binding {
+    /// The state as a page reloads it, its changes animated (`Motion.change`): rows added, removed or
+    /// moved by a change made here or elsewhere take their places instead of jumping there. The first
+    /// value isn't (the page fades in, `LoadStateView`), nor the server's answer taking the copy's
+    /// place unless `fromCopy`: editing starts then, and rows built differently for it would fade into
+    /// themselves. For short pages, not the finance lists.
+    func animatingReloads<T>(fromCopy: Bool = false) -> Binding where Value == LoadState<T> {
+        let base = self
+        return Binding {
+            base.wrappedValue
+        } set: { new in
+            let old = base.wrappedValue
+            if new.value != nil, old.value != nil, fromCopy || !old.isSaved {
+                withAnimation(Motion.change) { base.wrappedValue = new }
+            } else {
+                base.wrappedValue = new
+            }
+        }
+    }
+}
+
 /// Shows a `LoadState`: a spinner, the failure with a retry, or the content — the copy on the
 /// device just like the server's, loaded again when the connection comes back.
 struct LoadStateView<Value, Content: View>: View {
@@ -128,9 +149,15 @@ struct LoadStateView<Value, Content: View>: View {
     @ViewBuilder var content: (Value) -> Content
 
     var body: some View {
+        // The content fades in for its spinner; the server's answer taking the copy's place doesn't.
+        shown.fadesInContent(loaded: state.value != nil)
+    }
+
+    @ViewBuilder private var shown: some View {
         if keepsContent, let value = state.value {
             content(value)
                 .reloadsWhenReconnected(stale: state.isStale, retry)
+                .transition(.pageContent)
         } else {
             phases
         }
@@ -140,6 +167,7 @@ struct LoadStateView<Value, Content: View>: View {
         switch state {
         case .idle, .loading:
             PageLoadingView()
+                .transition(.identity)
         case let .failed(message):
             ContentUnavailableView {
                 Label("Couldn’t load", systemImage: "exclamationmark.triangle")
@@ -153,9 +181,11 @@ struct LoadStateView<Value, Content: View>: View {
             }
         case let .loaded(value):
             content(value)
+                .transition(.pageContent)
         case let .saved(value, _, _):
             content(value)
                 .reloadsWhenReconnected(stale: state.isStale, retry)
+                .transition(.pageContent)
         }
     }
 }
@@ -181,7 +211,7 @@ struct PageLoadingView: View {
             .task {
                 try? await Task.sleep(for: Self.delay)
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeIn(duration: 0.2)) { shown = true }
+                withAnimation(Motion.fade) { shown = true }
             }
     }
 }
@@ -269,10 +299,17 @@ func perform(_ action: @escaping () async throws -> Void) {
 struct ErrorBannerOverlay: ViewModifier {
     @State private var banner = ErrorBanner.shared
     @State private var host = UUID()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .top) {
+        content.overlay(alignment: .top) { shown }
+            .onAppear { banner.appeared(host) }
+            .onDisappear { banner.disappeared(host) }
+    }
+
+    /// The animation is the banner's own: around the content it also animated whatever the page
+    /// changed along with an error.
+    private var shown: some View {
+        ZStack(alignment: .top) {
             if let message = banner.message, banner.isFront(host) {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.circle.fill")
@@ -293,12 +330,10 @@ struct ErrorBannerOverlay: ViewModifier {
                 #endif
                 .glassEffect(.regular.tint(Color.red.opacity(0.15)), in: .capsule)
                 .padding(.top, 8)
-                .transition(.slides(from: .top, reduceMotion: reduceMotion))
+                .transition(.banner(edge: .top))
             }
         }
-        .animation(.spring(duration: 0.35), value: banner.message)
-        .onAppear { banner.appeared(host) }
-        .onDisappear { banner.disappeared(host) }
+        .animation(Motion.banner, value: banner.message)
     }
 }
 

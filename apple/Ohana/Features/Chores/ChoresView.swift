@@ -62,21 +62,22 @@ struct ChoresView: View {
                 ChoreEditorHost(target: target, filter: filter, day: shown)
             }
             .alert(deleteTitle, isPresented: deletingShown, presenting: deleting) { item in
-                Button("Delete", role: .destructive) { store.delete(item.choreId) }
+                Button("Delete", role: .destructive) { withAnimation(Motion.change) { store.delete(item.choreId) } }
                 Button("Cancel", role: .cancel) {}
             }
     }
 
     /// The page with its bars.
     private var screen: some View {
-        Group {
+        ZStack {
             if let page = store.page {
                 // Another day slides in from the side it lies on.
                 ZStack {
                     content(page)
                         .id(shown)
-                        .transition(.push(from: steppedForward ? .trailing : .leading))
+                        .transition(.step(forward: steppedForward))
                 }
+                .transition(.pageContent)
             } else if case let .failed(message) = store.phase {
                 ContentUnavailableView {
                     Label("Couldn’t load", systemImage: "exclamationmark.triangle")
@@ -88,8 +89,10 @@ struct ChoresView: View {
                 }
             } else {
                 PageLoadingView()
+                    .transition(.identity)
             }
         }
+        .animation(Motion.fade, value: store.page != nil)
         .ohanaBackground(ModuleTint.chores)
         .navigationTitle("Chores")
         #if os(iOS)
@@ -151,7 +154,7 @@ struct ChoresView: View {
     private func go(to day: Day) {
         guard day != shown else { return }
         steppedForward = day > shown
-        withAnimation(.snappy) { shown = day }
+        withAnimation(Motion.step) { shown = day }
     }
 
     /// Floats over the list (a `safeAreaBar`): glass, its buttons blending in one container.
@@ -165,6 +168,7 @@ struct ChoresView: View {
                 Button { pickingDay = true } label: {
                     Text(ChoreText.dayName(shown, today: today))
                         .font(.headline)
+                        .contentTransition(.opacity)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
@@ -203,8 +207,10 @@ struct ChoresView: View {
         }
         ToolbarItem {
             Menu {
-                Picker("Whose chores", selection: $filter) { ChoreFilterChoices(people: store.page?.people ?? [], me: store.me) }
-                    .pickerStyle(.inline)
+                Picker("Whose chores", selection: $filter.animation(Motion.change)) {
+                    ChoreFilterChoices(people: store.page?.people ?? [], me: store.me)
+                }
+                .pickerStyle(.inline)
                 Divider()
                 Button("All Chores", systemImage: "list.bullet") { showAll = true }
                 Button("Chore Settings", systemImage: "gearshape") { family.open(.settings(.chores)) }
@@ -218,8 +224,10 @@ struct ChoresView: View {
     /// The Chores menu (Mac menu bar, the iPad's ⌘-hold list).
     @ViewBuilder
     private var moduleMenu: some View {
-        Picker("Whose Chores", selection: $filter) { ChoreFilterChoices(people: store.page?.people ?? [], me: store.me) }
-            .pickerStyle(.inline)
+        Picker("Whose Chores", selection: $filter.animation(Motion.change)) {
+            ChoreFilterChoices(people: store.page?.people ?? [], me: store.me)
+        }
+        .pickerStyle(.inline)
         Divider()
         Button("Previous Day") { go(to: shown.adding(days: -1)) }
         Button("Next Day") { go(to: shown.adding(days: 1)) }
@@ -250,7 +258,7 @@ struct ChoresView: View {
                     Label("Nothing to do", systemImage: "checkmark.circle")
                 } actions: {
                     if filter != .everyone {
-                        Button("Show Everyone’s") { filter = .everyone }
+                        Button("Show Everyone’s") { withAnimation(Motion.change) { filter = .everyone } }
                             .buttonStyle(.bordered)
                     }
                 }
@@ -286,10 +294,10 @@ struct ChoresView: View {
             .task(id: highlighted) {
                 guard let id = highlighted else { return }
                 if let item = (overdue + parts.flatMap(\.items)).first(where: { $0.choreId == id }) {
-                    withAnimation { proxy.scrollTo(item.id, anchor: .center) }
+                    withAnimation(Motion.scroll) { proxy.scrollTo(item.id, anchor: .center) }
                 }
                 try? await Task.sleep(for: .seconds(3))
-                withAnimation { highlighted = nil }
+                withAnimation(Motion.fade) { highlighted = nil }
             }
         }
     }
@@ -303,11 +311,11 @@ struct ChoresView: View {
             .contextMenu {
                 if canTick {
                     Button(item.done ? "Not Done" : "Done", systemImage: item.done ? "circle" : "checkmark.circle") {
-                        withAnimation(.snappy) { store.toggleDone(item) }
+                        withAnimation(Motion.change) { store.toggleDone(item) }
                     }
                 }
                 Button(item.subscribed ? "Don’t Notify Me" : "Notify Me", systemImage: item.subscribed ? "bell.slash" : "bell") {
-                    withAnimation(.snappy) { store.subscribe(item.choreId, !item.subscribed) }
+                    withAnimation(Motion.change) { store.subscribe(item.choreId, !item.subscribed) }
                 }
                 Button(canEdit ? "Edit" : "Show", systemImage: canEdit ? "pencil" : "info.circle") { open(item.choreId) }
                 if canEdit {
@@ -325,12 +333,12 @@ struct ChoresView: View {
             .swipeActions(edge: .leading) {
                 if canTick {
                     Button(item.done ? "Not Done" : "Done", systemImage: item.done ? "arrow.uturn.backward" : "checkmark") {
-                        withAnimation(.snappy) { store.toggleDone(item) }
+                        withAnimation(Motion.change) { store.toggleDone(item) }
                     }
                     .tint(.green)
                 }
                 Button(item.subscribed ? "Don’t Notify Me" : "Notify Me", systemImage: item.subscribed ? "bell.slash" : "bell") {
-                    withAnimation(.snappy) { store.subscribe(item.choreId, !item.subscribed) }
+                    withAnimation(Motion.change) { store.subscribe(item.choreId, !item.subscribed) }
                 }
                 .tint(ModuleTint.chores)
             }
@@ -445,7 +453,7 @@ struct ChoreItemRow: View {
     private var tickButton: some View {
         Button {
             if !item.done { ticked += 1 }
-            withAnimation(.snappy) { tick() }
+            withAnimation(Motion.change) { tick() }
         } label: {
             Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
                 .font(.title3)

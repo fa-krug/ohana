@@ -77,6 +77,10 @@ final class CalendarStore {
     private(set) var isViewer: Bool
     /// What's shown is the copy on the device, not the server's latest; nil once it answered.
     private(set) var savedCopy: SavedCopy?
+    /// The year changed and nothing of the new one is there yet, neither its copy nor the server's
+    /// answer: the grids fade meanwhile (`calendarYearFade`). Never while a year shown is loaded
+    /// again (polling), and over once the load ended, however it did.
+    private(set) var yearLoading = false
 
     private(set) var selection: Set<Day> = []
     private(set) var anchor: Day?
@@ -426,6 +430,7 @@ final class CalendarStore {
         update(\.holidays, state.holidays)
         if let members = state.members { update(\.members, members) }
         update(\.phase, .loaded)
+        update(\.yearLoading, false)
     }
 
     private func updateReadOnly() {
@@ -958,9 +963,16 @@ final class CalendarStore {
         holidays = [:]
         // The new year shows its own copy on the device, if it has one, or nothing until loaded.
         savedCopy = nil
+        // Back in the year shown before the other one arrived: its copy is read again too.
+        shownYear = nil
         lastAnswer = nil
         updateReadOnly()
-        Task { await load() }
+        yearLoading = true
+        Task {
+            await load()
+            // Nothing came (offline, a failure): the empty year shows as it is.
+            if year == y { update(\.yearLoading, false) }
+        }
     }
 
     /// The year to copy types from when this one has none: the closest earlier, else later.

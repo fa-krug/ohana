@@ -13,7 +13,7 @@ struct AssistantMemoryView: View {
     private var canEdit: Bool { family.canEdit && !state.isSaved }
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { list in
+        LoadStateView(state: state, retry: load, keepsContent: true) { list in
             content(list)
         }
         .ohanaBackground(ModuleTint.assistant)
@@ -91,14 +91,14 @@ struct AssistantMemoryView: View {
     }
 
     private func load() async {
-        await LoadState.run($state, AssistantMemories.request(family.api))
+        await LoadState.run($state.animatingReloads(), AssistantMemories.request(family.api))
     }
 
     /// Gone from the list at once; back with the server's list if the server refuses.
     private func delete(_ memory: AssistantMemory) {
         if case var .loaded(list) = state {
             list.memories.removeAll { $0.id == memory.id }
-            withAnimation { state = .loaded(list) }
+            withAnimation(Motion.change) { state = .loaded(list) }
         }
         Task {
             do {

@@ -13,7 +13,9 @@ typealias PlatformImage = NSImage
 /// `maxPixelSize` on its long side (a small one is asked for
 /// small: `RemoteImageStore.sizes`), kept in memory for the session and its file on the device
 /// (`RemoteImageStore`: the paths name a version, so a kept file never goes stale). One already
-/// in memory shows at once, without its placeholder first.
+/// in memory shows at once, without its placeholder first; another size of the same photo in memory
+/// stands in until the right one is there (a recipe's page opened from its card). One that has to be
+/// read or loaded fades in.
 struct RemoteImage<Placeholder: View>: View {
     @Environment(AppModel.self) private var app
     let path: String?
@@ -24,12 +26,16 @@ struct RemoteImage<Placeholder: View>: View {
 
     var body: some View {
         let key = key
-        let image = key.flatMap { key in loaded?.key == key ? loaded?.image : RemoteImageStore.memory(key) }
+        let image = key.flatMap { key in
+            loaded?.key == key ? loaded?.image : RemoteImageStore.memory(key) ?? standIn
+        }
         Group {
             if let image {
                 Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: contentMode)
+                    .transition(.opacity)
             } else {
                 placeholder
+                    .transition(.opacity)
             }
         }
         .task(id: key) { await load(key) }
@@ -38,6 +44,17 @@ struct RemoteImage<Placeholder: View>: View {
     private var key: String? {
         guard let path, let client = app.client else { return nil }
         return RemoteImageStore.key(client.baseURL, path, maxPixelSize)
+    }
+
+    /// Another size of the photo that is in memory already.
+    private var standIn: CGImage? {
+        guard let path, let client = app.client else { return nil }
+        return RemoteImageStore.standIn(client.baseURL, path, for: maxPixelSize)
+    }
+
+    /// What was read or loaded shows: faded in over the placeholder.
+    private func show(_ image: CGImage, _ key: String) {
+        withAnimation(Motion.fade) { loaded = (key, image) }
     }
 
     private func load(_ key: String?) async {
@@ -50,7 +67,7 @@ struct RemoteImage<Placeholder: View>: View {
         for file in files.compactMap(\.self) {
             guard let image = await RemoteImageStore.decode(file: file, maxPixelSize: maxPixelSize) else { continue }
             RemoteImageStore.remember(image, key)
-            loaded = (key, image.cgImage)
+            show(image.cgImage, key)
             return
         }
         let request = client.request(.get, path, query: ["size": size.map(String.init)])
@@ -58,7 +75,7 @@ struct RemoteImage<Placeholder: View>: View {
               let image = await RemoteImageStore.decode(data, keepingAt: file, maxPixelSize: maxPixelSize),
               !Task.isCancelled else { return }
         RemoteImageStore.remember(image, key)
-        loaded = (key, image.cgImage)
+        show(image.cgImage, key)
     }
 }
 
@@ -106,6 +123,12 @@ nonisolated enum RemoteImageStore {
 
     static func memory(_ key: String) -> CGImage? {
         cache.object(forKey: key as NSString)?.image
+    }
+
+    /// The same photo in memory at another size the app shows it in, the largest first.
+    static func standIn(_ server: URL, _ path: String, for size: Int) -> CGImage? {
+        ([fullSize] + sizes.reversed()).lazy.filter { $0 != size }
+            .compactMap { memory(key(server, path, $0)) }.first
     }
 
     static func remember(_ image: Decoded, _ key: String) {

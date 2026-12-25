@@ -461,9 +461,9 @@ private struct AssistantSettingsForm: View {
         do {
             let r = try await family.api.send(.post, "/ai/test", body: Empty(), as: AssistantTestResult.self)
             let reply = r.reply.isEmpty ? "…" : r.reply
-            withAnimation(.snappy) { test = (true, String(localized: "\(r.model) answered: \(reply)")) }
+            withAnimation(Motion.change) { test = (true, String(localized: "\(r.model) answered: \(reply)")) }
         } catch {
-            withAnimation(.snappy) { test = (false, error.localizedDescription) }
+            withAnimation(Motion.change) { test = (false, error.localizedDescription) }
         }
     }
 

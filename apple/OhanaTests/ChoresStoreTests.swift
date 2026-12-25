@@ -335,6 +335,27 @@ struct ChoresStoreTests {
         #expect(await until { !first.pending })
     }
 
+    /// Ticked off here, an item stays a moment where only open ones show; opened again it's just open.
+    @Test func aTickedItemLingers() async throws {
+        ChoresStubProtocol.reset()
+        ChoresStubProtocol.offline = true
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try await store(directory)
+        let id = store.save(ChoreInput(title: "Bulbs", day: today.adding(days: -1)))
+        let late = try #require(store.overdue(today: today).first { $0.choreId == id })
+        store.toggleDone(late)
+        let ticked = store.overdue(today: today).first { $0.choreId == id }
+        #expect(ticked?.done == true && store.justDone == [late.id])
+        // Changed one's mind: open again, and it stays.
+        store.toggleDone(try #require(ticked))
+        #expect(store.justDone.isEmpty)
+        #expect(store.overdue(today: today).first { $0.choreId == id }?.done == false)
+        store.toggleDone(late)
+        #expect(await until { store.justDone.isEmpty })
+        #expect(!store.overdue(today: today).contains { $0.choreId == id })
+    }
+
     @Test func aRefusalDropsTheChangeAndLoadsAgain() async throws {
         ChoresStubProtocol.reset()
         ChoresStubProtocol.writeStatus = 400

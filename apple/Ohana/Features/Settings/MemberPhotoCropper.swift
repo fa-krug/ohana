@@ -479,13 +479,13 @@ struct MemberPhotoCropper: View {
         let z = geometry.clampZoom(zoom * factor)
         let o = MemberPhotoCropGeometry.zoomed(offset, from: zoom, to: z, anchor: anchor)
         let apply = { (zoom, offset) = (z, geometry.clamp(o, zoom: z, viewport: 1)) }
-        if animated { withAnimation(.snappy, apply) } else { apply() }
+        if animated { withAnimation(Motion.change, apply) } else { apply() }
     }
 
     private func move(by delta: CGSize, animated: Bool = true) {
         let o = CGSize(width: offset.width + delta.width, height: offset.height + delta.height)
         let apply = { offset = geometry.clamp(o, zoom: zoom, viewport: 1) }
-        if animated { withAnimation(.snappy, apply) } else { apply() }
+        if animated { withAnimation(Motion.change, apply) } else { apply() }
     }
 
     // MARK: Scrolling (Mac)

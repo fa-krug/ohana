@@ -46,7 +46,7 @@ struct OverviewView: View {
                         }
                     }
                     if !OverviewCardKind.hidden(in: hidden).isEmpty {
-                        Button("Show All Cards", systemImage: "eye") { hidden = "" }
+                        Button("Show All Cards", systemImage: "eye") { withAnimation(Motion.change) { hidden = "" } }
                     }
                 } label: {
                     Label("Cards", systemImage: "rectangle.grid.2x2")
@@ -65,12 +65,15 @@ struct OverviewView: View {
     }
 
     private func load() async {
-        await LoadState.run($state, Self.request(family.api))
+        // Nothing is edited here: the answer replacing a copy moves the cards smoothly too.
+        await LoadState.run($state.animatingReloads(fromCopy: true), Self.request(family.api))
     }
 
     private func shows(_ kind: OverviewCardKind) -> Binding<Bool> {
         Binding(get: { !OverviewCardKind.hidden(in: hidden).contains(kind) },
-                set: { hidden = OverviewCardKind.setting(kind, hidden: !$0, in: hidden) })
+                set: { show in
+                    withAnimation(Motion.change) { hidden = OverviewCardKind.setting(kind, hidden: !show, in: hidden) }
+                })
     }
 
     /// The overview's GET (the prefetch asks the same): filed without `today`, so yesterday's
@@ -105,7 +108,7 @@ private struct OverviewGrid: View {
             ContentUnavailableView {
                 Label("All cards are hidden", systemImage: "rectangle.grid.2x2")
             } actions: {
-                Button("Show All Cards") { hidden = "" }
+                Button("Show All Cards") { withAnimation(Motion.change) { hidden = "" } }
             }
         } else {
             OverviewColumns {
@@ -311,7 +314,7 @@ private struct OverviewCard<Content: View>: View {
         #endif
         .contextMenu {
             Button("Hide Card", systemImage: "eye.slash") {
-                withAnimation(.snappy) { hidden = OverviewCardKind.setting(kind, hidden: true, in: hidden) }
+                withAnimation(Motion.change) { hidden = OverviewCardKind.setting(kind, hidden: true, in: hidden) }
             }
         }
     }
@@ -526,7 +529,7 @@ private struct OverviewChoresCard: View {
         if let page = store.page {
             let todays = store.items(on: today)
             let overdue = store.overdue(today: today)
-            let open = ChoreParts.items(todays).flatMap(\.items).filter { !$0.done }
+            let open = ChoreParts.items(todays).flatMap(\.items).filter { !$0.done || store.justDone.contains($0.id) }
             let rows = overdue.map { Row(item: $0, overdue: true) } + open.map { Row(item: $0, overdue: false) }
             if rows.isEmpty {
                 let message: LocalizedStringKey = page.chores.isEmpty ? "No chores yet"

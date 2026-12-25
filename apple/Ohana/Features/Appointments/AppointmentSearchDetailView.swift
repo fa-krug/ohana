@@ -22,7 +22,7 @@ struct AppointmentSearchDetailView: View {
     private var canEdit: Bool { family.canEdit && !state.isSaved }
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { detail in
+        LoadStateView(state: state, retry: load, keepsContent: true) { detail in
             content(detail)
         }
         .ohanaBackground(ModuleTint.appointments)
@@ -65,7 +65,8 @@ struct AppointmentSearchDetailView: View {
 
     private func load() async {
         guard !deleted else { return }
-        await LoadState.run($state.keepingEqualAnswers(), family.api.cached("/appointments/searches/\(searchID)"))
+        await LoadState.run($state.animatingReloads().keepingEqualAnswers(),
+                            family.api.cached("/appointments/searches/\(searchID)"))
     }
 
     /// The Appointments menu (editors): Run Now ⌘R, Edit ⌘E, pause, Delete ⌘⌫.
@@ -274,7 +275,7 @@ struct AppointmentHistoryView: View {
     @State private var state: LoadState<[AppointmentRunWithResults]> = .idle
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { runs in
+        LoadStateView(state: state, retry: load, keepsContent: true) { runs in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if runs.isEmpty {
@@ -297,8 +298,9 @@ struct AppointmentHistoryView: View {
     }
 
     private func load() async {
-        await LoadState.run($state.keepingEqualAnswers(), family.api.cached("/appointments/searches/\(searchID)/runs",
-                                                      as: AppointmentRunsResponse.self)) { $0.runs }
+        await LoadState.run($state.animatingReloads().keepingEqualAnswers(),
+                            family.api.cached("/appointments/searches/\(searchID)/runs",
+                                              as: AppointmentRunsResponse.self)) { $0.runs }
     }
 
     private func runCard(_ item: AppointmentRunWithResults) -> some View {

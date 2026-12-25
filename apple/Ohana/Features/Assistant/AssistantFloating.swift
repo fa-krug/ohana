@@ -41,12 +41,16 @@ struct AssistantFloatingButton: View {
                 .foregroundStyle(isOpen ? Color.primary : Color.white)
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .overlay(alignment: .topTrailing) {
-                    if running, !isOpen {
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 8, height: 8)
-                            .offset(x: 5, y: -3)
+                    ZStack {
+                        if running, !isOpen {
+                            Circle()
+                                .fill(.white)
+                                .frame(width: 8, height: 8)
+                                .offset(x: 5, y: -3)
+                                .transition(.opacity)
+                        }
                     }
+                    .animation(Motion.fade, value: running)
                 }
                 .frame(width: AssistantFloating.buttonSize, height: AssistantFloating.buttonSize)
                 // In the assistant's color, so it stands out on any page (a glass tint hardly shows
@@ -98,13 +102,18 @@ private struct AssistantFloatingButtonHost: ViewModifier {
         content
             .environment(\.assistantButtonLift, $lift)
             .overlay(alignment: .bottomTrailing) {
-                if shown {
-                    AssistantFloatingButton(isOpen: $isOpen)
-                        .padding([.top, .horizontal], AssistantFloating.margin)
-                        .padding(.bottom, bottom)
-                        .animation(.snappy, value: bottom)
-                        .transition(.opacity)
+                // Around the `if`: on the button itself the animation came and went with it, and the
+                // button popped out and in with the keyboard.
+                ZStack {
+                    if shown {
+                        AssistantFloatingButton(isOpen: $isOpen)
+                            .padding([.top, .horizontal], AssistantFloating.margin)
+                            .padding(.bottom, bottom)
+                            .animation(Motion.change, value: bottom)
+                            .transition(.opacity)
+                    }
                 }
+                .animation(Motion.fade, value: shown)
             }
             #if os(iOS)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in

@@ -71,7 +71,7 @@ struct FinanceTransferSheet: View {
         func account(_ t: FinanceTransaction) -> String { store.account(t.accountId)?.name ?? String(localized: "Without account") }
         let title = [pair.out.payee, pair.out.description, pair.incoming.payee, pair.incoming.description].first { !$0.isEmpty } ?? "—"
         return Button {
-            withAnimation(.snappy) {
+            withAnimation(Motion.change) {
                 if on { checked.remove(pair.id) } else { checked.insert(pair.id) }
             }
         } label: {

@@ -35,6 +35,8 @@ struct MealPlanView: View {
     @State private var confirmRenew: MealPlanIteration?
     @State private var undo: MealPlanUndo?
     @State private var working = false
+    /// Counts the drops a day took, for the haptic.
+    @State private var drops = 0
     @State private var showsShopping = false
     @State private var reminders = ShoppingReminders.shared
 
@@ -118,18 +120,23 @@ struct MealPlanView: View {
         }
         .cookPresentation($cooking)
         .overlay(alignment: .bottom) {
-            if let undo {
-                MealPlanUndoBar(undo: undo) { take(undo) } dismiss: { expire(undo) }
-                    .padding(.bottom, 12)
-                    .liftsAssistantButton()
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            // The animation is the bar's own, not the plan's.
+            ZStack(alignment: .bottom) {
+                if let undo {
+                    MealPlanUndoBar(undo: undo) { take(undo) } dismiss: { expire(undo) }
+                        .padding(.bottom, 12)
+                        .liftsAssistantButton()
+                        .transition(.banner(edge: .bottom))
+                }
             }
+            .animation(Motion.banner, value: undo?.id)
         }
-        .animation(.spring(duration: 0.35), value: undo?.id)
+        .sensoryFeedback(.success, trigger: drops)
     }
 
     private func load() async {
-        await LoadState.run($state, Self.request(family.api))
+        // A changed meal fades into the new one.
+        await LoadState.run($state.animatingReloads(), Self.request(family.api))
     }
 
     /// What the recipe column's loading waits on.
@@ -169,10 +176,10 @@ struct MealPlanView: View {
                     .contentCard(padding: 12)
                     .frame(minWidth: 0, maxWidth: 320, maxHeight: .infinity)
                     .padding([.vertical, .trailing])
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .transition(.banner(edge: .trailing))
                 }
             }
-            .animation(.snappy, value: showsRecipes)
+            .animation(Motion.change, value: showsRecipes)
         } else {
             ContentUnavailableView {
                 Label("No meal plan yet", systemImage: "calendar.badge.plus")
@@ -222,7 +229,8 @@ struct MealPlanView: View {
                 }
             }
             .padding()
-            .padding(.bottom, undo == nil ? 0 : 60)
+            // Room to scroll the last day above the undo bar; only the padding animates.
+            .animation(Motion.change) { $0.padding(.bottom, undo == nil ? 0 : 60) }
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
@@ -346,6 +354,7 @@ struct MealPlanView: View {
                 try await family.api.send(.post, "/meals/plan/entries/\(entryID)/move", body: MealPlanMoveInput(date: date))
             }
         }
+        drops += 1
         return true
     }
 
@@ -435,7 +444,7 @@ struct MealPlanIterationCard: View {
     private var header: some View {
         HStack {
             Button {
-                withAnimation(.snappy) { expanded = !isExpanded }
+                withAnimation(Motion.change) { expanded = !isExpanded }
             } label: {
                 HStack(spacing: 6) {
                     Text(verbatim: "\(iteration.startDate.formatted()) – \(iteration.endDate.formatted())")
@@ -515,13 +524,17 @@ struct MealPlanDayRowView: View {
                     .foregroundStyle(.secondary)
             } else if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) { label(Text("Lunch")); lunch }
+                    VStack(alignment: .leading, spacing: 2) {
+                        label(Text("Lunch"))
+                        ZStack(alignment: .leading) { lunch }
+                    }
                     VStack(alignment: .leading, spacing: 2) { label(Text("Dinner")); dinner }
                 }
                 .font(.subheadline)
             } else {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 8) {
-                    GridRow { label(Text("Lunch")); lunch }
+                    // In a `ZStack` a meal added or removed fades over what was there.
+                    GridRow { label(Text("Lunch")); ZStack(alignment: .leadingFirstTextBaseline) { lunch } }
                     GridRow { label(Text("Dinner")); dinner }
                 }
                 .font(.subheadline)
@@ -536,14 +549,16 @@ struct MealPlanDayRowView: View {
         }
         .background {
             // Reaches past the row's edges where it has no padding of its own.
-            if targeted {
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(ModuleTint.meals.opacity(0.14))
-                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(ModuleTint.meals, lineWidth: 2) }
-                    .padding(.horizontal, isToday ? 0 : -8)
+            ZStack {
+                if targeted {
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(ModuleTint.meals.opacity(0.14))
+                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(ModuleTint.meals, lineWidth: 2) }
+                        .padding(.horizontal, isToday ? 0 : -8)
+                }
             }
+            .animation(Motion.quick, value: targeted)
         }
-        .animation(.snappy(duration: 0.15), value: targeted)
         .contentShape(.rect)
         .mealDropDestination(enabled: canEdit, action: onDrop) { targeted = $0 }
     }
@@ -569,6 +584,8 @@ struct MealPlanDayRowView: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    // Another meal on the day (swapped, dropped, undone) cross-fades.
+                    .contentTransition(.opacity)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)

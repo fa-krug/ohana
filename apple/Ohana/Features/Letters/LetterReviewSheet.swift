@@ -535,7 +535,7 @@ struct LetterFoundRow: View {
                     .transition(.symbolEffect(.appear))
                     .accessibilityLabel(Text("Added"))
             } else {
-                Button { withAnimation(.snappy) { toggle() } } label: {
+                Button { withAnimation(Motion.change) { toggle() } } label: {
                     Image(systemName: item.picked ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(item.picked ? Color.accentColor : .secondary)
                         .imageScale(.large)
@@ -590,7 +590,7 @@ struct LetterFoundRow: View {
             .accessibilityHint(item.added ? Text("Added") : Text("Edits it"))
         }
         .opacity(item.picked || item.added ? 1 : 0.6)
-        .animation(.snappy, value: item.added)
+        .animation(Motion.change, value: item.added)
         .padding(.vertical, 2)
     }
 }

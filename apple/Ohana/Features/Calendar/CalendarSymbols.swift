@@ -179,7 +179,7 @@ struct CalendarSymbolGrid: View {
             }
         }
         .padding(.vertical, 4)
-        .animation(.snappy, value: suggested)
+        .animation(Motion.change, value: suggested)
     }
 
     private func cell(_ name: String, label: String, systemImage: String) -> some View {

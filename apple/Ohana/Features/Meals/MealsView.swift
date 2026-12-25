@@ -136,7 +136,6 @@ struct MealsView: View {
         .navigationBarTitleDisplayMode(sizeClass == .compact ? .inline : .automatic)
         #endif
         .overlay(alignment: .bottom) { MealsUndoBanner() }
-        .animation(.spring(duration: 0.35), value: MealsPendingDeletes.shared.latest)
         .environment(\.mealsOnScreen, onScreen && pageVisible)
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
@@ -248,12 +247,16 @@ struct MealsSegmentPicker: View {
 
 extension View {
     /// Cooking a recipe, wherever it starts: full screen on iPhone and iPad (the screen stays
-    /// awake meanwhile), a large sheet on the Mac. The cook view's Close ends it.
-    func cookPresentation(_ recipe: Binding<MealsRecipeRef?>) -> some View {
+    /// awake meanwhile), a large sheet on the Mac. The cook view's Close ends it. With `source` it
+    /// zooms out of the view there marked `zoomSource(id:)` with the recipe's id.
+    func cookPresentation(_ recipe: Binding<MealsRecipeRef?>, from source: Namespace.ID? = nil) -> some View {
         #if os(iOS)
         fullScreenCover(item: recipe) { ref in
             NavigationStack { MealsCookView(recipeID: ref.recipeID, servings: ref.servings) }
                 .errorBanner()
+                // The zoom brings a swipe down that closes it: not with wet hands, mid-recipe.
+                .interactiveDismissDisabled()
+                .zooms(from: ref.recipeID, in: source)
         }
         #else
         sheet(item: recipe) { ref in
@@ -261,6 +264,35 @@ extension View {
                 .frame(minWidth: 640, idealWidth: 900, minHeight: 560, idealHeight: 760)
                 .errorBanner()
         }
+        #endif
+    }
+}
+
+extension View {
+    /// Where a page or cover opened with `zooms(from:in:)` grows out of and shrinks back into, with
+    /// its corners. Nothing on the Mac, which has no such transition.
+    func zoomSource(id: String, in namespace: Namespace.ID, cornerRadius: CGFloat) -> some View {
+        #if os(iOS)
+        matchedTransitionSource(id: id, in: namespace) {
+            $0.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// Opens out of the `zoomSource` with this id; the usual push or cover without a namespace, with
+    /// Reduce Motion and on the Mac.
+    @ViewBuilder
+    func zooms(from id: String, in namespace: Namespace.ID?) -> some View {
+        #if os(iOS)
+        if let namespace, !Motion.isReduced {
+            navigationTransition(.zoom(sourceID: id, in: namespace))
+        } else {
+            self
+        }
+        #else
+        self
         #endif
     }
 }

@@ -9,7 +9,7 @@ struct AdminFamiliesView: View {
     @State private var creating = false
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { families in
+        LoadStateView(state: state, retry: load, keepsContent: true) { families in
             Form {
                 Section {
                     let shown = AdminRules.filter(families, query)
