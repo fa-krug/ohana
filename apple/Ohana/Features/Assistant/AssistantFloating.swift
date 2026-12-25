@@ -33,6 +33,7 @@ struct AssistantFloatingButton: View {
         let store = AssistantChatStore.shared(for: family.api)
         let running = store.turnRunning
         Button {
+            if !isOpen { store.leaveQuietChat() }
             isOpen.toggle()
         } label: {
             Image(systemName: isOpen ? "xmark" : "sparkles")

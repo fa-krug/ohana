@@ -20,7 +20,7 @@ struct AppointmentsView: View {
         // The scroll view from the start, the spinner inside it: swapped in once loaded, it took the
         // large title along a moment later, which collapsed.
         ScrollView {
-            LoadStateView(state: state, retry: load) { overview in
+            LoadStateView(state: state, retry: load, keepsContent: true) { overview in
                 content(overview)
             }
             .frame(minHeight: state.value == nil ? 280 : nil)

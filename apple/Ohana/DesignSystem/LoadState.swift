@@ -167,12 +167,17 @@ struct PageLoadingView: View {
     /// How long the page stays empty before the spinner shows.
     static let delay: Duration = .milliseconds(400)
     @State private var shown = false
+    /// How many are on screen: the launch's loading screen waits for the first page's content
+    /// (`AppShell.firstPageShown`).
+    private(set) static var onScreen = 0
 
     var body: some View {
         ProgressView()
             .controlSize(.large)
             .opacity(shown ? 1 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onAppear { Self.onScreen += 1 }
+            .onDisappear { Self.onScreen -= 1 }
             .task {
                 try? await Task.sleep(for: Self.delay)
                 guard !Task.isCancelled else { return }

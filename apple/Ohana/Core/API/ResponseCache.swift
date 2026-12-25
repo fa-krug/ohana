@@ -17,6 +17,8 @@ nonisolated final class ResponseCache: Sendable {
     private struct Remembered: Sendable {
         let value: any Sendable
         let date: Date
+        /// The body it was decoded from (`OffMainJSON.digest`).
+        let digest: SHA256Digest?
         var used: Int
     }
 
@@ -76,12 +78,18 @@ nonisolated final class ResponseCache: Sendable {
         }
     }
 
+    /// The value decoded for `key` last, if it was decoded from a body with this `digest`.
+    func recall<T: Sendable>(_ type: T.Type, _ key: String, digest: SHA256Digest) -> T? {
+        guard memory.withLock({ $0.entries[key]?.digest == digest }) else { return nil }
+        return recall(type, key)?.value
+    }
+
     /// Keeps `value`, decoded for `key`, in memory; the least recently used goes when there are
     /// too many.
-    func remember(_ value: some Sendable, date: Date, for key: String) {
+    func remember(_ value: some Sendable, date: Date, digest: SHA256Digest? = nil, for key: String) {
         memory.withLock { memory in
             memory.clock += 1
-            memory.entries[key] = Remembered(value: value, date: date, used: memory.clock)
+            memory.entries[key] = Remembered(value: value, date: date, digest: digest, used: memory.clock)
             if memory.entries.count > Self.remembers,
                let oldest = memory.entries.min(by: { $0.value.used < $1.value.used })?.key {
                 memory.entries[oldest] = nil

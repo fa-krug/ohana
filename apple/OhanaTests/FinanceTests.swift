@@ -538,6 +538,14 @@ struct FinanceSavedCopyTests {
         await offline.reloadAll()
         #expect(offline.savedCopy == nil && offline.canEdit)
 
+        // The page goes away while it loads (the launch goes through the tabs): it loads all the same.
+        let left = store(host, cache: cache)
+        let page = Task { await left.revisionChanged(1) }
+        page.cancel()
+        await page.value
+        await left.revisionChanged(1)
+        #expect(left.savedCopy == nil && left.canEdit)
+
         // Refused: as if nothing had been kept.
         FinanceStubProtocol.answer(host, status: 404, body: #"{"error":"Not found"}"#)
         let refused = store(host, cache: cache)

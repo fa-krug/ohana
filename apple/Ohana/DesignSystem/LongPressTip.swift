@@ -7,12 +7,17 @@ extension View {
     /// long press shows the tip without it. Not for a view inside a `Button` or `NavigationLink`
     /// (there a long press means something already, and the button would fire on release).
     func longPressTip(_ text: String) -> some View {
+        modifier(LongPressTip(text: { text }))
+    }
+
+    /// The tip with a text worked out only when it shows (on the Mac at once, for `.help`).
+    func longPressTip(_ text: @escaping () -> String) -> some View {
         modifier(LongPressTip(text: text))
     }
 }
 
 private struct LongPressTip: ViewModifier {
-    let text: String
+    let text: () -> String
     #if os(iOS)
     @State private var shown = false
     #endif
@@ -22,7 +27,7 @@ private struct LongPressTip: ViewModifier {
         content
             .onLongPressGesture(minimumDuration: 0.4) { shown = true }
             .popover(isPresented: $shown) {
-                Text(text)
+                Text(text())
                     .font(.footnote)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -34,7 +39,7 @@ private struct LongPressTip: ViewModifier {
             }
             .sensoryFeedback(.impact(weight: .light), trigger: shown) { _, new in new }
         #else
-        content.help(text)
+        content.help(text())
         #endif
     }
 }

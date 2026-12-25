@@ -123,6 +123,8 @@ enum Module: String, CaseIterable, Identifiable, Hashable {
 struct ShellFocus {
     var module: Binding<Module>
     var assistant: Binding<Bool>
+    /// Opens or closes the assistant (⌘J).
+    var toggleAssistant: () -> Void = {}
     /// The modules the server has on, in `Module.allCases` order (the Go menu's).
     var modules: [Module] = Module.allCases
     /// Opens the assistant on a new chat, ready to type.
@@ -188,7 +190,7 @@ struct ShellCommands: Commands {
                 .disabled(shell == nil)
             if shell?.modules.contains(.assistant) ?? true {
                 Divider()
-                Button("Assistant panel") { shell?.assistant.wrappedValue.toggle() }
+                Button("Assistant panel") { shell?.toggleAssistant() }
                     .keyboardShortcut("j", modifiers: .command)
                 Button("Ask the assistant") { shell?.ask() }
                     .keyboardShortcut("j", modifiers: [.command, .shift])

@@ -122,9 +122,25 @@ enum CalendarText {
     }
 
     /// "1 day", "5 days".
-    static func days(_ n: Int) -> String { plural("^[\(n) day](inflect: true)") }
-    static func weekdays(_ n: Int) -> String { plural("^[\(n) weekday](inflect: true)") }
-    static func workdays(_ n: Int) -> String { plural("^[\(n) workday](inflect: true)") }
+    static func days(_ count: Int) -> String { kept("day", count) { plural("^[\(count) day](inflect: true)") } }
+    static func weekdays(_ count: Int) -> String {
+        kept("weekday", count) { plural("^[\(count) weekday](inflect: true)") }
+    }
+
+    static func workdays(_ count: Int) -> String {
+        kept("workday", count) { plural("^[\(count) workday](inflect: true)") }
+    }
+
+    /// The counts said so far: inflecting one takes a millisecond, and every type's chip says one
+    /// each time the selection changes.
+    private static var counts: [String: [Int: String]] = [:]
+
+    private static func kept(_ unit: String, _ count: Int, _ make: () -> String) -> String {
+        if let text = counts[unit]?[count] { return text }
+        let text = make()
+        counts[unit, default: [:]][count] = text
+        return text
+    }
 
     /// The selection bar's title: "Saturday, 7 March", or "Mon 3 Mar – Fri 7 Mar".
     static func selectionTitle(_ days: [Day]) -> String {
@@ -285,7 +301,7 @@ struct CalendarTypeChips: View {
             .hoverEffect()
             #endif
             .onTapGesture { toggle(type) }
-            .longPressTip(chipHelp(type, index: index, stats: stats))
+            .longPressTip { chipHelp(type, index: index, stats: stats) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(member.map { "\(type.name) (\($0.name))" } ?? type.name)
             .accessibilityValue(CalendarText.workdays(stats.workdays))

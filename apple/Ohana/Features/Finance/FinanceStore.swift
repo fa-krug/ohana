@@ -331,7 +331,10 @@ final class FinanceStore {
     func revisionChanged(_ revision: Int) async {
         guard revision != knownRevision else { return }
         knownRevision = revision
-        await reloadAll()
+        // Its own task: the page going away meanwhile (the launch goes through the tabs) cancels
+        // the page's, and with the revision known nothing asked again: the copy stayed, without
+        // editing.
+        await Task { await reloadAll() }.value
     }
 
     func reloadAll() async {
@@ -348,7 +351,7 @@ final class FinanceStore {
     func openSettings(_ revision: Int) async {
         guard revision != knownRevision else { return }
         knownRevision = revision
-        await loadOverview()
+        await Task { await loadOverview() }.value
     }
 
     func loadOverview() async {

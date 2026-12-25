@@ -60,7 +60,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `tests/http-app.test.ts`) runs every request in a request context
   (`lib/http/request-context.ts`: `AsyncLocalStorage`; `cookies()` / `headers()` /
   `perRequest()` replace `next/headers` and React's `cache`; cookies set there become
-  `Set-Cookie`), adds a strict CSP to HTML, mounts `auth-api.ts` (`/api/auth/*`: the sign-in
+  `Set-Cookie`), adds a strict CSP to HTML, gzips JSON answers of 1.4 kB and more
+  (`compress.ts`; never streams, photos or files), mounts `auth-api.ts` (`/api/auth/*`: the sign-in
   pages' JSON routes, all `assertSameOrigin`: login, register, setup, setup-link, logout,
   password, skip-passkey, email, language, pair, invites/accept, and the WebAuthn ceremonies
   `webauthn/{login,register,add,reauth}/{begin,complete}`), `api.ts` (`/api`: health,
@@ -279,7 +280,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   prefetched), each request of the overview once (`loadSummary` joins a load of the same period and
   revision; a month's own summary is its comparison's, `FinancePeriod.covers`), the numbers before the
   comparisons, the month before the one shown loaded ahead (`loadAhead`, `Prefetch.finance`), *Show
-  more* only the next page (`offset`, `FinanceTransactionList.appending`), `dismissInsight` with Undo in the toast (`restoreInsight`). Keeping the page
+  more* only the next page (`offset`, `FinanceTransactionList.appending`), `dismissInsight` with Undo in the toast (`restoreInsight`). A load goes on when its page goes away
+  (`revisionChanged`, a task of its own: the launch goes through the tabs, and a cancelled load was never asked again). Keeping the page
   quiet: an answer equal to the one shown isn't assigned (`FinanceStore.show(_:_:)`), the copies' states aren't
   observed (`showsStaleCopy`, `couldNotUpdate` are), an `.animation(_:value:)` never wraps the list or the page (it
   animates every row that changes with it), and the overview's cards are placed by `FinanceTwoColumns`, never by a
@@ -1010,7 +1012,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `Core/API/ResponseCache.swift` (offline: the last answer of each screen's GET kept under
   Caches per server, `api.cached("/meals/plan")` → `CachedGet` `saved()` / `fetch()`; the
   answers decoded last also in memory for the launch, `remember` / `recall`, ≤ 48, dropped when a
-  newer copy is written, so a page built again shows its copy without reading the file;
+  newer copy is written, so a page built again shows its copy without reading the file; an answer
+  whose body is the kept one's (`digest`) isn't decoded again but is that very value;
   `LoadState.run($state, api.cached(…))` shows the copy at once as `.saved(…, updating:)`,
   silently (no sync or save indicators anywhere: only errors show, in the error banner; with nothing
   to show yet `PageLoadingView`, empty for 0.4 s, then a spinner), and
@@ -1056,8 +1059,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   base, the recipe imports) waits for `shellPageVisible` (false while the family page shows). A page
   built again finds its data at once: the calendar's and finance's stores are kept by the shell per
   family (`ShellPageStores`, `\.pageStores`), the `LoadState` pages read the cache's memory; on iPad
-  and the Mac the launch picks each tab once behind the loading screen (`launchLoading`,
-  `prebuildPages`; not the search or the assistant: they take the keyboard), the Mac's toolbar
+  and the Mac the launch picks tabs behind the loading screen for at most 600 ms (`launchLoading`,
+  `prebuildPages`, `prebuildBudget`: none is begun that would go past it if it took as long as the slowest so far; the rest are built when opened; on iPhone the screen goes once the first page shows its content, no `PageLoadingView` on screen, after 400 ms at most, `firstPageShown`; not the search or the assistant: they take the keyboard), the Mac's toolbar
   hidden meanwhile); settings pinned at the iPad sidebar's foot (`tabViewSidebarBottomBar`); on the Mac the assistant has a sidebar section of its own ("Tools") and *Scan letter* (`Module.scanLetter`, `isAction`: a tab only for its row, picking it opens the scanner; so not in the family menu there) and the foot *Settings* (`MacSidebarFooter`; `BarDividerHider` takes away the line SwiftUI draws above the bottom bar, `SidebarWidthKeeper` gives the sidebar a 200 pt minimum: the tab view's had none and cut its rows off), which are no tab but a window of their own (`Features/Settings/SettingsWindow.swift`, the `Settings` scene, ⌘,; its window is set to the unified toolbar, `UnifiedToolbarWindow`: the scene's own style puts the title on a row above the items): a sidebar like the system's Settings (account, the selected family's pages, the modules', this device's, administration) and the page beside it, following the main window's family; `AppShell.show(.settings)` opens it (`Module.isWindow`) and the window takes the settings route (`takeRoute(for: .settings)`; the memory and the data pushed on their parent page); family switcher: on iPad and Mac
   a system `Menu` (`FamilyMenu`) at the top of the sidebar, where the tab view has no sidebar (a
   narrow iPad window) the same menu from each page's toolbar with the settings in it
@@ -1075,7 +1078,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   banner at the page's bottom (the calendar's bar, the undo banners, Finance's toast) lifts it above
   itself with `.liftsAssistantButton()`) opening a panel floating over the page above it on iPad and the Mac
   (`AssistantFloatingPanel`, an overlay of the shell, 400 pt, below the page's toolbar: it never
-  resizes the page, opening only scales and fades it) and a `.sheet` on iPhone and a narrow iPad
+  resizes the page, opening only scales and fades it) and a `.sheet` on iPhone and a narrow iPad (`AssistantSheet`: it
+  slides up empty at once and the chat fades in on the way; built with it, the chat held up the slide)
   (`Module.notPages`; both presentations always attached, so a size class change doesn't rebuild the
   shell); the button counts as a viewer of the chat (`addViewer`), so a turn is followed
   to its end after the panel closes; and its own
@@ -1222,7 +1226,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`AssistantPickers.swift`: SwiftUI's `.photosPicker` / `.fileImporter` never showed in the chat there). It opens on a new chat
   (the welcome: only the sparkles and "How can I help?"; earlier chats are in Chats) unless the latest chat runs or was
   active in the last 15 minutes (`restoreLatest`, `reopenWithin`; a chat reopened that way gives way
-  to a new one once quiet, unless the user picked one); `preload()` (the shell, at start) decides on
+  to a new one once quiet, `leaveQuietChat`, asked before the assistant opens (its button, `AppShell.openAssistant` for ⌘J and the rest), unless the user picked one); `preload()` (the shell, at start) decides on
   the list's device copy and loads only that chat. A chat's answers are parsed off the main thread
   before it's shown (`AssistantMarkdownCache.prewarm`: its last 40 visible items, in `open` and
   `fetch`). Few moving parts: the floating button shows a still dot while a turn runs (it reads only
@@ -1502,6 +1506,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `Resources/PrivacyInfo.xcprivacy` declares the `UserDefaults` use. Steps in `apple/README.md` → Releasing.
   Keeping the Mac smooth: the assistant panel floats over the page instead of an inspector beside it
   (an inspector laid out the whole window at every step of its slide), stays built while closed
+  (first built a moment after the launch, `AssistantPresentation.built`, not during it)
   (`AssistantPanel(visible:)`: closed, invisible, no hit testing, no toolbar items, no ask requests,
   not a viewer of the chat) and has its buttons in a header of its own, not in the toolbar; the
   chat takes the width its scroll view offers it (`.frame(minWidth: 0, maxWidth: .infinity)` on the

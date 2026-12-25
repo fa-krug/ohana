@@ -213,7 +213,8 @@ final class DeviceCalendarStore {
     private(set) var access = EKEventStore.authorizationStatus(for: .event)
     private(set) var revision = 0
 
-    @ObservationIgnored private var store = EKEventStore()
+    /// Made when first needed (it connects to the calendar service).
+    @ObservationIgnored private lazy var store = EKEventStore()
     @ObservationIgnored private var observer: (any NSObjectProtocol)?
 
     var hasAccess: Bool { access == .fullAccess }

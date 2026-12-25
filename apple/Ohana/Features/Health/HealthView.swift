@@ -13,7 +13,7 @@ struct HealthView: View {
     @State private var editing: HealthEditTarget?
 
     var body: some View {
-        LoadStateView(state: store.state, retry: load) { overview in
+        LoadStateView(state: store.state, retry: load, keepsContent: true) { overview in
             content(overview)
         }
         .ohanaBackground(ModuleTint.health)

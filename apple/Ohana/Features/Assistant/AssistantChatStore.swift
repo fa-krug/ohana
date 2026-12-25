@@ -1190,11 +1190,7 @@ final class AssistantChatStore {
     /// way to a new chat once it has gone quiet.
     func restoreLatest(within: TimeInterval = reopenWithin, now: Date = .now, follow: Bool = true) async {
         guard !restoredLatest else {
-            if let restored, restored.id == currentID, restored.picks == picks, !busy,
-               let chat = chats.first(where: { $0.id == restored.id }), !Self.isRecent(chat, within: within, now: now) {
-                self.restored = nil
-                newChat()
-            }
+            leaveQuietChat(within: within, now: now)
             return
         }
         restoredLatest = true
@@ -1209,6 +1205,16 @@ final class AssistantChatStore {
         guard !chatsLoaded else { return }
         await loadChats()
         if let latest = latest(within: within, now: now, picks: before) { await reopen(latest, follow: follow) }
+    }
+
+    /// The chat `restoreLatest` opened, not left since and gone quiet, gives way to a new chat. Also
+    /// called just before the assistant opens: else the old chat would be laid out only to be replaced.
+    func leaveQuietChat(within: TimeInterval = reopenWithin, now: Date = .now) {
+        guard let restored, restored.id == currentID, restored.picks == picks, !busy,
+              let chat = chats.first(where: { $0.id == restored.id }), !Self.isRecent(chat, within: within, now: now)
+        else { return }
+        self.restored = nil
+        newChat()
     }
 
     private func reopen(_ id: String, follow: Bool) async {
