@@ -212,7 +212,7 @@ struct MealsRecipeDetailView: View {
                             .font(.caption.bold())
                             .foregroundStyle(.white)
                             .frame(width: stepBadge, height: stepBadge)
-                            .background((method == .manual ? ModuleTint.meals : Color.secondary).gradient, in: .circle)
+                            .background(method == .manual ? ModuleTint.mealsFill : Color(rgb: 0x6B6B70), in: .circle)
                             .accessibilityLabel("Step \(index + 1)")
                         VStack(alignment: .leading, spacing: 6) {
                             if let program = RecipeProgram.title(of: step.programType) {

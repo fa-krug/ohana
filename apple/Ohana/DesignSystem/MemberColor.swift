@@ -60,7 +60,7 @@ enum MemberColor: String, CaseIterable, Identifiable {
 
 /// The initials of a name in a round badge, or the member's profile picture over them (the
 /// initials show while it loads and when it can't); grows with Dynamic Type. Small ones (under 20
-/// points) show the first initial only.
+/// points) show the first initial only. White, or black on the light colors (`BadgeInk`).
 struct FamilyAvatar: View {
     let name: String
     var tint: Color
@@ -82,10 +82,10 @@ struct FamilyAvatar: View {
 
     var body: some View {
         Text(initials.isEmpty ? "?" : initials)
-            .font(.system(size: size * (size < 20 ? 0.55 : 0.4), weight: .semibold))
-            .foregroundStyle(.white)
+            .font(.system(size: size * (size < 20 ? 0.62 : 0.4), weight: .semibold))
+            .foregroundStyle(BadgeInk(on: tint))
             .frame(width: size, height: size)
-            .background(tint.gradient, in: .circle)
+            .background(BadgeFill(tint), in: .circle)
             .overlay {
                 // Only with a photo: `RemoteImage` needs the app's model in the environment.
                 if let path = MemberPhoto.path(photo) {

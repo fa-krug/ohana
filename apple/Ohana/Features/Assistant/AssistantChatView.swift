@@ -144,7 +144,11 @@ struct AssistantChatView: View {
             .onChange(of: family.assistantRequest?.id, initial: true) { takeRequest() }
             .onChange(of: takesRequests) { takeRequest() }
             .onChange(of: scenePhase) {
-                if scenePhase == .active, visible { Task { await store.refresh() } } else if scenePhase == .background { store.unfollow() }
+                if scenePhase == .active, visible {
+                    Task { await store.refresh() }
+                    // Another provider meanwhile is asked for anew.
+                    Task { await store.loadSettings() }
+                } else if scenePhase == .background { store.unfollow() }
             }
             .sheet(isPresented: $showSettings, onDismiss: { Task { await store.loadSettings() } }) {
                 NavigationStack {
@@ -185,6 +189,8 @@ struct AssistantChatView: View {
                 attach(items)
             }
             #endif
+            // Over the chat, wherever it is shown (a sheet over the iPhone's sheet).
+            .aiConsentSheet(store.consentPrompt, presents: visible)
             .alert("Copied", isPresented: $agentPromptCopied) {} message: {
                 Text("The prompt’s access works for one hour.")
             }
@@ -1027,6 +1033,11 @@ struct AssistantChatView: View {
         let message = text
         guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty,
               canSend else { return }
+        guard store.hasConsent else {
+            // What was typed stays in the composer until the person agreed; with Not Now for good.
+            Task { if await store.askConsent() { send() } }
+            return
+        }
         let files = attachments
         text = ""
         selection = nil

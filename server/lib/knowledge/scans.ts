@@ -3,8 +3,8 @@
 // (scan-runner.ts): every page of a PDF or image while the family's AI reads the knowledge base
 // (tables, sideways or faint scans and handwriting come out better than the device's OCR). This is always on (`kb_folders.ai_scans`, migration 0048; it was the app's switch): the
 // pages go to its AI provider. An editor may ask for one document anyway (`force`, "Read Again with the
-// Assistant"); both need the family's AI set up and the assistant on (`scansEnabled`, what the
-// status calls `scans`).
+// Assistant"); both need the family's AI set up, the assistant on and an editor's consent that the
+// documents go to the provider (`scansEnabled`, consent.ts; what the status calls `scans`).
 //
 // The picture is kept as a file (scan-files.ts) only until it's read; the row says how it went
 // (waiting | running | done | failed) and goes with the document's text, after 7 days at most.
@@ -13,7 +13,7 @@ import { and, count, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { kbDocuments, kbPageScans } from "@/lib/db/schema";
 import { HttpError } from "@/lib/api/http";
-import { cardsEnabled } from "./card";
+import { DOCUMENTS_NOT_ALLOWED, documentsAllowed, documentsConsent } from "./consent";
 import { getDocumentRow } from "./documents";
 import { getFolder } from "./folders";
 import { cleanHash } from "./input";
@@ -26,10 +26,17 @@ export const MAX_SCANS_PER_DOCUMENT = 20;
 
 export type ScanStatus = "waiting" | "running" | "done" | "failed";
 
-/** Whether the family's page scans can be read at all: the assistant on and the family's AI set
- *  up (as for the cards). */
+/** Whether the family's page scans can be read at all: the assistant on, the family's AI set up and
+ *  its documents allowed to go there (as for the cards). */
 export function scansEnabled(db: Pick<Db, "select">, familyId: string): boolean {
-  return cardsEnabled(db, familyId);
+  return documentsAllowed(db, familyId);
+}
+
+/** 409 unless the family's AI can read page scans, and may. */
+function assertScans(db: Pick<Db, "select">, familyId: string): void {
+  const { ready, allowed } = documentsConsent(db, familyId);
+  if (!ready) throw new HttpError(409, "The family's AI can't read scans");
+  if (!allowed) throw new HttpError(409, DOCUMENTS_NOT_ALLOWED);
 }
 
 /** The page of the path: a whole number ≥ 1 (400 otherwise). */
@@ -61,7 +68,7 @@ export async function readJpeg(req: Request): Promise<Buffer> {
 /**
  * Stores a page's picture for the family's AI (the scan route). 404: no such document; 400: no
  * such page; 409: the document changed (`hash` isn't its current one), it is excluded or its file
- * missing, the family's AI can't read scans, or (without `force`) the family has them off; 413:
+ * missing, the family's AI can't read scans or may not (no consent), or (without `force`) the family has them off; 413:
  * MAX_SCANS_PER_DOCUMENT other pages of it still wait, or the picture is too large. A scan of the
  * same page replaces the earlier one (row and file).
  */
@@ -83,7 +90,7 @@ export async function putPageScan(
   if (doc.hash !== hash) throw new HttpError(409, "The document changed");
   if (doc.status === "excluded") throw new HttpError(409, "The document is excluded");
   if (doc.status === "missing") throw new HttpError(409, "The document's file is missing");
-  if (!scansEnabled(db, familyId)) throw new HttpError(409, "The family's AI can't read scans");
+  assertScans(db, familyId);
   if (!force && !getFolder(db, familyId)?.aiScans) throw new HttpError(409, "Reading scans with the assistant is off");
   const open = () =>
     db
@@ -100,7 +107,9 @@ export async function putPageScan(
   try {
     replaced = db.transaction(
       (tx) => {
-        // Checked again: the document may have changed while the picture came.
+        // Checked again: the consent may have been withdrawn, or the document have changed, while
+        // the picture came.
+        assertScans(tx, familyId);
         const row = tx
           .select({ hash: kbDocuments.hash, status: kbDocuments.status, pages: kbDocuments.pages })
           .from(kbDocuments)

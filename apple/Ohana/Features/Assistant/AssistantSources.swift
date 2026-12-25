@@ -352,7 +352,7 @@ struct AssistantSourceSheet: View {
                         header
                         if let message = availability.message {
                             Label(message, systemImage: availability == .gone ? "questionmark.folder" : "lock")
-                                .foregroundStyle(.orange)
+                                .labelStyle(.status(.orange))
                         }
                         actions
                         if !source.quote.isEmpty {

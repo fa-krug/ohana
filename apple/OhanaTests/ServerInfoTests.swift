@@ -124,6 +124,8 @@ struct ServerAccountPageTests {
         let outcome = { (link: String) in ServerAccountPage.outcome(of: URL(string: link)!, attempt: attempt) }
         #expect(outcome("ohana://account-callback?state=s-1&changed=passkey") == .finished(changed: .passkey))
         #expect(outcome("ohana://account-callback?state=s-1&changed=email") == .finished(changed: .email))
+        #expect(outcome("ohana://account-callback?state=s-1&changed=password") == .finished(changed: .password))
+        #expect(outcome("ohana://account-callback?state=s-1&changed=deleted") == .finished(changed: .deleted))
         #expect(outcome("ohana://account-callback?state=s-1") == .finished(changed: nil))
         // A change the app doesn't know: back, nothing to say.
         #expect(outcome("ohana://account-callback?state=s-1&changed=name") == .finished(changed: nil))

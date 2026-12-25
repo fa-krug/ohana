@@ -179,6 +179,18 @@ final class FilesDomains {
         return true
     }
 
+    /// The account is gone from the server: the places go too. Nothing can be uploaded any more, so nobody
+    /// is asked; the Mac keeps what wasn't in a folder (`preserved`).
+    func accountDeleted() async {
+        guard !isOff else { return }
+        push?.stop()
+        await finish { [weak self, places] in
+            let result = await places.remove()
+            self?.preserved += result.preserved
+            self?.records = []
+        }
+    }
+
     private func ask(_ unsynced: [FilesDomainRecord]) async -> Bool {
         await withCheckedContinuation { continuation in
             signOutAnswer?.resume(returning: false)

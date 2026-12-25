@@ -5,6 +5,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Db } from "@/lib/db";
+import { deleteAccountWithPassword, deleteOwnAccount } from "@/lib/auth/account-deletion";
 import { readCeremonyCookie, clearCeremonyCookie, setCeremonyCookie } from "@/lib/auth/ceremony-cookie";
 import { pairDevice } from "@/lib/auth/device-pairing";
 import { changeEmail } from "@/lib/auth/email";
@@ -138,6 +139,17 @@ export function authRoutes(db: Db): Hono {
       return serializeUser(db, changeEmail(db, user.id, newEmail));
     }),
   );
+  // Deletes the account, confirmed with the current password (passkey-only accounts:
+  // /webauthn/reauth/delete-account).
+  auth.post("/delete-account", (c) =>
+    handle(async () => {
+      const { user } = await requireSession();
+      const { currentPassword } = z.object({ currentPassword: z.string().optional() }).parse(await body(c.req.raw));
+      await deleteAccountWithPassword(db, user, currentPassword, new Date());
+      await clearSessionCookie();
+      return { ok: true };
+    }),
+  );
   // The language of the pages: a cookie, and the account's language when signed in.
   auth.post("/language", (c) =>
     handle(async () => {
@@ -223,7 +235,7 @@ export function authRoutes(db: Db): Hono {
       return completeAddPasskey(db, { userId: user.id, responseJson: credential, deviceName }, ceremony, await currentRpId(), new Date());
     }),
   );
-  // Confirming the account with a passkey, then changing its email.
+  // Confirming the account with a passkey, then changing its email or deleting it.
   auth.post("/webauthn/reauth/begin", () =>
     handle(async () => {
       const user = await requireSessionUser();
@@ -241,6 +253,17 @@ export function authRoutes(db: Db): Hono {
       if (!ceremony) throw new AuthError(400, "No re-authentication in progress.");
       await completeReauth(db, { userId: user.id, responseJson: credential }, ceremony, await currentRpId());
       return serializeUser(db, changeEmail(db, user.id, newEmail));
+    }),
+  );
+  auth.post("/webauthn/reauth/delete-account", (c) =>
+    withCeremony(async (ceremony) => {
+      const user = await requireSessionUser();
+      const { credential } = z.object({ credential: z.string().min(1) }).parse(await body(c.req.raw));
+      if (!ceremony) throw new AuthError(400, "No re-authentication in progress.");
+      await completeReauth(db, { userId: user.id, responseJson: credential }, ceremony, await currentRpId());
+      deleteOwnAccount(db, user.id);
+      await clearSessionCookie();
+      return { ok: true };
     }),
   );
 

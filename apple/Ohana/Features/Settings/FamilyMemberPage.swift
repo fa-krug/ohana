@@ -332,11 +332,12 @@ struct FamilyColorChoice: View {
         } label: {
             VStack(spacing: 4) {
                 Circle()
-                    .fill(color.color.gradient)
+                    .fill(BadgeFill(color.color))
                     .frame(width: 32, height: 32)
                     .overlay {
                         if selected {
-                            Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white)
+                            Image(systemName: "checkmark").font(.caption.bold())
+                                .foregroundStyle(BadgeInk(on: color.color))
                         }
                     }
                 Circle()

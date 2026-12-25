@@ -10,6 +10,7 @@ import type { Db } from "@/lib/db";
 import { kbNodes, kbVersions, users } from "@/lib/db/schema";
 import { removeMember } from "@/lib/families/members";
 import { recoverContents } from "@/lib/knowledge/files/recover";
+import { allowDocuments } from "@/lib/test/assistant";
 import { applyMigrations, createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import { filesCaller, filesOnDisk, mediaFolder, sha } from "@/lib/test/files";
@@ -104,6 +105,7 @@ describe("who wrote a version, and when", () => {
   });
 
   it("the assistant's notes are the user's, and it lists and brings back versions", async () => {
+    allowDocuments(db, familyId, anna);
     const ctx = (extra: Partial<ToolContext> = {}) =>
       ({ lang: "en", db, familyId, userId: carl, now: () => now, knowledge: true, filesOnServer: true, ...extra }) as ToolContext;
     const run = (name: string, args: unknown, extra?: Partial<ToolContext>) =>

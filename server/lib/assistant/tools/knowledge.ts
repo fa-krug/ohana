@@ -2,7 +2,8 @@
 // (their text, names, folders, tags and summaries), read a document (its card and its text, a
 // page at a time when it is long), list the values the documents report (lab results, grades,
 // readings …) across documents and over time. Read-only, for every member with the module on
-// (ToolContext.knowledge), viewers too. Every piece of text comes with its `ref`
+// (ToolContext.knowledge) once an editor allowed the documents to go to the AI provider
+// (lib/knowledge/consent.ts), viewers too. Every piece of text comes with its `ref`
 // ("k:<chunkId>"), which the answer cites as `[[k:<chunkId>]]`; the chat keeps only refs these tools returned (lib/assistant/sources.ts).
 
 import { asc, eq } from "drizzle-orm";
@@ -11,6 +12,7 @@ import { kbChunks } from "@/lib/db/schema";
 import { isValidDate } from "@/lib/calendar/dates";
 import { familyNames } from "@/lib/families/people";
 import { matchPerson } from "@/lib/knowledge/card";
+import { documentsAllowed, DOCUMENTS_NOT_ALLOWED } from "@/lib/knowledge/consent";
 import { documentPeopleIds, getDocumentRow, UNREAD, type KnowledgeFact, type KnowledgeValue, parseJsonArray } from "@/lib/knowledge/documents";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { knowledgeForUser } from "@/lib/knowledge/sources";
@@ -22,12 +24,13 @@ export const KNOWLEDGE_MAX_HITS = 20;
 
 const refOf = (chunkId: number) => `k:${chunkId}`;
 
-/** The turn may use the knowledge base, and its user still may (a member, the module on): a
- *  turn runs long enough for a role to change. */
+/** The turn may use the knowledge base, and its user still may (a member, the module on, the
+ *  documents allowed to go to the AI): a turn runs long enough for a role or the consent to change. */
 export function requireKnowledge(ctx: ToolContext) {
   if (!ctx.knowledge || !ctx.userId || !knowledgeForUser(ctx.db, ctx.familyId, ctx.userId)) {
     throw new HttpError(403, "The knowledge base isn't available in this chat");
   }
+  if (!documentsAllowed(ctx.db, ctx.familyId, ctx.aiHost)) throw new HttpError(403, DOCUMENTS_NOT_ALLOWED);
 }
 
 /** The chunk ids of refs ("k:<id>"). */

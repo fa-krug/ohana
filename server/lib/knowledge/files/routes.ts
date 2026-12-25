@@ -42,6 +42,7 @@ import { HttpError, json } from "@/lib/api/http";
 import { MAX_DOCUMENT_PEOPLE, cleanPages, parseJsonArray } from "../documents";
 import { type TagColor, adoptTagColors, cleanTagColors } from "../tag-colors";
 import { requireFolder } from "../folders";
+import { scansEnabled } from "../scans";
 import { MAX_TAGS, cleanCount, cleanFolderFilter, cleanHash, cleanReader, cleanTags, readLimitedBody } from "../input";
 import { receiveBody } from "./blobs";
 import { serveContents } from "./content";
@@ -336,7 +337,8 @@ async function textRoute(ctx: Ctx, familyId: string, id: string): Promise<Respon
     reader: cleanReader(body.reader),
     pages: cleanPages(body.pages),
     reread: cleanBoolean(body.reread, "reread") ?? false,
-    scansChecked: cleanBoolean(body.scansChecked, "scansChecked") ?? false,
+    // Only while the pages may follow: a device may not know yet that they may not.
+    scansChecked: (cleanBoolean(body.scansChecked, "scansChecked") ?? false) && scansEnabled(ctx.db, familyId),
     byName: cleanBoolean(body.byName, "byName") ?? false,
   };
   return json(storeFileText(ctx.db, familyId, id, input, ctx.now), 202);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { familyMembers, passkeyCredentials, users } from "@/lib/db/schema";
+import { familyMembers, healthNotified, passkeyCredentials, users } from "@/lib/db/schema";
 import { AuthError } from "@/lib/auth/errors";
 import { hasUsablePassword } from "@/lib/auth/password";
 import { assertEmailFree } from "@/lib/auth/register";
@@ -101,26 +101,32 @@ export function updateUser(
   if (Object.keys(patch).length > 0) db.update(users).set(patch).where(eq(users.id, userId)).run();
 }
 
-/** Deletes an account. Families keep going; one left without an editor gets its oldest
- *  member as editor (a family with no members left is deleted with it). */
+/** Deletes an account (an administrator does; one's own: lib/auth/account-deletion.ts). Its
+ *  families stay, also one nobody is left in (administrators can add members to it or delete it). */
 export function deleteUser(db: Db, actorId: string, userId: string): void {
   if (userId === actorId) throw new AuthError(400, "You can't delete your own account.");
   const user = db.select().from(users).where(eq(users.id, userId)).get();
   if (!user) throw new AuthError(404, "User not found.");
-  const photos = db.transaction((tx) => {
-    const memberships = tx
-      .select({ familyId: familyMembers.familyId, photo: familyMembers.photo, photoOriginal: familyMembers.photoOriginal })
-      .from(familyMembers)
-      .where(eq(familyMembers.userId, userId))
-      .all();
-    tx.delete(users).where(eq(users.id, userId)).run(); // cascades tokens, passkeys, memberships
-    for (const { familyId } of memberships) promoteIfNoEditor(tx, familyId);
-    return memberships;
-  });
-  for (const photo of photos) deletePhotoFiles(photo);
+  db.transaction((tx) => removeAccount(tx, userId))(db);
 }
 
-function promoteIfNoEditor(db: Db, familyId: string): void {
+/** Deletes an account's rows in the transaction `tx`; a family left without an editor gets its
+ *  oldest member as editor. The function it gives deletes its photos, to call once that is through. */
+export function removeAccount(tx: Pick<Db, "select" | "update" | "delete">, userId: string): (db: Db) => void {
+  const memberships = tx
+    .select({ familyId: familyMembers.familyId, photo: familyMembers.photo, photoOriginal: familyMembers.photoOriginal })
+    .from(familyMembers)
+    .where(eq(familyMembers.userId, userId))
+    .all();
+  tx.delete(users).where(eq(users.id, userId)).run(); // cascades tokens, passkeys, memberships
+  tx.delete(healthNotified).where(eq(healthNotified.memberId, userId)).run(); // no reference: a person's id too
+  for (const { familyId } of memberships) promoteIfNoEditor(tx, familyId);
+  return () => {
+    for (const photo of memberships) deletePhotoFiles(photo);
+  };
+}
+
+function promoteIfNoEditor(db: Pick<Db, "select" | "update">, familyId: string): void {
   const members = db
     .select()
     .from(familyMembers)

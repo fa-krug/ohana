@@ -83,7 +83,7 @@ struct AssistantAppleCalendarTests {
         #expect(skipped.outcome == "Not answered")
     }
 
-    @Test func findsTheWaitingEdit() {
+    @Test func findsTheWaitingEdit() async {
         let edit = AssistantCalendarEdit(id: "e1", summary: "Add “Dentist”", ops: [], answer: nil, skipped: false)
         let reminders = AssistantRemindersEdit(id: "r1", summary: "Add “Milk”", ops: [], answer: nil, skipped: false)
         // Only the last of them waits.
@@ -95,7 +95,7 @@ struct AssistantAppleCalendarTests {
         var answered = edit
         answered.answer = .init(applied: false, results: nil)
         #expect(store([.calendar(answered)]).openCalendarEdit() == nil)
-        #expect(store([.calendar(edit)]).applyCalendar("other") == .notWaiting)
+        #expect(await store([.calendar(edit)]).applyCalendar("other") == .notWaiting)
     }
 
     @Test func parsesTheIDs() {

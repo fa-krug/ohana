@@ -6,7 +6,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ohana gleicht den Kalender deiner Familie mit dem Apple-Kalender ab, den du auswählst, und der Assistent liest und ändert deine Kalender, wenn du ihn darum bittest."
+            "value": "Ohana gleicht den Kalender deiner Familie mit dem Apple-Kalender ab, den du auswählst. Nur wenn du es für den Assistenten einschaltest, gehen die Termine deiner Kalender mit jeder Nachricht an den Server deiner Familie und ihren KI-Anbieter."
           }
         }
       }
@@ -16,7 +16,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ohana nutzt die Kamera für Rezeptbilder und zum Scannen von Kassenbons und Briefen."
+            "value": "Ohana nutzt die Kamera für Bilder von Rezepten, Mitgliedern und der Familie und zum Scannen von Kassenbons, Briefen und Impfpässen."
           }
         }
       }
@@ -36,7 +36,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ohana nutzt deine Fotos für Rezeptbilder."
+            "value": "Ohana nutzt die Fotos, die du auswählst, als Bilder von Rezepten, Mitgliedern und der Familie und um Kassenbons, Briefe und Impfpässe zu lesen."
           }
         }
       }
@@ -46,7 +46,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ohana schreibt, was der Essensplan braucht, in die Erinnerungsliste, die du auswählst, und der Assistent liest und ändert deine Erinnerungen, wenn du ihn darum bittest."
+            "value": "Ohana schreibt in deine Erinnerungen, was der Essensplan braucht (in die Liste, die du auswählst), und Aufgaben, die du auswählst. Nur wenn du es für den Assistenten einschaltest, gehen deine offenen Erinnerungen mit jeder Nachricht an den Server deiner Familie und ihren KI-Anbieter."
           }
         }
       }
@@ -56,7 +56,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ohana schreibt, was der Essensplan braucht, in die Erinnerungsliste, die du auswählst, und der Assistent liest und ändert deine Erinnerungen, wenn du ihn darum bittest."
+            "value": "Ohana schreibt in deine Erinnerungen, was der Essensplan braucht (in die Liste, die du auswählst), und Aufgaben, die du auswählst. Nur wenn du es für den Assistenten einschaltest, gehen deine offenen Erinnerungen mit jeder Nachricht an den Server deiner Familie und ihren KI-Anbieter."
           }
         }
       }

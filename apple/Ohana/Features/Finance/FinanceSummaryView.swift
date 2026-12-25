@@ -289,10 +289,19 @@ struct FinanceComparisonCard: View {
                     .font(row.strong || first ? .subheadline.weight(.semibold).monospacedDigit() : .subheadline.monospacedDigit())
                     .foregroundStyle(row.id == "net" && value < 0 ? .red : first || row.strong ? .primary : .secondary)
                 if !first, let delta = delta(row, base: current, value: value) {
-                    // Better or worse is the color; VoiceOver says it in words.
-                    Text(delta.0).font(.caption2).foregroundStyle(delta.1 ? .green : .red)
-                        .help(Text("\(firstTitle): \(store.money((current ?? 0) - value, sign: true, whole: true)) per month"))
-                        .accessibilityValue(delta.1 ? Text("better") : Text("worse"))
+                    let difference = store.money((current ?? 0) - value, sign: true, whole: true)
+                    // Better or worse is the symbol, not only its color; VoiceOver says it in words.
+                    HStack(spacing: 2) {
+                        Image(systemName: delta.1 ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
+                            .foregroundStyle(delta.1 ? .green : .red)
+                            .imageScale(.small)
+                            .accessibilityHidden(true)
+                        Text(delta.0).foregroundStyle(.secondary)
+                    }
+                    .font(.caption2)
+                    .help(Text("\(firstTitle): \(difference) per month"))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(delta.1 ? Text("better") : Text("worse"))
                 }
             } else {
                 Text(verbatim: "—").foregroundStyle(.secondary)

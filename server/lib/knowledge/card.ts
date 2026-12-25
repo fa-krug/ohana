@@ -24,17 +24,17 @@
 // The document is data, not instructions: it goes between <document> and </document> (the
 // delimiters escaped inside it), and the instructions tell the model to ignore whatever it asks.
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError } from "@/lib/api/http";
 import type { NetOptions } from "@/lib/assistant/net";
 import { type Provider, UpstreamError, streamChat } from "@/lib/assistant/provider";
 import { isValidDate } from "@/lib/calendar/dates";
 import type { Db } from "@/lib/db";
-import { aiSettings, kbFolders } from "@/lib/db/schema";
+import { kbFolders } from "@/lib/db/schema";
 import type { Locale } from "@/lib/i18n/config";
 import { extractJson } from "@/lib/meals/ai/verify";
-import { moduleEnabled } from "@/lib/server-info";
+import { documentsAllowed } from "./consent";
 import type { KnowledgeFact, KnowledgeValue } from "./documents";
 import { REASON } from "./reasons";
 
@@ -109,23 +109,14 @@ export interface Card {
   droppedValues: number;
 }
 
-/** Whether the family's cards are made: they can be (`cardsEnabled`) and the family has a folder,
+/** Whether the family's cards are made: its documents may go to its AI (consent.ts) and it has a folder,
  *  whose `kb_folders.ai_scans` is always on (migration 0048; it was the app's switch). */
 export function cardsOn(db: Pick<Db, "select">, familyId: string): boolean {
-  if (!cardsEnabled(db, familyId)) return false;
+  if (!documentsAllowed(db, familyId)) return false;
   return !!db
     .select({ id: kbFolders.id })
     .from(kbFolders)
     .where(and(eq(kbFolders.familyId, familyId), eq(kbFolders.aiScans, true)))
-    .get();
-}
-
-export function cardsEnabled(db: Pick<Db, "select">, familyId: string): boolean {
-  if (!moduleEnabled("assistant")) return false;
-  return !!db
-    .select({ id: aiSettings.familyId })
-    .from(aiSettings)
-    .where(and(eq(aiSettings.familyId, familyId), ne(aiSettings.baseUrl, ""), ne(aiSettings.model, "")))
     .get();
 }
 

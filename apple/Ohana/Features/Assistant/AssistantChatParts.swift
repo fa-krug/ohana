@@ -135,7 +135,7 @@ struct AssistantComposerButton: View {
                 .frame(width: Self.size, height: Self.size)
                 .background {
                     // Inside the composer's glass: a plain fill, no glass on glass.
-                    Circle().fill(prominent ? AnyShapeStyle(ModuleTint.assistant.gradient)
+                    Circle().fill(prominent ? AnyShapeStyle(ModuleTint.assistantFill)
                                             : action == .stop ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
                 }
                 .contentShape(.circle)

@@ -8,6 +8,7 @@ import { getAppUrl } from "@/lib/auth/config";
 import { deviceTokenName, safeNext, validPairState } from "@/lib/auth/device-pairing";
 import { AuthError } from "@/lib/auth/errors";
 import { hasAnyUser } from "@/lib/auth/first-run";
+import { accountDeletion } from "@/lib/auth/account-deletion";
 import { listPasskeys } from "@/lib/auth/passkey-management";
 import { hasUsablePassword } from "@/lib/auth/password";
 import { homeFor } from "@/lib/auth/redirect";
@@ -115,8 +116,8 @@ export function pageRoutes(db: Db): Hono {
     ));
   });
 
-  // The account: passkeys, email, password. The app opens it with `state` (its own secret, as
-  // for pairing) and gets ohana://account-callback?state=…[&changed=passkey|email|password].
+  // The account: passkeys, email, password, deleting it. The app opens it with `state` (its own secret, as
+  // for pairing) and gets ohana://account-callback?state=…[&changed=passkey|email|password|deleted].
   pages.get("/account", async (c) => {
     const rawState = c.req.query("state");
     const state = validPairState(rawState) ? rawState : null;
@@ -134,6 +135,7 @@ export function pageRoutes(db: Db): Hono {
         hasPassword={hasUsablePassword(user.password)}
         canReset={token.canReset}
         passkeys={listPasskeys(db, user.id)}
+        deletion={accountDeletion(db, user)}
         state={state}
       />
     ));

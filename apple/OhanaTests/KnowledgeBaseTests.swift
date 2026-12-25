@@ -39,10 +39,12 @@ struct KnowledgeModuleTests {
         return context
     }
 
-    @Test func everyMemberOutsideTheDemoSeesIt() {
+    @Test func everyMemberSeesIt() {
         #expect(context(role: .editor, modules: ["calendar", "knowledge"]).isEnabled(.knowledge))
         #expect(!context(role: .editor, modules: ["calendar"]).isEnabled(.knowledge))
-        #expect(!context(role: .editor, demo: true, modules: ["calendar", "knowledge"]).isEnabled(.knowledge))
+        // The demo's is only there to read (`DemoKnowledgeTests`).
+        let demo = context(role: .editor, demo: true, modules: ["calendar", "knowledge"])
+        #expect(demo.isEnabled(.knowledge) && !demo.knowledgeEditable && !demo.knowledgeOnDevice)
         // Viewers read it; what changes it is the editors'.
         let viewer = context(role: .viewer, modules: ["calendar", "knowledge"])
         #expect(viewer.isEnabled(.knowledge) && !viewer.knowledgeEditable)

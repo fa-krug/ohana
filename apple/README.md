@@ -50,10 +50,13 @@ Account → Signed-in devices as "<device> (app)" and can be removed there; "Sig
 deletes it too. For a local server, `http://localhost:3000` works (local networking is allowed in
 ATS).
 
-Adding a passkey, and changing the email of an account without a password, need the server's own
-domain: the account page opens `{server}/account?state=…` in the same browser sheet
+Adding a passkey, and changing the email of an account without a password or deleting it, need the
+server's own domain: the account page opens `{server}/account?state=…` in the same browser sheet
 (`ServerAccountPage` in `Core/Auth/`), which calls back `ohana://account-callback?state=…`
-(`&changed=passkey|email`) and the account reloads.
+(`&changed=passkey|email|password|deleted`) and the account reloads; after `deleted` the app ends as
+signed out, without asking the server (`AppModel.whileAccountMayGo`: a request refused meanwhile waits
+for the page's word). An account with a password is deleted in the app (`AccountDeleteSheet`,
+`DELETE /api/v1/me/account`).
 
 ## Layout
 
@@ -112,7 +115,7 @@ OhanaTests/       Swift Testing unit tests
   text to the chat) also lists the events, tasks and deadlines the server finds in the text
   (`POST …/ai/letter`, the family's assistant model), each ticked and editable; Done adds the
   ticked ones (events to the family's calendar, the rest to Reminders). Only the text ever goes to
-  the server.
+  the server, and only once the person agreed to the AI (see below).
 - **Share extension** (`ShareExtension/`): sharing a web page (Safari, or any app sharing a URL) to
   Ohana first tells whether it is a recipe (its schema.org JSON-LD: read by `Preprocess.js` in
   Safari on iOS, else by the server's `POST …/meals/recipes/import/preview`) and asks; *Save* hands
@@ -132,6 +135,27 @@ OhanaTests/       Swift Testing unit tests
   Spotlight once the account has loaded and again for a family a few seconds after its recipes
   change (`revision(.recipes)`). In the demo, after signing out and with Meals off the index is
   emptied. A result opens the recipe in its family (`ohana://f/{familyId}/meals/recipes/{id}`).
+
+## Consent to the family's AI
+
+What the app sends on to the family's AI provider needs an agreement, and the types say so
+(`Features/Assistant/AIConsent.swift`): `FamilyAPI.aiRequest` / `sendToAI` take an `AIAgreement`, which
+only `AIConsent` hands out, once the person agreed to that very provider (`AssistantSettings.provider`,
+the server's `providerHost`) in `AIConsentSheet`. Kept in the `UserDefaults` per server, account, family
+and provider, until withdrawn (Settings → Assistant) or signing out.
+
+- **Who asks:** each place that can show a sheet has an `AIConsentPrompt` and `.aiConsentSheet(_:)`: the
+  chat (every message, answer and card; the composer keeps its text until Agree), the letter review (Not
+  Now: only what the device suggests, `Finding.notAgreed`), *Scan Booklet* (before the camera opens) and
+  *Sort into categories*. What sorts by itself (after an import, a bank sync, a receipt) never asks: without
+  the agreement it sends `similarOnly`, and nothing to a server that doesn't know that.
+- **The device's calendars and reminders** go with a message only when shared (`AIConsent.Sharing`, two
+  switches, off at first), whatever the system allows Ohana.
+- **The family's documents** are apart: an editor allows them for the family (`KnowledgeConsentSection`,
+  `PUT /ai/documents`). Page pictures are made only while the status says so
+  (`KnowledgeScanStatus.capture`), never for a server from before it.
+
+The demo asks nothing. A new feature that sends personal data to the AI takes an `AIAgreement` too.
 
 ## The family's files in Finder and Files
 
@@ -263,8 +287,16 @@ All of them share the app's keychain group (`keychain-access-groups`), which nee
 
 The app declares no encryption beyond HTTPS
 (`ITSAppUsesNonExemptEncryption`) and its use of `UserDefaults` in
-`Ohana/Resources/PrivacyInfo.xcprivacy`; the iOS icon (`icon-1024.png`) must stay without an
-alpha channel.
+`Ohana/Resources/PrivacyInfo.xcprivacy`. The icon of both apps is `Ohana/Resources/AppIcon.icon`
+(Icon Composer: the house as an SVG layer on a gradient, with a dark version; the system makes the
+tinted and clear ones). To see it without a build, for one of the renditions `Default`, `Dark`,
+`TintedLight`, `TintedDark`, `ClearLight` and `ClearDark`:
+
+```bash
+"$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" \
+  Ohana/Resources/AppIcon.icon --export-image --output-file icon.png \
+  --platform iOS --rendition Dark --width 1024 --height 1024 --scale 1
+```
 
 ## Translations
 

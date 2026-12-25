@@ -429,7 +429,7 @@ describe("knowledge: status", () => {
   it("is empty without a folder", async () => {
     expect(await call(editorId)("GET", "/knowledge/status")).toEqual({
       status: 200,
-      data: { folder: null, counts: { pending: 0, ready: 0, failed: 0, missing: 0, excluded: 0 }, chunks: 0, cards: false, cardCounts: { ready: 0, outdated: 0, pending: 0, rewriting: 0, failed: 0 }, scans: false, aiScans: false, working: 0, files: { count: 0, bytes: 0, trashed: 0, unread: 0, new: 0 }, backup: { configured: false, lastAt: null, databaseAt: null, pending: 0, error: null, problem: null } },
+      data: { folder: null, counts: { pending: 0, ready: 0, failed: 0, missing: 0, excluded: 0 }, chunks: 0, cards: false, cardCounts: { ready: 0, outdated: 0, pending: 0, rewriting: 0, failed: 0 }, scans: false, aiScans: false, aiConsent: { needed: false, allowed: false, host: null }, working: 0, files: { count: 0, bytes: 0, trashed: 0, unread: 0, new: 0 }, backup: { configured: false, lastAt: null, databaseAt: null, pending: 0, error: null, problem: null } },
     });
   });
 
@@ -495,6 +495,7 @@ describe("knowledge: status", () => {
         cardCounts: { ready: 0, outdated: 0, pending: 2, rewriting: 0, failed: 0 },
         scans: false,
         aiScans: true,
+        aiConsent: { needed: false, allowed: false, host: null },
         // The pending one (cards aren't made: the waiting cards don't count).
         working: 1,
         files: { count: 0, bytes: 0, trashed: 0, unread: 0, new: 0 },

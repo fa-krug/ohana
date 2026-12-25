@@ -141,7 +141,8 @@ struct BackupKeySheet: View {
             Toggle("I saved it", isOn: $kept)
         } footer: {
             Text("Save this in your password manager: without it the backup can’t be restored. It isn’t shown again.")
-                .foregroundStyle(.orange)
+                .fontWeight(.semibold)
+                .foregroundStyle(.primary)
         }
     }
 

@@ -94,8 +94,8 @@ struct MealsChipButton: View {
             .font(.subheadline.weight(isOn ? .semibold : .regular))
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .foregroundStyle(isOn ? Color.white : .primary)
-            .background(isOn ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(.quaternary), in: .capsule)
+            .foregroundStyle(isOn ? AnyShapeStyle(BadgeInk(on: tint)) : AnyShapeStyle(.primary))
+            .background(isOn ? AnyShapeStyle(BadgeFill(tint)) : AnyShapeStyle(.quaternary), in: .capsule)
             #if os(iOS)
             .frame(minHeight: 44)
             #endif

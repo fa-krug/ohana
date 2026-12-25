@@ -28,8 +28,8 @@ works for **one hour** and **only for that family's API** (`/api/v1/families/{id
 the administration, invites or your other families (`403`). It acts with your role in the
 family, so a viewer's agent can only read, and an editor's can change everything but what would
 outlast the hour or send the family's data elsewhere: members and people, invites, notification
-channels, the assistant's settings, the family's files (an agent may read them) and deleting the
-family stay with the app (`403`). The token shows among your API tokens until it
+channels, the assistant's settings, whether the family's documents go to its AI provider, the
+family's files (an agent may read them) and deleting the family stay with the app (`403`). The token shows among your API tokens until it
 expires, and you can revoke it there. Scripts get the same with
 `POST /api/v1/families/{id}/agent/token` → `{ "token", "expiresAt", "prompt" }`. The prompt
 points the agent to `GET /api/v1/families/{id}/agent`: the family's instructions (its calendar's

@@ -6,8 +6,7 @@ import WidgetKit
 /// activity up to date). The countdowns run by themselves: `Text(timerInterval:)` and
 /// `ProgressView(timerInterval:)` need no updates.
 struct CookTimerLiveActivity: Widget {
-    /// The meals module's tint (`ModuleTint.meals` in the app).
-    static let tint = Color.orange
+    static let tint = ModuleTint.meals
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CookTimerAttributes.self) { context in
@@ -119,6 +118,8 @@ private struct TimerTitle: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                // What's cooking, like tonight's dinner in the widget; the step and its time stay.
+                .privacySensitive()
         }
     }
 }

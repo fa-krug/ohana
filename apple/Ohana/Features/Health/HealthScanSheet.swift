@@ -17,11 +17,14 @@ final class HealthScanReader: Identifiable {
     let member: HealthMember
     private let images: [CGImage]
     private let needsCrop: Bool
+    /// The pages go to the family's AI provider: the person agreed before they were scanned.
+    private let agreement: AIAgreement
     private(set) var phase: Phase = .reading
     var ticked: Set<String> = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    init(member: HealthMember, images: [CGImage], needsCrop: Bool) {
+    init(member: HealthMember, images: [CGImage], needsCrop: Bool, agreement: AIAgreement) {
+        self.agreement = agreement
         self.member = member
         self.images = images
         self.needsCrop = needsCrop
@@ -46,7 +49,7 @@ final class HealthScanReader: Identifiable {
             let pages = await HealthScanPages.encode(images, crop: needsCrop)
             try Task.checkCancellation()
             guard !pages.isEmpty else { throw LetterScanError.unreadable }
-            let answer = try await store.scan(family, member: member.id, pages: pages)
+            let answer = try await store.scan(family.api, member: member.id, pages: pages, agreement: agreement)
             try Task.checkCancellation()
             guard answer.readable else {
                 phase = .failed(String(localized: "Set up the assistant’s AI in the settings to read booklets."))

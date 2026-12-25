@@ -75,10 +75,11 @@ extension DemoServer {
             DemoSearchItem(id: s($0, "id"), title: s($0, "title"), detail: "", day: String(s($0, "updatedAt").prefix(10)))
         }
         return [("recipe", recipes), ("event", events), ("note", notes), ("transaction", transactions),
-                ("search", searches), ("person", members + people), ("chat", chats)]
+                ("search", searches), ("person", members + people), ("chat", chats),
+                ("knowledge", knowledgeItems(request))]
     }
 
-    fileprivate static func fold(_ text: String) -> String {
+    static func fold(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
@@ -97,7 +98,7 @@ extension DemoServer {
 }
 
 /// One thing the demo's search looks through.
-private struct DemoSearchItem {
+struct DemoSearchItem {
     var id: String
     var title: String
     var detail: String

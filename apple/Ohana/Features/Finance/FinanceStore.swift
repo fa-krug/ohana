@@ -1189,12 +1189,47 @@ final class FinanceStore {
 
     private var language: String { Locale.current.language.languageCode?.identifier == "de" ? "de" : "en" }
 
+    /// How transactions are sorted: with the family's AI, which the person agreed to, or only like
+    /// similar earlier ones.
+    enum Sorting: Equatable {
+        case withAI(AIAgreement)
+        case similarOnly
+    }
+
+    /// Asks for the consent when the person has the transactions sorted (the finance page shows it).
+    let consentPrompt = AIConsentPrompt()
+
+    /// What the person allows; `asks`: they started it themselves. Nil: not at all, as an older server
+    /// would ask the AI whatever it's told.
+    func sorting(asks: Bool) async throws -> Sorting? {
+        let provider = try await AIProvider.current(api)
+        let consent = AIConsent(api: api)
+        if let agreement = consent.agreement(with: provider) { return .withAI(agreement) }
+        if asks, provider.configured, let agreement = await consentPrompt.ask(provider, consent: consent) {
+            return .withAI(agreement)
+        }
+        return provider.sortsWithoutAI || !provider.configured ? .similarOnly : nil
+    }
+
+    /// POST /ai/categorize.
+    private func sort(_ body: [String: JSONValue], _ sorting: Sorting) async throws -> FinanceCategorizeResult {
+        var body = body
+        body["lang"] = .string(language)
+        switch sorting {
+        case let .withAI(agreement):
+            return try await api.sendToAI(agreement, .post, "/ai/categorize", body: JSONValue.object(body))
+        case .similarOnly:
+            body["similarOnly"] = .bool(true)
+            return try await api.send(.post, "/ai/categorize", body: JSONValue.object(body))
+        }
+    }
+
     /// Sorts the period's uncategorized transactions into categories (like similar ones, the
-    /// rest with the AI), in batches. Does nothing while a run is going on.
+    /// rest with the AI, once the person agreed to it), in batches. Does nothing while a run is going on.
     func autoCategorize() async {
-        guard categorizing == nil else { return }
+        guard categorizing == nil, consentPrompt.request == nil else { return }
         let (from, to) = period.range
-        await categorize { call in
+        await categorize(asks: true) { call in
             var skip = 0, done = 0, total = 0
             while true {
                 let res = try await call(["from": FinanceJSON.string(from), "to": FinanceJSON.string(to),
@@ -1208,10 +1243,11 @@ final class FinanceStore {
         }
     }
 
-    /// Sorts the given transactions (e.g. just imported) into categories.
+    /// Sorts the given transactions (just imported or synced) into categories. By itself, so nobody is
+    /// asked: without the person's consent only like similar ones.
     func categorize(ids: [String]) async {
         guard !ids.isEmpty else { return }
-        await categorize { call in
+        await categorize(asks: false) { call in
             self.categorizing = FinanceProgress(done: 0, total: ids.count)
             var start = 0
             while start < ids.count {
@@ -1227,12 +1263,11 @@ final class FinanceStore {
     var sortsOnSave: Bool { family.isEnabled(.assistant) && !categories.isEmpty }
 
     /// Sorts a scanned receipt's new transaction into a category (POST /ai/categorize: like
-    /// similar ones, else the AI); the toast names it. Quiet when nothing fits.
+    /// similar ones, else, with the person's consent, the AI); the toast names it. Quiet when nothing fits.
     func categorizeReceipt(_ id: String) async {
         do {
-            let res: FinanceCategorizeResult = try await api.send(.post, "/ai/categorize", body: JSONValue.object([
-                "ids": FinanceJSON.ids([id]), "lang": .string(language),
-            ]))
+            guard let sorting = try await sorting(asks: false) else { return }
+            let res = try await sort(["ids": FinanceJSON.ids([id])], sorting)
             guard res.changed > 0 else { return }
             await changed()
             let categoryId = res.assignments?.first { $0.id == id }?.categoryId
@@ -1244,9 +1279,23 @@ final class FinanceStore {
         }
     }
 
+    /// One request of a categorize job.
+    private typealias CategorizeCall = ([String: JSONValue]) async throws -> FinanceCategorizeResult
+
     /// Runs one categorize job after the ones before it; reports with a toast whose undo
     /// reverts all of the job's calls.
-    private func categorize(_ run: @escaping (_ call: @escaping ([String: JSONValue]) async throws -> FinanceCategorizeResult) async throws -> Void) async {
+    private func categorize(asks: Bool,
+                            _ run: @escaping (_ call: @escaping CategorizeCall) async throws -> Void) async {
+        let sorting: Sorting
+        do {
+            guard let allowed = try await self.sorting(asks: asks) else { return }
+            sorting = allowed
+        } catch {
+            if !(error is CancellationError) {
+                ErrorBanner.shared.show(String(localized: "The AI couldn’t sort: \(error.localizedDescription)"))
+            }
+            return
+        }
         let previous = categorizeQueue
         let job = Task { [self] in
             await previous?.value
@@ -1256,9 +1305,7 @@ final class FinanceStore {
             var failure: (any Error)?
             do {
                 try await run { body in
-                    var body = body
-                    body["lang"] = .string(self.language)
-                    let res: FinanceCategorizeResult = try await self.api.send(.post, "/ai/categorize", body: JSONValue.object(body))
+                    let res = try await self.sort(body, sorting)
                     inverses.append(res.inverse)
                     changedCount += res.changed
                     matched += res.matched

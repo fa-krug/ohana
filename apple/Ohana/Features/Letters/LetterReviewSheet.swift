@@ -30,6 +30,8 @@ final class LetterReview: Identifiable {
         /// Not looked for (no finder, no text, the assistant isn't set up, given up on Done).
         case off
         case looking
+        /// Nothing was sent: the person hasn't agreed to the AI provider (`lookAgain` asks).
+        case notAgreed
         case found
         case failed(String)
     }
@@ -57,6 +59,8 @@ final class LetterReview: Identifiable {
     var found: [LetterFoundItem] = []
     /// Who the letter is from, when the server said.
     private(set) var foundSource: String?
+    /// Asks for the consent before the text goes to the AI (the sheet shows it).
+    let consentPrompt = AIConsentPrompt()
     /// The lookup (tests await it).
     @ObservationIgnored private(set) var findTask: Task<Void, Never>?
     /// Done is adding the ticked items.
@@ -119,13 +123,39 @@ final class LetterReview: Identifiable {
         pages = read
         text = AssistantLetter.text(read)
         reading = text.isEmpty ? .failed(LetterScanError.noText.localizedDescription) : .read
+        look(again: false)
+    }
+
+    /// Looks after all: the person tapped it, so they are asked for the consent again.
+    func lookAgain() {
+        guard finding == .notAgreed else { return }
+        look(again: true)
+    }
+
+    /// Has the server look at the letter, once the person agreed: asked by itself only until they once
+    /// said Not Now. Without it nothing is sent, and the suggestions made on the device stay.
+    private func look(again: Bool) {
         guard let finder, !text.isEmpty else { return }
         finding = .looking
-        let text = text, today = today, tags = known
+        let text = text, today = today, tags = known, prompt = consentPrompt
         findTask = Task { [weak self] in
             let result: Result<LetterFindings, any Error>
             do {
-                result = .success(try await finder.find(text, today: today, tags: tags))
+                let provider = try await finder.provider(), consent = finder.consent
+                guard provider.configured else {
+                    self?.lookedUp(.success(LetterFindings(ai: false)))
+                    return
+                }
+                var agreement = consent.agreement(with: provider)
+                if agreement == nil, again || !consent.declined(provider) {
+                    agreement = await prompt.ask(provider, consent: consent)
+                }
+                guard let agreement else {
+                    if self?.finding == .looking { self?.finding = .notAgreed }
+                    return
+                }
+                try Task.checkCancellation()
+                result = .success(try await finder.find(text, today: today, tags: tags, agreement: agreement))
             } catch {
                 result = .failure(error)
             }
@@ -336,6 +366,7 @@ struct LetterReviewSheet: View {
             }
         }
         .discardGuard(hasChanges: true)
+        .aiConsentSheet(review.consentPrompt)
         .task(id: reminders.revision) { reminders.refreshAccess() }
         .onChange(of: review.found.map(\.pending)) { refused = false }
         .onDisappear { review.stopFinding() }
@@ -425,6 +456,14 @@ struct LetterFoundSection: View {
             } header: {
                 Text("Found in the Letter")
             }
+        case .notAgreed:
+            Section {
+                Text("The letter stayed on this device: you haven’t agreed to the family’s AI provider.")
+                    .foregroundStyle(.secondary)
+                Button("Look for Dates and Tasks", systemImage: "sparkles", action: review.lookAgain)
+            } header: {
+                Text("Found in the Letter")
+            }
         case let .failed(message):
             Section {
                 Text("The letter couldn’t be checked for dates and tasks.")
@@ -466,7 +505,7 @@ struct LetterFoundSection: View {
                           ? "Reminders aren’t allowed on this device."
                           : "Ohana has no access to your reminders.",
                           systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .labelStyle(.status(.orange))
                     if access != .restricted, let url = RemindersStore.settingsURL {
                         Link(destination: url) {
                             Label("Open Settings", systemImage: "gear")
@@ -531,9 +570,13 @@ struct LetterFoundRow: View {
                                 .lineLimit(3)
                         }
                         if let error = item.error, !item.added {
-                            Text(verbatim: error)
+                            Label {
+                                Text(verbatim: error)
+                            } icon: {
+                                Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
+                            }
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .labelStyle(.status(.orange))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }

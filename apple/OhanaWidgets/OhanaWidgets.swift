@@ -166,10 +166,10 @@ struct AgendaView: View {
     @ViewBuilder
     private func inline(_ items: [WidgetSnapshot.Item]?) -> some View {
         if let next = items?.first(where: \.isTimed) ?? items?.first {
-            if let start = next.start {
-                Label { Text(verbatim: "\(start) \(next.title)") } icon: { Image(systemName: "calendar") }
-            } else {
-                Label(next.title, systemImage: "calendar")
+            Label {
+                Text(verbatim: [next.start, next.title].compactMap(\.self).joined(separator: " ")).privacySensitive()
+            } icon: {
+                Image(systemName: "calendar").accessibilityHidden(true)
             }
         } else {
             Label("Nothing planned", systemImage: "calendar")
@@ -206,7 +206,11 @@ struct DinnerView: View {
             let today = Day(entry.date)
             let dinner = snapshot.dinner(on: today)
             if family.isInline {
-                Label(dinner?.title ?? String(localized: "Nothing planned"), systemImage: "fork.knife")
+                Label {
+                    if let dinner { Text(dinner.title).privacySensitive() } else { Text("Nothing planned") }
+                } icon: {
+                    Image(systemName: "fork.knife").accessibilityHidden(true)
+                }
             } else if family.isRectangular {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Tonight").font(.headline).widgetAccentable()
@@ -218,7 +222,7 @@ struct DinnerView: View {
                 .widgetURL(WidgetLink.dinner(snapshot, dinner))
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    WidgetHeader(title: Text("Tonight"), systemImage: "fork.knife", tint: ModuleTint.meals)
+                    WidgetHeader(title: Text("Tonight"), systemImage: "fork.knife", tint: ModuleTint.mealsText)
                     Spacer(minLength: 0)
                     meal(snapshot, today: today)
                         .font(dinner == nil ? .subheadline : .headline)
@@ -247,8 +251,11 @@ struct DinnerView: View {
                     Text("Leftovers").font(.caption).foregroundStyle(.secondary)
                 }
             }
+            .privacySensitive()
         } else if !snapshot.away(on: today).isEmpty {
-            Text("Away · \(snapshot.away(on: today).joined(separator: ", "))").foregroundStyle(.secondary)
+            Text("Away · \(snapshot.away(on: today).joined(separator: ", "))")
+                .foregroundStyle(.secondary)
+                .privacySensitive()
         } else {
             Text("Nothing planned").foregroundStyle(.secondary)
         }
@@ -284,7 +291,7 @@ struct AppointmentView: View {
             let finds = snapshot.appointmentsEnabled ? snapshot.finds(after: entry.date) : []
             if family.isInline {
                 if let find = finds.first {
-                    Label { Text(verbatim: "\(find.doctorName) · \(Self.slot(find.slot))") } icon: {
+                    Label { Text(verbatim: "\(find.doctorName) · \(Self.slot(find.slot))").privacySensitive() } icon: {
                         Image(systemName: "stethoscope")
                     }
                 } else {
@@ -292,13 +299,13 @@ struct AppointmentView: View {
                 }
             } else if family.isRectangular {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(finds.first?.searchName ?? String(localized: "Appointments"))
-                        .font(.headline)
-                        .lineLimit(1)
-                        .widgetAccentable()
+                    AppointmentHeading(searchName: finds.first?.searchName)
                     if let find = finds.first {
-                        Text(Self.slot(find.slot)).font(.caption.weight(.semibold)).monospacedDigit()
-                        Text(find.doctorName).font(.caption).lineLimit(1)
+                        Group {
+                            Text(Self.slot(find.slot)).font(.caption.weight(.semibold)).monospacedDigit()
+                            Text(find.doctorName).font(.caption).lineLimit(1)
+                        }
+                        .privacySensitive()
                     } else {
                         empty(snapshot).font(.caption)
                     }
@@ -324,15 +331,18 @@ struct AppointmentView: View {
                     header(finds)
                     Spacer(minLength: 0)
                     if let find = finds.first {
-                        Text(find.slot.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                            .font(.subheadline.weight(.medium))
-                        Text(find.slot.formatted(.dateTime.hour().minute()))
-                            .font(.title.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundStyle(ModuleTint.appointments)
-                            .widgetAccentable()
-                        Text(find.doctorName).font(.caption).lineLimit(2)
-                        Text(find.searchName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        Group {
+                            Text(find.slot.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                                .font(.subheadline.weight(.medium))
+                            Text(find.slot.formatted(.dateTime.hour().minute()))
+                                .font(.title.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(ModuleTint.appointments)
+                                .widgetAccentable()
+                            Text(find.doctorName).font(.caption).lineLimit(2)
+                            Text(find.searchName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .privacySensitive()
                     } else {
                         empty(snapshot).font(.subheadline)
                     }
@@ -363,6 +373,7 @@ struct AppointmentView: View {
                 .font(.subheadline)
                 .lineLimit(1)
         }
+        .privacySensitive()
     }
 
     private func empty(_ snapshot: WidgetSnapshot) -> some View {
@@ -373,6 +384,28 @@ struct AppointmentView: View {
     /// "Tue 4 Nov, 09:30".
     static func slot(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
+    }
+}
+
+/// The Lock Screen's heading: the search's name (what kind of doctor), "Appointment found" where that is
+/// hidden.
+private struct AppointmentHeading: View {
+    let searchName: String?
+    @Environment(\.redactionReasons) private var redaction
+
+    var body: some View {
+        Group {
+            if let searchName, !redaction.contains(.privacy) {
+                Text(searchName).privacySensitive()
+            } else if searchName == nil {
+                Text("Appointments")
+            } else {
+                Text("Appointment found")
+            }
+        }
+        .font(.headline)
+        .lineLimit(1)
+        .widgetAccentable()
     }
 }
 

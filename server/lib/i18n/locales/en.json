@@ -108,6 +108,12 @@
       "changePassword": "Change password",
       "setPassword": "Set password",
       "passwordSaved": "Password saved. Your other browsers were signed out.",
+      "delete": "Delete account",
+      "deleteInfo": "Your account is deleted for good, with your passkeys, your chats with the assistant, your photo and your check-ups and vaccinations. You are signed out on all your devices. This can't be undone.",
+      "deleteWithPasskey": "Delete with a passkey",
+      "deleteLastAdmin": "You are the only administrator of this server, so your account can't be deleted. Make someone else an administrator first (in the app: Settings > Administration).",
+      "familyDeleted": "is deleted with everything in it: you are its only member",
+      "familyStays": "stays for its other members, with what you entered",
       "backToApp": "Back to the app",
       "back": "Back"
     }

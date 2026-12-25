@@ -75,7 +75,8 @@ struct WidgetMessage: View {
     }
 }
 
-/// One line of a day: a calendar type's color, a time or "All day", a birthday cake.
+/// One line of a day: a calendar type's color, a time or "All day", a birthday cake. Who and what it is
+/// about is private: redacted while the device is locked, if the user hides such data there.
 struct AgendaRow: View {
     let item: WidgetSnapshot.Item
     var compact = false
@@ -87,6 +88,7 @@ struct AgendaRow: View {
                 .lineLimit(1)
         }
         .font(compact ? .caption : .subheadline)
+        .privacySensitive()
     }
 
     @ViewBuilder

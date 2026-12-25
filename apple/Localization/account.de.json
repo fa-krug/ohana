@@ -138,5 +138,18 @@
   "never used": "nie benutzt",
   "password": "Passwort",
   "No server connected": "Kein Server verbunden",
-  "Until you connect your server, Ohana shows a demo family. It can’t be changed.": "Bis du deinen Server verbindest, zeigt Ohana eine Demo-Familie. Sie lässt sich nicht ändern."
+  "Until you connect your server, Ohana shows a demo family. It can’t be changed.": "Bis du deinen Server verbindest, zeigt Ohana eine Demo-Familie. Sie lässt sich nicht ändern.",
+  "Privacy Policy": "Datenschutzerklärung",
+  "Delete Account": "Konto löschen",
+  "Deletes your account on the server for good, on all your devices.": "Löscht dein Konto auf dem Server endgültig, für alle deine Geräte.",
+  "What Is Deleted": "Was gelöscht wird",
+  "Your account on this server with its passkeys, sign-ins, access tokens and chats with the assistant. This can’t be undone.": "Dein Konto auf diesem Server mit seinen Passkeys, Anmeldungen, Zugangsschlüsseln und Chats mit dem Assistenten. Das lässt sich nicht rückgängig machen.",
+  "Deleted with everything in it, its documents too: you are its only member.": "Wird mit allem darin gelöscht, auch den Dokumenten: Du bist das einzige Mitglied.",
+  "What Stays": "Was bleibt",
+  "Stays for its other members, with what you entered for the family.": "Bleibt für die anderen Mitglieder, mit dem, was du für die Familie eingetragen hast.",
+  "Confirm with your password. The app then shows the demo family again.": "Bestätige mit deinem Passwort. Danach zeigt die App wieder die Demo-Familie.",
+  "Continue with a Passkey": "Mit Passkey fortfahren",
+  "Your server’s page opens, where you confirm with your passkey.": "Die Seite deines Servers öffnet sich, dort bestätigst du mit deinem Passkey.",
+  "You are the server’s last administrator. Make someone else an administrator first.": "Außer dir verwaltet niemand den Server. Gib zuerst jemand anderem Administratorrechte.",
+  "This account can’t be deleted right now.": "Dieses Konto lässt sich gerade nicht löschen."
 }

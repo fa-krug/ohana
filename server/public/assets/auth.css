@@ -97,6 +97,8 @@ button, .button {
 button:hover, .button:hover { border-color: var(--primary); }
 button.primary, .button.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
 button.primary:hover, .button.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+button.danger { border-color: var(--danger); color: var(--danger); }
+button.danger:hover { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 button.link { background: none; border: none; color: var(--primary); padding: 0.25rem; }
 button.link:hover { text-decoration: underline; }
 button:disabled { opacity: 0.6; cursor: default; }

@@ -64,6 +64,8 @@ struct ConnectServerView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                    PrivacyPolicyLink()
+                        .font(.footnote)
                 }
                 .frame(maxWidth: 440)
                 Spacer(minLength: 24)

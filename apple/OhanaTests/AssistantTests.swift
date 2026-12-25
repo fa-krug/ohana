@@ -776,6 +776,7 @@ struct AssistantQueueTests {
         let store = AssistantChatStore(api: FamilyAPI(client: client, familyID: "f1"))
         store.remindersContext = { nil }
         store.calendarContext = { nil }
+        TestConsent.signIn(store)
         store.show(AssistantChat(id: "c1", title: "Hi", status: "running", items: [.user(text: "Hi", attachments: [])],
                                  rev: 1, usage: nil, page: "overview", queued: []))
         #expect(store.busy)

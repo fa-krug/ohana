@@ -51,6 +51,12 @@ async function reauthAndChangeEmail(newEmail: string): Promise<void> {
   await post("/api/auth/webauthn/reauth/complete", { credential: JSON.stringify(credential), newEmail });
 }
 
+async function reauthAndDeleteAccount(): Promise<void> {
+  const optionsJSON = await post("/api/auth/webauthn/reauth/begin");
+  const credential = await startAuthentication({ optionsJSON: optionsJSON as never });
+  await post("/api/auth/webauthn/reauth/delete-account", { credential: JSON.stringify(credential) });
+}
+
 // ---- helpers ----
 
 function field(form: HTMLFormElement, name: string): string {
@@ -288,16 +294,32 @@ const forms: Record<string, (form: HTMLFormElement) => void> = {
       });
     });
   },
+
+  "delete-account"(form) {
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      void busy(form, async () => {
+        if (form.dataset.confirm === "password") await post("/api/auth/delete-account", { currentPassword: field(form, "currentPassword") });
+        else await reauthAndDeleteAccount();
+        accountChanged(form, "deleted");
+      });
+    });
+  },
 };
 
 /**
  * After a change on the account page: back to the app when it opened the page
- * (ohana://account-callback?state=…&changed=…), else the page reloads with a notice.
+ * (ohana://account-callback?state=…&changed=…), else the page reloads with a notice
+ * (a deleted account: to the sign-in).
  */
 function accountChanged(form: HTMLFormElement, changed: string): void {
   const state = form.closest<HTMLElement>("[data-account]")?.dataset.state;
   if (state) {
     go(`ohana://account-callback?${new URLSearchParams({ state, changed })}`);
+    return;
+  }
+  if (changed === "deleted") {
+    go("/login");
     return;
   }
   try {

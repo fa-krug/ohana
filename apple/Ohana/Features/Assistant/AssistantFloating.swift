@@ -51,7 +51,7 @@ struct AssistantFloatingButton: View {
                 .frame(width: AssistantFloating.buttonSize, height: AssistantFloating.buttonSize)
                 // In the assistant's color, so it stands out on any page (a glass tint hardly shows
                 // on the Mac); plain glass under the open panel.
-                .background { Circle().fill(ModuleTint.assistant.gradient).opacity(isOpen ? 0 : 1) }
+                .background { Circle().fill(ModuleTint.assistantFill).opacity(isOpen ? 0 : 1) }
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)

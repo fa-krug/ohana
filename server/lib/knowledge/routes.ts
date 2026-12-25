@@ -5,7 +5,7 @@
 // GET   /knowledge/folder                      {folder: {id, createdAt, lastManifestAt, lastManifestDevice, aiScans} | null}
 // POST  /knowledge/folder                      {replace?} → {folder} (201 when this made it; replace: a new one, the old one's documents gone)
 // PATCH /knowledge/folder                      {aiScans} → {folder} (404 without one; for older apps: `aiScans` stays on, always)
-// GET  /knowledge/status                       {folder | null, counts: {pending, ready, failed, missing, excluded}, chunks, cards, cardCounts, scans, aiScans, working,
+// GET  /knowledge/status                       {folder | null, counts: {pending, ready, failed, missing, excluded}, chunks, cards, cardCounts, scans, aiScans, aiConsent: {needed, allowed, host}, working,
 //                                                files: {count, bytes, trashed, unread, new}, backup: {configured, lastAt, databaseAt, pending, error}}
 // POST /knowledge/cards                        {all?} → 202 {queued, cardCounts} (cards written again: the older ones and failed, or all; 409 while none are made: without the family's AI)
 // POST /knowledge/manifest                     {folderId, device?, files: [{path, size, mtime, hash | null, tags, reader?}]} → {upload: [path]}
@@ -28,7 +28,8 @@ import type { Ctx, Loaded } from "@/lib/api/family-api";
 import { HttpError, json } from "@/lib/api/http";
 import type { Db } from "@/lib/db";
 import { backupStatus } from "@/lib/maintenance/s3/status";
-import { cardsEnabled, cardsOn } from "./card";
+import { cardsOn } from "./card";
+import { DOCUMENTS_NOT_ALLOWED, documentsConsent } from "./consent";
 import {
   STATUSES,
   type DocumentStatus,
@@ -168,7 +169,8 @@ async function patchFolderRoute(ctx: Ctx, familyId: string): Promise<Response> {
 }
 
 /** The settings screen's view: the folder (with the last manifest), documents by status, chunks,
- *  the cards by status (`cardCounts`, countCards), whether scans can be read (`scans`: the family's AI set up, the assistant on),
+ *  the cards by status (`cardCounts`, countCards), whether scans can be read (`scans`: the family's AI set up, the assistant on, the documents allowed to go there),
+ *  that consent (`aiConsent`, consent.ts: `needed` while only an editor's is missing),
  *  whether the family has its AI read the knowledge base (`aiScans`) and so whether cards are made (`cards`: both),
  *  how many documents the worker still has to finish (`working`, countWorking), the files on the
  *  server (`files`, a viewer's without those left out) and how their backup is doing (`backup`). */
@@ -177,6 +179,7 @@ async function statusRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise
   const { counts, chunks } = countDocuments(ctx.db, familyId);
   const cards = cardsOn(ctx.db, familyId);
   const scans = scansEnabled(ctx.db, familyId);
+  const consent = documentsConsent(ctx.db, familyId);
   // Always on once the family has a folder (migration 0048); none yet: nothing to read.
   const aiScans = folder?.aiScans ?? false;
   return json({
@@ -187,6 +190,7 @@ async function statusRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise
     cardCounts: countCards(ctx.db, familyId),
     scans,
     aiScans,
+    aiConsent: { needed: consent.ready && !consent.allowed, allowed: consent.allowed, host: consent.host },
     working: countWorking(ctx.db, familyId, { cards, scans, aiScans }),
     files: filesStatus(ctx.db, familyId, { canEdit: !viewer }),
     backup: backupStatus(ctx.db),
@@ -199,7 +203,9 @@ async function statusRoute(ctx: Ctx, familyId: string, viewer: boolean): Promise
 async function rewriteCardsRoute(ctx: Ctx, familyId: string): Promise<Response> {
   const body = await readLimitedBody(ctx.req, 10_000);
   if (body.all !== undefined && typeof body.all !== "boolean") throw new HttpError(400, "all must be true or false");
-  if (!cardsEnabled(ctx.db, familyId)) throw new HttpError(409, "The family's AI isn't set up, so no summaries are written");
+  const { ready, allowed } = documentsConsent(ctx.db, familyId);
+  if (!ready) throw new HttpError(409, "The family's AI isn't set up, so no summaries are written");
+  if (!allowed) throw new HttpError(409, DOCUMENTS_NOT_ALLOWED);
   if (!cardsOn(ctx.db, familyId)) throw new HttpError(409, "The assistant doesn't read the knowledge base, so no summaries are written");
   const queued = rewriteCards(ctx.db, familyId, { all: body.all === true }, ctx.now);
   return json({ queued, cardCounts: countCards(ctx.db, familyId) }, 202);
@@ -222,7 +228,8 @@ async function uploadRoute(ctx: Ctx, familyId: string): Promise<Response> {
   const folder = requireFolder(ctx.db, familyId, body.folderId);
   if (body.reread !== undefined && typeof body.reread !== "boolean") throw new HttpError(400, "reread must be true or false");
   if (body.scansChecked !== undefined && typeof body.scansChecked !== "boolean") throw new HttpError(400, "scansChecked must be true or false");
-  const input = { ...cleanFileInfo(body, "body"), pages: cleanPages(body.pages), reread: body.reread === true, scansChecked: body.scansChecked === true };
+  // Checked only counts while the pages may follow: a device may not know yet that they may not.
+  const input = { ...cleanFileInfo(body, "body"), pages: cleanPages(body.pages), reread: body.reread === true, scansChecked: body.scansChecked === true && scansEnabled(ctx.db, familyId) };
   const { id, status } = uploadDocument(ctx.db, familyId, folder.id, input, ctx.now);
   return json({ id, status }, 202);
 }

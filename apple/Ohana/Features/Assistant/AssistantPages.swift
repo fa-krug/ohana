@@ -124,7 +124,7 @@ extension AssistantPagesRequest {
         case .declined:
             return String(localized: "Not sent")
         case let .failed(error):
-            return String(localized: "Not sent: \(error)")
+            return String(localized: "Not sent: \(KnowledgeAIConsent.text(error))")
         case nil:
             return skipped ? String(localized: "Not answered") : nil
         }
@@ -213,7 +213,7 @@ struct AssistantPagesCard: View {
         // The family said yes once and for all: sent as soon as it waits here.
         .task(id: "\(request.id) \(isOpen) \(busy)") {
             guard isOpen, !busy, request.auto, request.answer == nil, canSend else { return }
-            await store.sendPages(request.id)
+            await store.sendPages(request.id, asks: false)
         }
     }
 }

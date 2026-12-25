@@ -38,5 +38,7 @@
   "Attach to Chat": "An Chat anhängen",
   "Review as Letter": "Als Brief prüfen",
   "Attach it to a chat with the assistant, or review it as a letter: saved as a PDF, with the dates and tasks in it to add.": "Häng es an einen Chat mit dem Assistenten an oder prüf es als Brief: als PDF abgelegt, mit den Terminen und Aufgaben darin zum Hinzufügen.",
-  "Only photos and PDFs can be opened without the assistant.": "Ohne den Assistenten lassen sich nur Fotos und PDFs öffnen."
+  "Only photos and PDFs can be opened without the assistant.": "Ohne den Assistenten lassen sich nur Fotos und PDFs öffnen.",
+  "The letter stayed on this device: you haven’t agreed to the family’s AI provider.": "Der Brief blieb auf diesem Gerät: Du hast dem KI-Anbieter der Familie nicht zugestimmt.",
+  "Look for Dates and Tasks": "Nach Terminen und Aufgaben suchen"
 }

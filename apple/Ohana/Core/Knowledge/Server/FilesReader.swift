@@ -8,6 +8,9 @@ nonisolated struct FilesReaderKept: Codable, Equatable, Sendable {
         var reader: Int
         /// Its text is on the server; only its pages' pictures weren't wanted.
         var sent: Bool?
+        /// Its text went to a server from before the family's consent (`KnowledgeScanStatus`), without the
+        /// pictures it asks for: read again once the server knows of it.
+        var beforeConsent: Bool?
     }
 
     /// A file of *Read All*.
@@ -122,7 +125,10 @@ final class FilesReader {
         guard KnowledgeText.canRead(URL(filePath: "/" + item.name)) else {
             return try await byName(item, hash: hash, failed: nil, reason: .format, marks: marks)
         }
-        if let failed = kept.failed[item.id], failed.hash == hash, failed.reader >= reader {
+        let known = kept.failed[item.id].flatMap { $0.hash == hash && $0.reader >= reader ? $0 : nil }
+        if known?.beforeConsent == true {
+            if await scans.wantsWithoutConsent() { return nil }
+        } else if let failed = known {
             if failed.sent == true { return nil }
             return try await byName(item, hash: hash, failed: failed, reason: .failed, marks: marks)
         }
@@ -139,8 +145,11 @@ final class FilesReader {
             let complete = try await sender.send(text, for: item.id, hash: hash)
             readSomething = true
             failed.sent = true
-            // Pictures it doesn't want: the server would ask for the same file again and again.
-            await remember(complete ? nil : failed, for: item.id)
+            if reader > 1, capture == .none, await scans.wantsWithoutConsent() { failed.beforeConsent = true }
+            // The pictures weren't taken as the family no longer allows them: offered again once it does.
+            let disallowed = complete ? false : await scans.capture(for: item.name, forced: true) == .none
+            // Pictures it doesn't want or won't get: it would ask for the same file again and again.
+            await remember((complete || disallowed) && failed.beforeConsent == nil ? nil : failed, for: item.id)
             return nil
         } catch {
             // Deleted, trashed or changed meanwhile: not this file any more.

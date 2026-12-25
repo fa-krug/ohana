@@ -76,9 +76,11 @@ extension LetterFiling {
 }
 
 /// Looks for what to add in a letter's text and how to file it (`tags`: the existing ones it may
-/// pick from; tests fake it).
+/// pick from; tests fake it), once the person agreed to the family's AI provider.
 protocol LetterItemFinding {
-    func find(_ text: String, today: Day, tags: [String]) async throws -> LetterFindings
+    var consent: AIConsent { get }
+    func provider() async throws -> AIProvider
+    func find(_ text: String, today: Day, tags: [String], agreement: AIAgreement) async throws -> LetterFindings
 }
 
 /// POST /ai/letter on the family API (editors; the assistant's model).
@@ -103,8 +105,12 @@ struct FamilyLetterFinder: LetterItemFinding {
              today: today.description, lang: lang, tags: Array(tags.prefix(maxTags)))
     }
 
-    func find(_ text: String, today: Day, tags: [String]) async throws -> LetterFindings {
-        try await api.send(.post, "/ai/letter", body: Self.body(text, today: today, tags: tags))
+    var consent: AIConsent { AIConsent(api: api) }
+
+    func provider() async throws -> AIProvider { try await .current(api) }
+
+    func find(_ text: String, today: Day, tags: [String], agreement: AIAgreement) async throws -> LetterFindings {
+        try await api.sendToAI(agreement, .post, "/ai/letter", body: Self.body(text, today: today, tags: tags))
     }
 }
 

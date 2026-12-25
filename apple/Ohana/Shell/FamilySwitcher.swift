@@ -158,9 +158,9 @@ struct FamilyBadge: View {
     var body: some View {
         Text(name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "")
             .font(.system(size: size * 0.46, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
+            .foregroundStyle(BadgeInk(on: tint))
             .frame(width: size, height: size)
-            .background(tint.gradient, in: .circle)
+            .background(BadgeFill(tint), in: .circle)
             .overlay {
                 // Only with a photo: `RemoteImage` needs the app's model in the environment.
                 if let path = MemberPhoto.path(photo) {

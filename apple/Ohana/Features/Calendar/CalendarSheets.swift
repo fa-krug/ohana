@@ -240,11 +240,11 @@ struct CalendarSelectionDetails: View {
                         actions.addEvent(on: day)
                     } label: {
                         Label("Add event", systemImage: "calendar.badge.plus")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(.rect)
                     .help("Add event")
                 }
             }

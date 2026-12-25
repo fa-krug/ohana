@@ -337,9 +337,10 @@ private struct RecipeIngredientRowEditor: View {
                 .labelsHidden()
                 .fixedSize()
                 #if os(macOS)
-                Button(role: .destructive, action: remove) { Image(systemName: "minus.circle") }
+                Button(role: .destructive, action: remove) { Image(systemName: "minus.circle").iconHitTarget() }
                     .buttonStyle(.borderless)
                     .help("Remove")
+                    .accessibilityLabel("Remove")
                 #endif
             }
             if !suggestions.isEmpty {
@@ -390,7 +391,7 @@ private struct RecipeStepEditor: View {
                     Divider()
                     Button("Remove", systemImage: "trash", role: .destructive, action: remove)
                 } label: {
-                    Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+                    Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).iconHitTarget()
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -446,7 +447,7 @@ private struct RecipeStepEditor: View {
                 Button {
                     step.shares.removeAll { $0.id == share.id }
                 } label: {
-                    Image(systemName: "minus.circle")
+                    Image(systemName: "minus.circle").iconHitTarget()
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Remove")

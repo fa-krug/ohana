@@ -25,6 +25,17 @@ nonisolated struct AssistantSettings: Codable, Equatable, OffMainDecodable {
     /// How many chats each member keeps (the oldest go); nil from an older server (which keeps 100).
     var chatLimit: Int?
     var serverReady: Bool?
+    /// The AI provider's host, for viewers too; nil without one and from an older server.
+    var providerHost: String?
+    /// Whether an editor allowed the family's documents to go to it; nil from an older server.
+    var documents: Documents?
+
+    nonisolated struct Documents: Codable, Equatable, Sendable {
+        var allowed: Bool
+        var at: String? // swiftlint:disable:this identifier_name - the JSON's
+        /// The name of the editor who allowed it.
+        var by: String? // swiftlint:disable:this identifier_name - the JSON's
+    }
 }
 
 /// PUT /ai/settings: only the fields given change (`apiKey: ""` removes the key).

@@ -355,7 +355,6 @@ struct AssistantMemoryOpRow: View {
                 if let result, result.failed {
                     Text(verbatim: result.error ?? "")
                         .font(.caption)
-                        .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

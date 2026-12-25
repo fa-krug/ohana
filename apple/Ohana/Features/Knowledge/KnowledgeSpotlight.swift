@@ -196,7 +196,7 @@ final class KnowledgeSpotlight {
     /// A family's documents changed here: its items are replaced. The first revision seen is only the
     /// starting point (`sync` indexed it).
     func documentsChanged(in family: FamilyContext, revision: Int) {
-        guard queue.isChange(revision, of: family.family.id), family.knowledgeAvailable,
+        guard queue.isChange(revision, of: family.family.id), family.knowledgeOnDevice,
               CSSearchableIndex.isIndexingAvailable() else { return }
         let api = family.api, name = family.family.name
         queue.update { await Self.fetch(api, name: name) } write: { await Self.write(api.familyID, entries: $0) }

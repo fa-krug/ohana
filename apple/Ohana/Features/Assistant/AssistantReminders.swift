@@ -78,15 +78,17 @@ struct AssistantRemindersContext: Encodable, Equatable {
         String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(max))
     }
 
-    /// The user's Reminders now, for the family of `api`; nil in the demo and without full access
-    /// (then the server offers no Reminders tools).
+    /// The user's Reminders now, for the family of `api`; nil in the demo, unless the person shares them
+    /// (`AIConsent.Sharing`) and without full access (then the server offers no Reminders tools).
     static func current(for api: FamilyAPI, store: RemindersStore = .shared) async -> Self? {
-        guard !api.client.isDemo else { return nil }
-        store.refreshAccess()
-        guard store.access.isGranted else { return nil }
-        let lists = store.lists()
-        guard let reminders = try? await store.openReminders() else { return nil }
-        return build(lists: lists, reminders: reminders, shoppingListID: ShoppingReminders.shared.settings(for: api).listID)
+        await AIConsent(api: api).shared(.reminders) {
+            store.refreshAccess()
+            guard store.access.isGranted else { return nil }
+            let lists = store.lists()
+            guard let reminders = try? await store.openReminders() else { return nil }
+            return build(lists: lists, reminders: reminders,
+                         shoppingListID: ShoppingReminders.shared.settings(for: api).listID)
+        }
     }
 }
 

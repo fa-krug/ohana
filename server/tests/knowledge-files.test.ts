@@ -22,6 +22,7 @@ import { KnowledgeRunner } from "@/lib/knowledge/runner";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { chunkSources } from "@/lib/knowledge/sources";
 import { cleanup } from "@/lib/maintenance/cleanup";
+import { allowDocuments } from "@/lib/test/assistant";
 import { applyMigrations, createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import { filesCaller, filesOnDisk, mediaFolder, sha } from "@/lib/test/files";
@@ -755,6 +756,7 @@ describe("files: their documents", () => {
     expect(doc(pdf.id)).toMatchObject({ text: '["other"]', status: "pending" });
 
     db.insert(aiSettings).values({ familyId, baseUrl: "https://ai.test/v1", model: "m", updatedAt: NOW } as typeof aiSettings.$inferInsert).run();
+    allowDocuments(db, familyId, editorId);
     await edit("PATCH", "/knowledge/folder", { aiScans: true });
     expect(await unread(3)).toEqual(["a.PDF"]);
     await putText(pdf.id, pdf.hash, ["other"], { reader: 3, scansChecked: true });

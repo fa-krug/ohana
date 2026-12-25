@@ -7,8 +7,8 @@ import SwiftUI
 /// `tagColumnFrom`, else a menu in the bar), the left-out ones on request. (Searching them is
 /// the search page's: its `knowledge` hits.) A row opens the document
 /// (`KnowledgeDocumentView`); its menu shares the file (editors also edit it), a drag takes the file
-/// into another app, and *Select* shares several at once. Every member, not the demo
-/// (`FamilyContext.knowledgeAvailable`);
+/// into another app, and *Select* shares several at once. Every member (in the demo without the
+/// files and the settings, `FamilyContext.knowledgeOnDevice`);
 /// viewers read only (no left-out ones, no *Read Now*); inside the shell's navigation stack. With the
 /// family's files on the server: what the inbox brought (*New*, a badge and a filter) and *Recently
 /// Deleted*.
@@ -309,6 +309,7 @@ private struct KnowledgeList: View {
     /// documents, people and tags load then) stayed hidden until a pushed page went back.
     private var listColumn: some View {
         VStack(spacing: 0) {
+            if state.value != nil { KnowledgeConsentHint(consent: status?.aiConsent, width: Self.columnWidth) }
             if showsFilters, hasChips { filterBar }
             LoadStateView(state: state, retry: { await refresh(full: true) }, content: { _ in content })
         }
@@ -700,8 +701,10 @@ private struct KnowledgeList: View {
                 }
                 .help("Show Left Out")
             }
-            Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
-                .help("Knowledge Settings")
+            if family.knowledgeOnDevice {
+                Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+                    .help("Knowledge Settings")
+            }
         }
     }
 
@@ -713,9 +716,11 @@ private struct KnowledgeList: View {
             if family.knowledgeEditable {
                 Toggle("Show Left Out", systemImage: "eye.slash", isOn: $query.excluded)
             }
-            Section {
-                // Reading the folder again: Settings → Knowledge (and the empty list) have Read Now.
-                Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+            if family.knowledgeOnDevice {
+                Section {
+                    // Reading the folder again: Settings → Knowledge (and the empty list) have Read Now.
+                    Button("Knowledge Settings", systemImage: "gearshape") { family.open(.settings(.knowledge)) }
+                }
             }
         }
     }

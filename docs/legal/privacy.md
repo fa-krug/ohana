@@ -12,7 +12,7 @@ connect it to. If you turn on notifications in the app, they pass through our pu
 so we can't read them. The relay also tells your devices *that* files of your family changed, never
 which files or whose.
 
-*Last updated: 19 December 2026*
+*Last updated: 25 December 2026*
 
 ## Who is responsible
 
@@ -89,9 +89,10 @@ Assistant → Chat history*) and deletes older ones; you can delete a chat yours
 What a server sends to other services depends on what its families set up, for example:
 
 - the **AI provider** a family chooses for the assistant (the chat, the family members' names
-  and ages, the data the assistant reads to answer and, if you let the app use Reminders, your
-  open reminders; see *Permissions*; and, when it answers from them, the names and text of your
-  family's documents; see *Documents and the assistant*),
+  and ages, the data the assistant reads to answer; if you turn it on, the events of your calendars
+  and your open reminders, see *Permissions*; and, once an editor has agreed, your family's
+  documents, see *Documents and the assistant*); the app asks first, see *Before anything goes to
+  the AI*,
 - a **web search provider** (Tavily or Brave) for the assistant's searches,
 - **Doctolib** and **jameda** for appointment searches (the specialities, practices and places
   searched),
@@ -119,6 +120,36 @@ What a server sends to other services depends on what its families set up, for e
 
 Ask your server's operator about their privacy policy.
 
+### Before anything goes to the AI
+
+Your family chooses the AI provider of the assistant (or none), and the app asks before it is used:
+
+- **Each person** is asked once on each device, before the first message, letter, vaccination
+  booklet or transaction of theirs goes to the AI. The app names the provider and says what is
+  sent. Without your consent the app sends none of this. Importing or generating a recipe doesn't
+  ask: it sends the web page or your request, nothing about your family. You can withdraw your
+  consent under *Settings → Assistant*.
+- **Your calendars and reminders** on the device are left out unless you turn each of them on,
+  there or when you are asked. Allowing the app to use Calendar or Reminders for something else
+  doesn't turn this on.
+- **Your family's documents** go to the AI only after an editor of the family has agreed to it for
+  the family; see *Documents and the assistant*.
+
+When the family changes to another provider, the app asks again. The consent is kept on the device,
+the one for the documents on your server, with who gave it and when. The legal basis is your consent
+(Art. 6(1)(a) and, for health data, Art. 9(2)(a) GDPR). Withdrawing it doesn't affect what was sent
+before.
+
+### Deleting your account
+
+You can delete your account in the app under *Settings → Account → Delete Account*. Your server
+then deletes the account with its passkeys, access tokens, chats, your photo and your check-ups and
+vaccinations. A family whose only member you
+are is deleted with everything in it, its documents included. In a family with other members, what
+you entered for the family stays, without your account. Copies remain in the server's backups until
+those are replaced (see *Your family's documents*). A server's last administrator first has to make
+someone else an administrator.
+
 ### Check-ups and vaccinations
 
 The *Health* page works out from your family members' birthdays which check-ups (U1–U11, J1,
@@ -126,7 +157,7 @@ J2) and vaccinations are due. What you record (which check-up or vaccination, it
 is **health data**: it is stored only on your Ohana server (and in its backups), shown to your family's editors and,
 for a member with their own account, to that member, and pushed as reminders (what is due for
 whom) only to the editors' devices, never to a family's other notification channels. If you
-**scan a vaccination booklet or U-Heft**, the photos of its pages are sent to your server and from
+**scan a vaccination booklet or U-Heft** and have agreed to the AI, the photos of its pages are sent to your server and from
 there to the AI provider your family set up, with the member's name and birthday, to read the
 dates; your server doesn't keep the photos, and nothing is recorded until you tick it and save.
 The assistant can read and record check-ups and vaccinations like any other data of the family
@@ -230,8 +261,8 @@ The app only asks for these permissions, and only when you use the feature:
   And to scan a vaccination booklet or U-Heft (see *Check-ups and vaccinations*).
   And to scan letters (a school letter, a notice, an invitation), or read the photos and PDFs you
   share with Ohana or open in it: the letter is read on your device the same way and the picture
-  stays there unless you keep the letter as a PDF. With the assistant on, its text is sent to
-  your server and from there to the AI provider your family set up, which finds the dates,
+  stays there unless you keep the letter as a PDF. With the assistant on and your
+  consent, its text is sent to your server and from there to the AI provider your family set up, which finds the dates,
   tasks and deadlines in it (also when you attach a letter to a chat). What it finds is only
   added (to your family's calendar, or as reminders) once you choose it. If you keep a scanned letter or receipt as a PDF, its name and tags are suggested on your device
   (with Apple's on-device model where available). If your server keeps your family's documents and
@@ -254,14 +285,15 @@ The app only asks for these permissions, and only when you use the feature:
   device. The sync runs on the device; your calendar account (iCloud, Google, …) syncs that
   calendar as it does any other. Stopping the sync can remove Ohana's events from the calendar;
   signing out forgets the setting.
-  When you use the **assistant** on a device with calendar access, each message you send also
-  carries the **events of your calendars** from a week back to three months ahead (their titles,
+  If you turn on **sharing your calendars with the assistant** (off unless you do), each message you
+  send it also carries the **events of your calendars** from a week back to three months ahead (their titles,
   times, places, notes, repeat rules and the names of their calendars, at most 1000) to your
   Ohana server, which keeps the latest copy with the chat and sends it to the AI provider your
   family set up, so the assistant can answer about them. The assistant can't change your
   calendars on its own: it shows what it wants to change, and the app changes them on your device
-  only after you tap **Apply**. You can take the permission back at any time in the system
-  settings (*Privacy & Security → Calendars*); the assistant then no longer sees your calendars.
+  only after you tap **Apply**. You can turn the sharing off at any time (*Settings →
+  Assistant*), or take the permission back in the system settings (*Privacy & Security →
+  Calendars*); the assistant then no longer sees your calendars.
 - **Reminders:** asked when you pick a Reminders list for a family's shopping, or when
   you add a task or deadline found in a scanned letter. For the shopping, the app
   writes what the meal plan needs (item, amount, shopping day) into that list on your device and
@@ -269,13 +301,14 @@ The app only asks for these permissions, and only when you use the feature:
   sent back for this. The family's chores stay in Ohana; they don't go into Reminders. If your
   reminders sync over iCloud, Apple stores them as it does any
   reminder ([Apple's privacy policy](https://www.apple.com/legal/privacy/)).
-  When you use the **assistant** on a device with Reminders access, each message you send
-  also carries your **open reminders** (their titles, notes, due dates and the names of their
+  If you turn on **sharing your reminders with the assistant** (off unless you do), each message you
+  send it also carries your **open reminders** (their titles, notes, due dates and the names of their
   lists, at most 500) to your Ohana server, which keeps the latest copy with the chat and sends
   it to the AI provider your family set up, so the assistant can answer about them. The
   assistant can't change your reminders on its own: it shows what it wants to change, and the
-  app changes them on your device only after you tap **Apply**. You can take the permission back
-  at any time in the system settings (*Privacy & Security → Reminders*); the assistant then no
+  app changes them on your device only after you tap **Apply**. You can turn the
+  sharing off at any time (*Settings → Assistant*), or take the permission back in the system
+  settings (*Privacy & Security → Reminders*); the assistant then no
   longer sees your reminders.
 
 With Siri and Shortcuts (*Ask Ohana*, adding to the shopping list in Reminders, adding an event,
@@ -378,19 +411,21 @@ your files ([Apple's privacy policy](https://www.apple.com/legal/privacy/)).
 
 ### Documents and the assistant
 
-Wherever the family set up the assistant's AI (and the assistant is turned on on your server), your
-server sends **each document's text** to the AI provider your family set up, **automatically**:
-to write the document's summary, search words and the values it reports, and to answer questions
-about it. There is no switch to turn this off for the knowledge base; a family that doesn't want
-it doesn't set up the assistant's AI.
+Your family's documents go to the AI provider your family set up only once **an editor has agreed**
+to it for the family (*Settings → Knowledge*, where the provider is named). From then on your server
+sends **each document's text** there **automatically**, also of documents added later: to write the
+document's summary, search words and the values it reports, and to answer questions about it. An
+editor can withdraw this there at any time: nothing more is sent, pages still waiting are deleted,
+and the summaries already written stay. Without it the documents can still be searched, but the
+assistant doesn't know them.
 
-The assistant can also list your family's documents and folders (their names, tags and dates, and
+With this consent the assistant can also list your family's documents and folders (their names, tags and dates, and
 who wrote a file's versions) and, when an editor asks it to, file them, bring back an earlier
 version or write notes.
 
-Pages go to the AI provider as **images** in these cases:
+With this consent, pages also go to the AI provider as **images**:
 
-- Wherever the family set up the assistant's AI, an editor's device sends **every page of the PDFs
+- An editor's device sends **every page of the PDFs
   and pictures** among the family's documents to your server as an image, automatically, and from
   there it goes to the AI provider your family set up, which writes out its text; *Read Again with
   the Assistant* on a document does the same for every page of that document. Your server deletes each image as soon as

@@ -57,6 +57,7 @@ struct DemoServer {
         DemoServer.appointments,
         DemoServer.chores,
         DemoServer.assistant,
+        DemoServer.knowledge,
         DemoServer.overview,
         DemoServer.digest,
         DemoServer.search,

@@ -20,7 +20,7 @@ import type { Db } from "@/lib/db";
 import { chats, kbDocuments, kbFolders } from "@/lib/db/schema";
 import { DrizzleFinanceStore } from "@/lib/finance/store";
 import { ensureFolder, replaceFolder } from "@/lib/knowledge/folders";
-import { type AssistantTest, assistantTest, BASE, configure, net } from "@/lib/test/assistant";
+import { allowDocuments, type AssistantTest, assistantTest, BASE, configureDocuments, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { eq } from "drizzle-orm";
 import { overrideSettings } from "@/lib/settings/current";
@@ -73,6 +73,7 @@ function addDocument(db: Db, familyId: string, path: string, pages: number, extr
 }
 
 function toolCtx(t: AssistantTest, knowledgeFolder?: string, contextWindow?: number): ToolContext {
+  allowDocuments(t.db, t.familyId, t.editor.id);
   return {
     lang: "en",
     calendar: new DrizzleCalendarStore(t.db),
@@ -205,7 +206,7 @@ describe("the pages in a chat", () => {
   async function setup(pages = 3) {
     const t = assistantTest();
     current.push(t);
-    await configure(t);
+    await configureDocuments(t);
     const doc = addDocument(t.db, t.familyId, "Health/Befund.pdf", pages);
     return { t, doc, context: { ...CONTEXT, knowledgeFolder: doc.folderId } };
   }
@@ -348,7 +349,8 @@ describe("the chats each member keeps", () => {
   it("is a setting of the family's assistant, for editors: 50 unless set", async () => {
     const t = assistantTest({ worker: false });
     current.push(t);
-    expect((await configure(t)).chatLimit).toBe(50);
+    await configureDocuments(t);
+    expect((await t.call("GET", `${t.ai}/settings`)).data.chatLimit).toBe(50);
     expect((await t.call("PUT", `${t.ai}/settings`, { chatLimit: 20 })).data.chatLimit).toBe(20);
     expect((await t.call("GET", `${t.ai}/settings`)).data.chatLimit).toBe(20);
     expect((await t.view("GET", `${t.ai}/settings`)).data.chatLimit).toBe(20);
@@ -361,7 +363,7 @@ describe("the chats each member keeps", () => {
   it("keeps each member's newest chats, deleting the others with their page images, not running ones", async () => {
     const t = assistantTest({ worker: false });
     current.push(t);
-    await configure(t);
+    await configureDocuments(t);
     const minute = 60_000;
     const chat = (userId: string, age: number, status = "idle") => {
       const id = randomUUID();

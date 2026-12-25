@@ -603,7 +603,7 @@ struct ScanFilingSection: View {
                 .foregroundStyle(.secondary)
         case .missing:
             Label("Can’t be found", systemImage: "folder.badge.questionmark")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
         default:
             Text("Choose")
                 .foregroundStyle(.secondary)

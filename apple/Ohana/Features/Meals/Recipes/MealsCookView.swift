@@ -63,6 +63,7 @@ private struct RecipeCookSession: View {
     private let timers = CookTimers.shared
     @FocusState private var pagerFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var photoSize: CGFloat = 180
 
     init(recipe: RecipeResolved, initialServings: Int) {
@@ -168,7 +169,7 @@ private struct RecipeCookSession: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.extraLarge)
-                    .tint(ModuleTint.meals)
+                    .tint(ModuleTint.mealsFill)
                     .keyboardShortcut(.defaultAction)
                 }
             }
@@ -186,18 +187,27 @@ private struct RecipeCookSession: View {
 
     /// The servings while cooking, in the toolbar: − count +.
     private var servingsStepper: some View {
-        HStack(spacing: 8) {
-            Button { servings = max(1, servings - 1) } label: { Image(systemName: "minus") }
+        HStack(spacing: Self.stepperSpacing) {
+            Button { servings = max(1, servings - 1) } label: { Image(systemName: "minus").iconHitTarget() }
                 .disabled(servings <= 1)
                 .accessibilityLabel("Fewer servings")
             Text(verbatim: "\(servings)")
                 .font(.body.monospacedDigit().weight(.semibold))
                 .contentTransition(.numericText())
                 .accessibilityLabel("\(servings) servings")
-            Button { servings = min(50, servings + 1) } label: { Image(systemName: "plus") }
+            Button { servings = min(50, servings + 1) } label: { Image(systemName: "plus").iconHitTarget() }
                 .accessibilityLabel("More servings")
         }
         .animation(.snappy, value: servings)
+    }
+
+    /// The buttons' own space to hit is enough on iPhone and iPad.
+    private static var stepperSpacing: CGFloat {
+        #if os(iOS)
+        0
+        #else
+        8
+        #endif
     }
 
     // MARK: Cooking
@@ -242,7 +252,7 @@ private struct RecipeCookSession: View {
                         .padding(.vertical, 6)
                         #endif
                         .contentShape(.rect)
-                        .onTapGesture { withAnimation { stepIndex = index } }
+                        .onTapGesture { turn { stepIndex = index } }
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -269,7 +279,8 @@ private struct RecipeCookSession: View {
         #else
         stepCard(steps[min(stepIndex, steps.count - 1)], index: min(stepIndex, steps.count - 1))
             .id(stepIndex)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
+            .transition(reduceMotion ? .opacity
+                : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
             .gesture(DragGesture(minimumDistance: 30).onEnded { value in
                 if abs(value.translation.width) > abs(value.translation.height), abs(value.translation.width) > 50 {
                     go(value.translation.width < 0 ? 1 : -1)
@@ -284,7 +295,7 @@ private struct RecipeCookSession: View {
                 if let program = RecipeProgram.title(of: step.programType) {
                     Label(program, systemImage: "gearshape.2")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(ModuleTint.meals)
+                        .foregroundStyle(ModuleTint.mealsText)
                 }
                 if !step.instruction.isEmpty {
                     let durations = StepDurations.find(in: step.instruction)
@@ -292,7 +303,7 @@ private struct RecipeCookSession: View {
                         .font(.system(.title, design: .rounded, weight: .medium))
                         .lineSpacing(6)
                         .fixedSize(horizontal: false, vertical: true)
-                        .tint(ModuleTint.meals)
+                        .tint(ModuleTint.mealsText)
                         .environment(\.openURL, OpenURLAction { url in
                             guard let found = StepDurations.index(of: url), durations.indices.contains(found) else {
                                 return .systemAction
@@ -348,7 +359,7 @@ private struct RecipeCookSession: View {
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            .transition(.slides(from: .bottom, reduceMotion: reduceMotion))
         }
     }
 
@@ -372,7 +383,7 @@ private struct RecipeCookSession: View {
                 HStack(spacing: 8) {
                     Image(systemName: done ? "bell.fill" : "timer")
                         .foregroundStyle(ModuleTint.meals)
-                        .symbolEffect(.wiggle, options: Self.doneWiggle, isActive: done)
+                        .symbolEffect(.wiggle, options: Self.doneWiggle, isActive: done && !reduceMotion)
                     Text(verbatim: title)
                         .lineLimit(1)
                     if done {
@@ -383,6 +394,10 @@ private struct RecipeCookSession: View {
                             .fixedSize()
                     }
                 }
+                #if os(iOS)
+                .frame(minHeight: 44)
+                #endif
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows the step")
@@ -391,13 +406,20 @@ private struct RecipeCookSession: View {
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.secondary)
+                    .iconHitTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(done ? Text("Dismiss timer") : Text("Stop timer"))
         }
         .font(.headline)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.leading, 14)
+        #if os(iOS)
+        // The buttons' 44 points give the chip its height and its trailing margin.
+        .padding(.trailing, 2)
+        #else
+        .padding(.trailing, 10)
+        .padding(.vertical, 8)
+        #endif
         .background {
             Capsule()
                 .fill(Color.cardBackground)
@@ -407,7 +429,7 @@ private struct RecipeCookSession: View {
 
     private func show(_ timer: CookTimer) {
         guard timer.recipeID == recipe.detail.id, let index = steps.firstIndex(where: { $0.id == timer.stepID }) else { return }
-        withAnimation(.snappy) { stepIndex = index }
+        turn { stepIndex = index }
     }
 
     private var controls: some View {
@@ -418,6 +440,7 @@ private struct RecipeCookSession: View {
                 Label("Back", systemImage: "chevron.left").frame(minWidth: 90)
             }
             .buttonStyle(.bordered)
+            .tint(ModuleTint.mealsText)
             .disabled(stepIndex == 0)
             Spacer()
             if stepIndex >= steps.count - 1 {
@@ -428,6 +451,7 @@ private struct RecipeCookSession: View {
                     Label("All done!", systemImage: "checkmark").frame(minWidth: 110)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(ModuleTint.mealsFill)
             } else {
                 Button {
                     go(1)
@@ -439,15 +463,20 @@ private struct RecipeCookSession: View {
                     .frame(minWidth: 90)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(ModuleTint.mealsFill)
             }
         }
         .controlSize(.extraLarge)
-        .tint(ModuleTint.meals)
+    }
+
+    /// Changes the step; the pages slide there, with Reduce Motion on they change at once.
+    private func turn(_ change: () -> Void) {
+        withAnimation(reduceMotion ? nil : .snappy, change)
     }
 
     private func go(_ delta: Int) {
         let target = stepIndex + delta
         guard steps.indices.contains(target) else { return }
-        withAnimation(.snappy) { stepIndex = target }
+        turn { stepIndex = target }
     }
 }
