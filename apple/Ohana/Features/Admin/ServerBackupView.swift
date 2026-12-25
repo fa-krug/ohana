@@ -62,7 +62,7 @@ private struct ServerBackupStatusSection: View {
     var body: some View {
         Section("Status") {
             if !backup.configured {
-                Label("Not set up", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label("Not set up", systemImage: "exclamationmark.triangle").labelStyle(.status(.orange))
             } else {
                 LabeledContent("Files", value: Self.when(backup.lastAt))
                 LabeledContent("Names and folders", value: Self.when(backup.databaseAt))
@@ -75,7 +75,7 @@ private struct ServerBackupStatusSection: View {
                     } icon: {
                         Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
                     }
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.orange))
                 }
             }
         }
@@ -240,7 +240,7 @@ private struct ServerConnectionTestSection: View {
             .disabled(testing || store.draft.string(.endpoint) == nil || store.draft.string(.bucket) == nil)
             switch result {
             case .works:
-                Label("The storage works.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("The storage works.", systemImage: "checkmark.circle.fill").labelStyle(.status(.green))
             case let .problem(text):
                 Label {
                     Text(verbatim: text)

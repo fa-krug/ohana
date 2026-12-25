@@ -67,9 +67,10 @@ nonisolated struct KnowledgeStatusInfo: Codable, Equatable, OffMainDecodable {
     /// Page images can be transcribed by the family's AI (set up, the assistant on); nil from a
     /// server from before page scans.
     var scans: Bool?
-    /// The assistant reads the knowledge base (summaries, keywords, every page sent): always, but a
-    /// server from before that kept it as a switch (`KnowledgeScanStatus.turnOn`).
+    /// The switch of a server from before the family's consent (`aiConsent`); nothing any more.
     var aiScans: Bool?
+    /// Whether an editor allowed the documents to go to the family's AI provider; nil from an older server.
+    var aiConsent: KnowledgeAIConsent?
     /// Documents the server's worker still has to finish (read, pages transcribed, summary
     /// written); nil from a server from before it (which also needs *Read All* to ask for the
     /// summaries at its end).
@@ -124,16 +125,41 @@ nonisolated struct KnowledgeCardsRewritten: Codable, OffMainDecodable {
     var cardCounts: KnowledgeStatusInfo.CardCounts
 }
 
+/// The family's consent to its documents going to the AI provider: given by an editor, for `host` alone.
+nonisolated struct KnowledgeAIConsent: Codable, Equatable, Sendable {
+    /// The AI is set up and the assistant on, but nobody allowed it yet.
+    var needed: Bool
+    var allowed: Bool
+    var host: String?
+
+    /// How the server says that nobody allowed it (server/lib/knowledge/consent.ts `DOCUMENTS_NOT_ALLOWED`).
+    private static let refusal = "No editor has allowed the family's AI"
+
+    /// The server's `message`, in the user's language when it is that one.
+    static func text(_ message: String) -> String {
+        guard message.hasPrefix(refusal) else { return message }
+        return String(localized: "An editor has to allow the documents to go to the AI first (Settings → Knowledge).")
+    }
+}
+
 /// What the indexer reads of GET /knowledge/status: whether page images may go to the family's AI.
-/// Both nil from a server from before page scans.
 nonisolated struct KnowledgeScanStatus: OffMainDecodable {
+    /// The family's AI can read them; nil from a server from before page scans.
     var scans: Bool?
-    var aiScans: Bool?
+    var aiConsent: KnowledgeAIConsent?
+
+    /// Every page of a PDF or image goes to the family's AI once it can read them and an editor allowed
+    /// it; never to a server from before that was asked.
+    var capture: KnowledgeText.ScanCapture { scans == true && aiConsent?.allowed == true ? .all : .none }
+
+    /// A server from before the consent that wants the pages: it asks again and again for files whose
+    /// pages didn't come, though they never will.
+    var wantsWithoutConsent: Bool { scans == true && aiConsent == nil }
 }
 
 extension KnowledgeStatusInfo {
     /// The family's AI reads page images (every page goes to it by itself; *Read Again with the Assistant*).
-    var readsScans: Bool { scans == true }
+    var readsScans: Bool { KnowledgeScanStatus(scans: scans, aiConsent: aiConsent).capture == .all }
 }
 
 /// GET /knowledge/tags: the family's tags, the most used first: those of its documents, and those added
@@ -396,12 +422,12 @@ extension FamilyAPI {
         try await send(.post, "/knowledge/cards", body: ["all": all])
     }
 
-    /// Turns the family's switch on or off: the assistant reads the knowledge base (summaries,
-    /// keywords, difficult scans sent by themselves).
+    /// Allows the family's documents to go to the AI provider at `host`, or takes that back (editors; 409
+    /// when the provider changed meanwhile).
     @discardableResult
-    func setKnowledgeAIScans(_ on: Bool) async throws -> KnowledgeFolderInfo? {
-        let response: KnowledgeFolderResponse = try await send(.patch, "/knowledge/folder", body: ["aiScans": on])
-        return response.folder
+    func setDocumentsAllowed(_ allowed: Bool, host: String?) async throws -> AssistantSettings {
+        struct Body: Encodable { let allowed: Bool; let host: String? }
+        return try await send(.put, "/ai/documents", body: Body(allowed: allowed, host: host))
     }
 }
 

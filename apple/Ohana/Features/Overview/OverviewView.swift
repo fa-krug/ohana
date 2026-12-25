@@ -396,12 +396,12 @@ private struct OverviewTodayCard: View {
                 if let gap = dashboard.calendar.nextGap {
                     OverviewRow(route: .calendarDay(gap)) {
                         Label("Next uncovered day: \(gap.formatted())", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.orange))
                             .fontWeight(.medium)
                     }
                 } else {
                     Label("No uncovered days coming up.", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .labelStyle(.status(.green))
                 }
             }
         }

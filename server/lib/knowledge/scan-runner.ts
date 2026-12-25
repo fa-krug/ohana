@@ -1,6 +1,6 @@
 // The worker's KnowledgeScanRunner: has the family's AI transcribe the page scans the app sent
 // (scans.ts) and puts the transcription in place of the page's text. Only for families whose AI
-// is set up (and with the assistant on); a scan the app sent on its own (not forced) only while
+// is set up (and with the assistant on) and may get the documents (consent.ts); a scan the app sent on its own (not forced) only while
 // the family's folder has `ai_scans` on (always since migration 0048). The document then goes back to pending with its card reset, so it
 // is chunked and summarised anew; the card runner waits meanwhile for documents with scans still
 // waiting or running (no card of text about to change).
@@ -19,15 +19,16 @@
 // Fair between families: at most one scan per family at a time, and a free slot goes to the
 // family whose oldest waiting scan is the oldest.
 
-import { and, asc, eq, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { HttpError, randomToken } from "@/lib/api/http";
-import { type AiEnv, familyModel } from "@/lib/assistant/routes";
+import { type AiEnv, documentsModel } from "@/lib/assistant/routes";
 import type { Db } from "@/lib/db";
-import { aiSettings, kbDocuments, kbFolders, kbPageScans } from "@/lib/db/schema";
+import { kbDocuments, kbFolders, kbPageScans } from "@/lib/db/schema";
 import { readImage } from "@/lib/meals/images/storage";
 import { familyLocale } from "@/lib/notifications/locale";
 import { moduleEnabled } from "@/lib/server-info";
 import { TemporaryCardError } from "./card";
+import { familiesAllowed } from "./consent";
 import { CARD_RESET, MAX_TEXT_BYTES, parseJsonArray } from "./documents";
 import { REASON } from "./reasons";
 import { deleteScanFiles } from "./scan-files";
@@ -72,9 +73,10 @@ interface Running {
 
 const key = (s: Pick<ScanRow, "documentId" | "page">) => `${s.documentId}#${s.page}`;
 
-/** The family's model reads the page; null when the family's AI isn't set up (any more). */
+/** The family's model reads the page; null when the family's AI isn't set up or may not get the
+ *  documents (any more). */
 async function defaultTranscriber(env: AiEnv, familyId: string, input: TranscribeInput, signal: AbortSignal): Promise<string | null> {
-  const model = await familyModel(env, familyId);
+  const model = await documentsModel(env, familyId);
   if (!model) return null;
   return transcribePage(model.provider, input, env.modelNet, signal);
 }
@@ -150,6 +152,8 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
       }
       const free = this.maxConcurrent - this.running.size;
       if (free <= 0) return 0;
+      const allowed = familiesAllowed(this.db);
+      if (!allowed.length) return 0;
       // Waiting and due, or running with a lease that ran out (its worker went away); of a
       // document that is still there as the scan saw it; forced or the family has scans on.
       const due = and(
@@ -168,12 +172,10 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
         .from(kbPageScans)
         .innerJoin(kbDocuments, eq(kbDocuments.id, kbPageScans.documentId))
         .innerJoin(kbFolders, eq(kbFolders.id, kbDocuments.folderId))
-        .innerJoin(aiSettings, eq(aiSettings.familyId, kbPageScans.familyId))
         .where(
           and(
             due,
-            ne(aiSettings.baseUrl, ""),
-            ne(aiSettings.model, ""),
+            inArray(kbPageScans.familyId, allowed),
             busy.length ? notInArray(kbPageScans.familyId, busy) : undefined,
           ),
         )

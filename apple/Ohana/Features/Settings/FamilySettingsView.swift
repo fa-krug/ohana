@@ -252,7 +252,7 @@ private struct FamilySettingsForm: View {
                         FamilySettingsLabel(title: "Assistant", systemImage: "sparkles", tint: ModuleTint.assistant)
                     }
                 }
-                if family.knowledgeAvailable {
+                if family.knowledgeOnDevice {
                     link(.knowledge) {
                         FamilySettingsLabel(title: "Knowledge", systemImage: "books.vertical.fill", tint: ModuleTint.knowledge)
                     }

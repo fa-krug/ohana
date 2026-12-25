@@ -299,6 +299,14 @@ final class CalendarStore {
         return common ?? []
     }
 
+    /// What tells the types apart without their colors (Differentiate Without Color), by id.
+    var typeMarks: [String: CalendarTypeMark] {
+        CalendarTypeMark.marks(types.map { type in
+            CalendarTypeMark.Source(id: type.id, icon: CalendarSymbol.drawable(type.icon, fallback: "tag") ?? "tag",
+                                    member: member(of: type)?.name)
+        })
+    }
+
     /// The highlighted types the year has (a stale id, or none loaded yet, highlights nothing).
     var activeHighlight: Set<String> {
         guard !highlightedTypes.isEmpty else { return [] }

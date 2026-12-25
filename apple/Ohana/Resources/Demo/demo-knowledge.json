@@ -1,0 +1,187 @@
+{
+  "folder": {"id": "demo-folder", "createdAt": "{{time:-302400}}", "lastManifestAt": "{{time:-35}}", "lastManifestDevice": "Anna's Mac", "aiScans": false},
+  "documents": [
+    {
+      "id": "doc-timetable",
+      "name": "{{day:-58}}_Mia_Timetable class 3b.pdf",
+      "tags": ["School", "Mia"],
+      "people": [{"id": "person-mia", "name": "Mia", "account": false}],
+      "docDate": "{{day:-58}}",
+      "size": 184320,
+      "summary": "Mia's timetable for class 3b at Linden Primary School. School starts at 8:00; swimming is on Wednesdays, and on Fridays the day ends at 11:30.",
+      "keywords": ["timetable", "school", "lessons", "class 3b", "swimming"],
+      "facts": [
+        {"text": "Swimming is on Wednesdays.", "quote": "On Wednesdays please pack swimming things, a towel and a snack.", "chunkId": 101, "page": 1},
+        {"text": "School ends at 12:25, on Fridays at 11:30.", "quote": "Lessons end at 12:25, on Fridays at 11:30.", "chunkId": 101, "page": 1}
+      ],
+      "values": [],
+      "chunks": [
+        {"id": 101, "seq": 0, "page": 1, "text": "Linden Primary School\nTimetable, class 3b\nValid from {{day:-58}}\n\n| Time | Mon | Tue | Wed | Thu | Fri |\n| --- | --- | --- | --- | --- | --- |\n| 8:00 | Maths | German | Swimming | Maths | German |\n| 8:50 | German | Maths | Swimming | English | Music |\n| 9:55 | Science | PE | German | German | Maths |\n| 10:45 | Art | English | Maths | Science | Class council |\n| 11:40 | Art | Religion or ethics | Library | PE | – |\n\nLessons end at 12:25, on Fridays at 11:30.\nOn Wednesdays please pack swimming things, a towel and a snack.\nClass teacher: Ms Hartwig"}
+      ]
+    },
+    {
+      "id": "doc-report",
+      "name": "{{day:-102}}_Mia_School report class 2.pdf",
+      "tags": ["School", "Mia"],
+      "people": [{"id": "person-mia", "name": "Mia", "account": false}],
+      "docDate": "{{day:-102}}",
+      "size": 241664,
+      "summary": "Mia's report at the end of class 2: very good in science and art, good in the other subjects. She moves up to class 3.",
+      "keywords": ["school report", "grades", "certificate", "class 2"],
+      "facts": [
+        {"text": "Mia moves up to class 3.", "quote": "Mia moves up to class 3.", "chunkId": 102, "page": 1},
+        {"text": "She missed 4 days.", "quote": "Days missed: 4", "chunkId": 102, "page": 1},
+        {"text": "Her teacher praises her reading.", "quote": "She reads fluently and tells stories with many ideas.", "chunkId": 102, "page": 1}
+      ],
+      "values": [
+        {"name": "German", "value": "2", "group": "Second half of the year", "page": 1},
+        {"name": "Maths", "value": "2", "group": "Second half of the year", "page": 1},
+        {"name": "Science", "value": "1", "group": "Second half of the year", "page": 1},
+        {"name": "Art", "value": "1", "group": "Second half of the year", "page": 1},
+        {"name": "Music", "value": "2", "group": "Second half of the year", "page": 1},
+        {"name": "PE", "value": "2", "group": "Second half of the year", "page": 1}
+      ],
+      "chunks": [
+        {"id": 102, "seq": 0, "page": 1, "text": "Linden Primary School\nReport, class 2b, second half of the year\nName: Mia Parker\nDate: {{day:-102}}\n\nMia works with care and likes to help others. She reads fluently and tells stories with many ideas.\n\nGerman: 2\nMaths: 2\nScience: 1\nArt: 1\nMusic: 2\nPE: 2\n\nDays missed: 4\nMia moves up to class 3."}
+      ]
+    },
+    {
+      "id": "doc-blood-test",
+      "name": "{{day:-34}}_Anna_Blood test.pdf",
+      "tags": ["Health", "Anna"],
+      "people": [{"id": "demo-anna", "name": "Anna Parker", "account": true}],
+      "docDate": "{{day:-34}}",
+      "size": 158720,
+      "summary": "Anna's blood test at Dr. Sommer's practice. All values are in the normal range except vitamin D, which is a little low; a check in three months is advised.",
+      "keywords": ["blood test", "lab results", "blood count", "vitamin D", "cholesterol"],
+      "facts": [
+        {"text": "Vitamin D is a little low; 1000 IU a day are advised.", "quote": "We advise 1000 IU a day over the winter and a new test in three months.", "chunkId": 104, "page": 2},
+        {"text": "The other values are normal.", "quote": "All other values are in the normal range.", "chunkId": 104, "page": 2}
+      ],
+      "values": [
+        {"name": "Haemoglobin", "value": "13.6", "unit": "g/dl", "range": "12.0–16.0", "group": "Blood count", "page": 1},
+        {"name": "White blood cells", "value": "6.2", "unit": "/nl", "range": "4.0–10.0", "group": "Blood count", "page": 1},
+        {"name": "Platelets", "value": "254", "unit": "/nl", "range": "150–400", "group": "Blood count", "page": 1},
+        {"name": "Glucose, fasting", "value": "88", "unit": "mg/dl", "range": "70–99", "group": "Metabolism", "page": 1},
+        {"name": "Total cholesterol", "value": "184", "unit": "mg/dl", "range": "below 200", "group": "Metabolism", "page": 1},
+        {"name": "TSH", "value": "1.9", "unit": "mU/l", "range": "0.4–4.0", "group": "Metabolism", "page": 1},
+        {"name": "Ferritin", "value": "41", "unit": "µg/l", "range": "15–150", "group": "Vitamins and minerals", "page": 2},
+        {"name": "Vitamin D", "value": "18", "unit": "ng/ml", "range": "30–60", "group": "Vitamins and minerals", "note": "low", "page": 2}
+      ],
+      "chunks": [
+        {"id": 103, "seq": 0, "page": 1, "text": "Practice Dr. Sommer, general medicine\nLaboratory report\nPatient: Anna Parker\nTaken on {{day:-34}}\n\nBlood count\nHaemoglobin 13.6 g/dl (12.0–16.0)\nWhite blood cells 6.2 /nl (4.0–10.0)\nPlatelets 254 /nl (150–400)\n\nMetabolism\nGlucose, fasting 88 mg/dl (70–99)\nTotal cholesterol 184 mg/dl (below 200)\nTSH 1.9 mU/l (0.4–4.0)"},
+        {"id": 104, "seq": 1, "page": 2, "text": "Vitamins and minerals\nFerritin 41 µg/l (15–150)\nVitamin D 18 ng/ml (30–60) low\n\nAssessment\nVitamin D is a little low. We advise 1000 IU a day over the winter and a new test in three months.\nAll other values are in the normal range."}
+      ]
+    },
+    {
+      "id": "doc-electricity",
+      "name": "{{day:-21}}_Electricity bill.pdf",
+      "tags": ["Home", "Bills"],
+      "people": [],
+      "docDate": "{{day:-21}}",
+      "size": 212992,
+      "summary": "The yearly electricity bill from Nordlicht Energie: 3,120 kWh used, a credit of 46.20 €, and a new monthly payment of 92 €.",
+      "keywords": ["electricity", "power", "bill", "meter reading", "energy"],
+      "facts": [
+        {"text": "The monthly payment is now 92 €.", "quote": "From next month on the monthly payment is 92.00 €.", "chunkId": 106, "page": 2},
+        {"text": "46.20 € are paid back.", "quote": "We transfer the credit to your account within 14 days.", "chunkId": 105, "page": 1},
+        {"text": "The contract runs until {{day:158}}, notice one month before.", "quote": "Your contract runs until {{day:158}}. The notice period is one month.", "chunkId": 106, "page": 2}
+      ],
+      "values": [
+        {"name": "Used", "value": "3,120", "unit": "kWh", "page": 1},
+        {"name": "Costs", "value": "1,057.80", "unit": "€", "page": 1},
+        {"name": "Credit", "value": "46.20", "unit": "€", "page": 1},
+        {"name": "monthly payment", "value": "92.00", "unit": "€", "group": "New", "page": 2}
+      ],
+      "chunks": [
+        {"id": 105, "seq": 0, "page": 1, "text": "Nordlicht Energie\nYour electricity bill\nCustomer number 4711-2093\nDate: {{day:-21}}\n\nMeter reading, old: 48,210 kWh\nMeter reading, new: 51,330 kWh\nUsed: 3,120 kWh\n\nCosts: 1,057.80 €\nPaid in advance: 1,104.00 €\nCredit: 46.20 €\n\nWe transfer the credit to your account within 14 days."},
+        {"id": 106, "seq": 1, "page": 2, "text": "Your new monthly payment\nFrom next month on the monthly payment is 92.00 €.\nYour contract runs until {{day:158}}. The notice period is one month."}
+      ]
+    },
+    {
+      "id": "doc-kindergarten",
+      "name": "{{day:-12}}_Leo_Kindergarten closing days.pdf",
+      "tags": ["Kindergarten", "Leo"],
+      "people": [{"id": "person-leo", "name": "Leo", "account": false}],
+      "docDate": "{{day:-12}}",
+      "size": 96256,
+      "summary": "The Sonnenblume kindergarten's closing days: a team day, the days around New Year and two weeks in summer. Emergency care has to be asked for four weeks ahead.",
+      "keywords": ["kindergarten", "closing days", "holidays", "emergency care"],
+      "facts": [
+        {"text": "The kindergarten is closed on {{day:26}} (team day).", "quote": "Team day: {{day:26}}", "chunkId": 107, "page": 1},
+        {"text": "Emergency care has to be asked for four weeks ahead.", "quote": "Please tell us four weeks ahead if you need emergency care.", "chunkId": 107, "page": 1}
+      ],
+      "values": [],
+      "chunks": [
+        {"id": 107, "seq": 0, "page": 1, "text": "Kindergarten Sonnenblume\nTo all parents\nDate: {{day:-12}}\n\nDear parents,\nthese are our closing days for the coming year:\n\n- Team day: {{day:26}}\n- Christmas and New Year: 24 December to 1 January\n- Summer: the second and third week of the school holidays\n\nPlease tell us four weeks ahead if you need emergency care.\n\nThe lantern walk starts at 5 pm in the garden. Please bring a cup.\n\nKind regards\nYour Sonnenblume team"}
+      ]
+    },
+    {
+      "id": "doc-insurance",
+      "name": "{{day:-190}}_Contents insurance policy.pdf",
+      "tags": ["Home", "Insurance"],
+      "people": [{"id": "demo-anna", "name": "Anna Parker", "account": true}, {"id": "demo-user", "name": "Ben Parker", "account": true}],
+      "docDate": "{{day:-190}}",
+      "size": 389120,
+      "summary": "Contents insurance with Hansekontor for the flat in Lindenstraße: 65,000 € insured, bicycles included up to 2,000 €, 118.40 € a year. Damage has to be reported within a week.",
+      "keywords": ["contents insurance", "household insurance", "policy", "bicycle theft", "contract"],
+      "facts": [
+        {"text": "Bicycles are covered against theft up to 2,000 €.", "quote": "Bicycles are covered against theft up to 2,000 €, also outside the home, when they are locked.", "chunkId": 109, "page": 2},
+        {"text": "Damage has to be reported within a week.", "quote": "Report the damage within one week and keep photos and receipts.", "chunkId": 109, "page": 2},
+        {"text": "It can be cancelled three months before it ends.", "quote": "unless it is cancelled three months before it ends.", "chunkId": 110, "page": 3}
+      ],
+      "values": [
+        {"name": "Sum insured", "value": "65,000", "unit": "€", "page": 1},
+        {"name": "Excess", "value": "150", "unit": "€", "page": 1},
+        {"name": "Yearly premium", "value": "118.40", "unit": "€", "page": 1}
+      ],
+      "chunks": [
+        {"id": 108, "seq": 0, "page": 1, "text": "Hansekontor Insurance\nContents insurance policy\nPolicy number HK-88-20417\nInsured: Anna and Ben Parker, Lindenstraße 12, 10115 Berlin\nStart: {{day:-190}}\n\nSum insured: 65,000 €\nLiving space: 96 m²\nExcess: 150 €\nYearly premium: 118.40 €"},
+        {"id": 109, "seq": 1, "page": 2, "text": "What is covered\nFire, tap water, storm, burglary and vandalism.\nBicycles are covered against theft up to 2,000 €, also outside the home, when they are locked.\n\nWhat to do after damage\nReport the damage within one week and keep photos and receipts. After a burglary, also report it to the police."},
+        {"id": 110, "seq": 2, "page": 3, "text": "Ending the contract\nThe contract is extended by a year each time unless it is cancelled three months before it ends."}
+      ]
+    },
+    {
+      "id": "doc-car",
+      "name": "{{day:-76}}_Car inspection.pdf",
+      "tags": ["Car", "Bills"],
+      "people": [{"id": "demo-user", "name": "Ben Parker", "account": true}],
+      "docDate": "{{day:-76}}",
+      "size": 174080,
+      "summary": "The yearly inspection of the family car at Werkstatt Brandt: passed, new wiper blades fitted, front tyres to be replaced before next winter.",
+      "keywords": ["car", "inspection", "garage", "tyres", "service"],
+      "facts": [
+        {"text": "The front tyres should be replaced before next winter.", "quote": "We advise new front tyres before next winter.", "chunkId": 111, "page": 1},
+        {"text": "The next inspection is on {{day:289}}.", "quote": "Next inspection: {{day:289}}", "chunkId": 111, "page": 1}
+      ],
+      "values": [
+        {"name": "Mileage", "value": "64,850", "unit": "km", "page": 1},
+        {"name": "Battery", "value": "12.6", "unit": "V", "page": 1},
+        {"name": "Tread depth, front", "value": "3.4", "unit": "mm", "page": 1},
+        {"name": "Tread depth, rear", "value": "5.1", "unit": "mm", "page": 1},
+        {"name": "Total", "value": "289.90", "unit": "€", "page": 1}
+      ],
+      "chunks": [
+        {"id": 111, "seq": 0, "page": 1, "text": "Werkstatt Brandt\nInspection report\nDate: {{day:-76}}\nMileage: 64,850 km\n\nBrakes: in order\nLights: in order\nBattery: 12.6 V\nTread depth, front: 3.4 mm\nTread depth, rear: 5.1 mm\n\nWiper blades replaced.\nWe advise new front tyres before next winter.\n\nTotal: 289.90 €\nNext inspection: {{day:289}}"}
+      ]
+    },
+    {
+      "id": "doc-cabin",
+      "name": "Cabin packing list.md",
+      "tags": ["Travel"],
+      "people": [],
+      "docDate": "{{day:-140}}",
+      "size": 2048,
+      "summary": "The family's packing list for the cabin by the lake, with what the cabin has and where the key is.",
+      "keywords": ["packing list", "holiday", "cabin", "lake"],
+      "facts": [
+        {"text": "The key is with the neighbour, Mr Petersen.", "quote": "the key is with Mr Petersen in the house next door.", "chunkId": 112, "page": 1},
+        {"text": "Bed linen and towels are there.", "quote": "bed linen, towels, board games, grill", "chunkId": 112, "page": 1}
+      ],
+      "values": [],
+      "chunks": [
+        {"id": 112, "seq": 0, "page": 1, "text": "# Cabin packing list\n\n**There already:** bed linen, towels, board games, grill\n\n**Bring**\n- Rain jackets and rubber boots\n- Mia's life jacket, Leo's cuddly rabbit\n- Coffee, oil, salt\n- Mosquito spray\n\n**On arrival:** the key is with Mr Petersen in the house next door. Turn on the water in the cellar.\n\n**Before leaving:** empty the fridge, turn off the water."}
+      ]
+    }
+  ]
+}

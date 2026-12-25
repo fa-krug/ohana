@@ -760,6 +760,14 @@ final class KnowledgeIndexer {
                 } else {
                     capture = await scanCapture(for: upload)
                     guard isCurrent(generation) else { break }
+                    if upload.textFile == nil, upload.reread != true,
+                       scanStatusCache?.status.wantsWithoutConsent == true,
+                       cache.sentWithoutScans(path: path, hash: upload.file.hash) {
+                        // Asked for only because of the pages' images, which don't go to this server.
+                        drop(upload)
+                        done += 1
+                        continue
+                    }
                     read = await text(of: upload, root: root, downloads: downloads, capture: capture)
                     guard isCurrent(generation) else { break }
                 }
@@ -801,6 +809,10 @@ final class KnowledgeIndexer {
                         scansChecked: capture != .none))
                     guard isCurrent(generation) else { break }
                     unreadableNow[path] = unreadableAs
+                    if capture == .none, reader > 1, scanStatusCache?.status.wantsWithoutConsent == true {
+                        cache.setSentWithoutScans(path: path, hash: upload.file.hash)
+                        cacheChanged = true
+                    }
                     if let id, !scans.isEmpty {
                         let (outage, sentScans) = await send(scans, of: upload, documentID: id, generation: generation)
                         guard isCurrent(generation) else { break }
@@ -868,7 +880,7 @@ final class KnowledgeIndexer {
 
     /// Which pages' images to keep while reading `upload` (`KnowledgeText.ScanCapture`): none for
     /// a file read without OCR or a scan's own text; every page of a PDF or image wherever the family's
-    /// AI can read them (`KnowledgeScanStatus.capture`).
+    /// AI may read them (`KnowledgeScanStatus.capture`).
     private func scanCapture(for upload: KnowledgeUpload) async -> KnowledgeText.ScanCapture {
         guard upload.textFile == nil, KnowledgeText.reader(forPath: upload.file.path) > 1 else { return .none }
         return await scanStatus(fresh: upload.force == true)?.capture ?? .none
@@ -881,14 +893,16 @@ final class KnowledgeIndexer {
             return cached.status
         }
         do {
-            var status: KnowledgeScanStatus = try await api.get("/knowledge/status")
-            await status.turnOn(api)
+            let status: KnowledgeScanStatus = try await api.get("/knowledge/status")
             scanStatusCache = (status, Date())
             return status
         } catch {
             return nil
         }
     }
+
+    /// The family's consent changed here: the server is asked anew.
+    func forgetScanStatus() { scanStatusCache = nil }
 
     private enum UploadText {
         /// The text, and the pages' images the capture asked for.

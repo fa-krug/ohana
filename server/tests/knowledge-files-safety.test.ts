@@ -49,7 +49,7 @@ import { runTool, type ToolContext, TOOLS } from "@/lib/assistant/tools";
 import { blobPath } from "@/lib/knowledge/files/blobs";
 import { FILES_STATE_FILE, checkFilesState, rememberFilesState } from "@/lib/knowledge/files/watermark";
 import { cleanup } from "@/lib/maintenance/cleanup";
-import { type AssistantTest, assistantTest, configure, net } from "@/lib/test/assistant";
+import { type AssistantTest, assistantTest, configureDocuments, net } from "@/lib/test/assistant";
 import { createTestDb } from "@/lib/test/db";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import { filesCaller, filesOnDisk, mediaFolder, sha } from "@/lib/test/files";
@@ -279,7 +279,7 @@ describe("an agent token and the assistant", () => {
   let t: AssistantTest;
   beforeEach(async () => {
     t = assistantTest();
-    await configure(t);
+    await configureDocuments(t);
     edit = filesCaller(t.db, t.familyId, t.editor.id);
     await upload("a.txt", "a");
   });

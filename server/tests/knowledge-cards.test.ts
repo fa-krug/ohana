@@ -31,7 +31,7 @@ import {
 import { KnowledgeCardRunner } from "@/lib/knowledge/card-runner";
 import { handleKnowledge } from "@/lib/knowledge/routes";
 import { KnowledgeRunner } from "@/lib/knowledge/runner";
-import { AI, type AssistantTest, KEY, assistantTest, configure, fakeFetch, net } from "@/lib/test/assistant";
+import { AI, allowDocuments, type AssistantTest, KEY, assistantTest, configureDocuments, fakeFetch, net } from "@/lib/test/assistant";
 import { NOW, makeFamily } from "@/lib/test/factories";
 import { overrideSettings } from "@/lib/settings/current";
 import { resetSettings } from "@/lib/settings/store";
@@ -320,7 +320,7 @@ afterEach(async () => {
 
 describe("cards: the worker", () => {
   it("makes the card of a ready document: summary, date, person and the facts whose quote is in the text", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("Versicherungen/Hausrat.pdf", ["Deckblatt", POLICY]);
     expect((await edit("GET", `/knowledge/documents/${id}`)).data.document).toMatchObject({ cardStatus: "pending", summary: null, facts: null });
@@ -356,7 +356,7 @@ describe("cards: the worker", () => {
   });
 
   it("writes in the family's language and matches a person without an account; the list filters by person", async () => {
-    await configure(t);
+    await configureDocuments(t);
     t.db.update(users).set({ preferredLanguage: "de" }).where(eq(users.id, t.editor.id)).run();
     const { person: leo } = addPerson(t.db, { id: t.editor.id }, t.familyId, { name: "Leo" }, NOW);
     const { edit, upload } = await setup();
@@ -378,7 +378,7 @@ describe("cards: the worker", () => {
   });
 
   it("sets the people to the card's person, unless an editor has set them", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { person: leo } = addPerson(t.db, { id: t.editor.id }, t.familyId, { name: "Leo" }, NOW);
     const { edit, upload } = await setup();
     const auto = await upload("Zeugnis.pdf", ["Zeugnis\nFor: Leo"]);
@@ -408,14 +408,14 @@ describe("cards: the worker", () => {
     expect(await cards()).toBe(0);
     expect(doc(id)).toMatchObject({ status: "ready", cardStatus: "pending", cardAttempts: 0, cardRunToken: null });
     expect(aiCalls()).toBe(0);
-    await configure(t);
+    await configureDocuments(t);
     expect((await edit("GET", "/knowledge/status")).data.cards).toBe(true);
     expect(await cards()).toBe(1);
     expect(doc(id).cardStatus).toBe("ready");
   });
 
   it("waits while the assistant is turned off on the server", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("Police.pdf", [POLICY]);
     await index();
@@ -429,7 +429,7 @@ describe("cards: the worker", () => {
   });
 
   it("waits while a folder from before migration 0048 has the switch off, until an older app's PATCH turns it on", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup(t.familyId, { ai: false });
     const id = await upload("Police.pdf", [POLICY]);
     await index();
@@ -446,7 +446,7 @@ describe("cards: the worker", () => {
   });
 
   it("doesn't write a card made of text that was replaced meanwhile; the new text gets its own", async () => {
-    await configure(t);
+    await configureDocuments(t);
     let open!: () => void;
     const gate = new Promise<void>((resolve) => (open = resolve));
     let asked = 0;
@@ -477,7 +477,7 @@ describe("cards: the worker", () => {
   });
 
   it("marks the card failed with the reason; the document stays ready and searchable", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("Müll.pdf", ["This is garbage."]);
     await index();
@@ -491,7 +491,7 @@ describe("cards: the worker", () => {
   });
 
   it("runs a card whose worker went away once more, then fails it", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const id = await upload("Police.pdf", [POLICY]);
     await index();
@@ -505,7 +505,7 @@ describe("cards: the worker", () => {
   });
 
   it("gives a document without text no card", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("leer.pdf", ["", "  "]);
     await index();
@@ -516,7 +516,7 @@ describe("cards: the worker", () => {
   });
 
   it("keeps the card's keywords", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const id = await upload("2026-27.pdf", ["Klasse: 2b | Montag | GU\nKeyword: Stundenplan\nKeyword: Unterrichtszeiten"]);
     await index();
@@ -526,7 +526,7 @@ describe("cards: the worker", () => {
   });
 
   it("keeps every value the document reports; the document's detail has them", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("Labor.pdf", [
       "Laborbefund vom 3. März\nHämoglobin 13,5 g/dl (12,0–16,0)\nValue: Hämoglobin | 13,5 | g/dl | 12,0–16,0 | Blutbild",
@@ -544,7 +544,7 @@ describe("cards: the worker", () => {
   });
 
   it("counts a card made before values as outdated, and rewrites it", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("alt.pdf", ["Ein älterer Befund"]);
     await index();
@@ -570,7 +570,7 @@ describe("cards: the worker", () => {
 
     // Without the family's AI nothing would write them.
     expect((await edit("POST", "/knowledge/cards", {})).status).toBe(409);
-    await configure(t);
+    await configureDocuments(t);
     // (Saving the AI settings retried the failed card; it failed again.)
     set(failed, { cardStatus: "failed", cardError: "Broken", cardRetries: 4 });
     expect((await edit("POST", "/knowledge/cards", { all: "yes" })).status).toBe(400);
@@ -605,7 +605,7 @@ describe("cards: the worker", () => {
   });
 
   it("makes the card again after new text, a reindex or letting the document back in", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("Police.pdf", [POLICY]);
     await index();
@@ -646,7 +646,7 @@ function failingEnv(answer: () => number | "network") {
 
 describe("cards: failures, retries and fairness", () => {
   it("lets a card wait after a temporary failure (429, 5xx, network), longer each time, and fails it the 5th time", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("Police.pdf", [POLICY]);
     await index();
@@ -675,7 +675,7 @@ describe("cards: failures, retries and fairness", () => {
   });
 
   it("fails a card at once when the endpoint refuses it for good (e.g. 401)", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const id = await upload("Police.pdf", [POLICY]);
     await index();
@@ -685,20 +685,20 @@ describe("cards: failures, retries and fairness", () => {
   });
 
   it("makes the family's failed cards again when its AI settings are saved", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const failed = await upload("Müll.pdf", ["This is garbage."]);
     const fine = await upload("Police.pdf", [POLICY]);
     await index();
     await cards(new KnowledgeCardRunner(t.env, { maxConcurrent: 2, now: () => now, log: () => {} }));
     expect(doc(failed).cardStatus).toBe("failed");
-    await configure(t, { model: "mock-small" });
+    await configureDocuments(t, { model: "mock-small" });
     expect(doc(failed)).toMatchObject({ cardStatus: "pending", cardError: null, cardAttempts: 0, cardRetries: 0 });
     expect(doc(fine).cardStatus).toBe("ready");
   });
 
   it("makes a card again on request (POST …/card): ready documents with text only, editors only", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { edit, upload } = await setup();
     const id = await upload("Police.pdf", [POLICY]);
     const empty = await upload("leer.pdf", [""]);
@@ -721,8 +721,9 @@ describe("cards: failures, retries and fairness", () => {
 
   it("takes turns between families: one card per family at a time, the longest waiting first", async () => {
     const other = makeFamily(t.db, t.editor.id).id;
-    await configure(t);
+    await configureDocuments(t);
     expect((await t.call("PUT", `/families/${other}/ai/settings`, { baseUrl: AI, apiKey: KEY, model: "mock-large" })).status).toBe(200);
+    allowDocuments(t.db, other, t.editor.id);
     const mine = await setup();
     const theirs = await setup(other);
     const many = [];

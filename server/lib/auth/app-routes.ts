@@ -5,7 +5,8 @@
 // or removing the password signs out every browser session. Password checks count as failed
 // sign-ins of the account (rate-limit.ts), so a stolen token can't guess the password.
 //
-// GET    /me/account                         user, passkeys, API tokens, open browser sessions
+// GET    /me/account                         user, passkeys, API tokens, open browser sessions, what deleting it takes along
+// DELETE /me/account {currentPassword}       → {ok} (not the last administrator: 409; without a password: 400, the account page)
 // PATCH  /me/profile {name?, preferredLanguage?}            → user
 // PUT    /me/email {newEmail, currentPassword}               → user
 // PUT    /me/password {currentPassword?, newPassword}        → user (sets or changes it)
@@ -28,13 +29,14 @@ import { pushRoutes } from "@/lib/push/app-routes";
 import type { RelayClient } from "@/lib/push/relay";
 import { HttpError } from "@/lib/api/http";
 import { apiTokenSchema, emailChangeSchema, profileSchema, removePasswordSchema, setPasswordSchema } from "@/lib/schemas/auth";
+import { accountDeletion, deleteAccountWithPassword } from "./account-deletion";
 import { changeEmail } from "./email";
 import { AuthError } from "./errors";
 import { deletePasskey, listPasskeys, renamePasskey } from "./passkey-management";
 import { hasUsablePassword, verifyPassword } from "./password";
 import { removePassword, setPassword } from "./password-management";
 import { updateProfile } from "./profile";
-import { assertNotLimited, recordFailure } from "./rate-limit";
+import { WRONG_PASSWORD, withPasswordCheck } from "./rate-limit";
 import { serializeUser } from "./serialize";
 import { type AuthToken, type User, createToken, deleteOwnToken, deleteUserTokens, listTokens } from "./tokens";
 
@@ -50,8 +52,6 @@ export interface AppTokenDto {
   /** An agent token's family: it only works for that family's API. Null: the whole account's. */
   familyId: string | null;
 }
-
-const WRONG_PASSWORD = "Current password is incorrect.";
 
 function tokenDto(row: AuthToken, currentId: string): AppTokenDto {
   return {
@@ -79,18 +79,6 @@ function freshUser(db: Db, userId: string): User {
   return user;
 }
 
-/** Runs a check of the current password, counting a wrong one as a failed sign-in. */
-async function withPasswordCheck<T>(c: AppCtx, fn: () => Promise<T>): Promise<T> {
-  const key = `login:${c.user.email}`;
-  assertNotLimited(c.db, key, c.now);
-  try {
-    return await fn();
-  } catch (e) {
-    if (e instanceof AuthError && e.message === WRONG_PASSWORD) recordFailure(c.db, key, c.now);
-    throw e;
-  }
-}
-
 /** The request's token as the password rules' session: it is kept, browsers are signed out. */
 function asSession(c: AppCtx) {
   return { id: c.token.id, canReset: false };
@@ -101,10 +89,20 @@ const account = (c: AppCtx) => ({
   passkeys: listPasskeys(c.db, c.user.id),
   tokens: tokensOf(c),
   sessions: sessionCount(c.db, c.user.id, c.now),
+  deletion: accountDeletion(c.db, c.user),
 });
 
 const routes: AppRoutes = [
-  [["account"], { GET: account }],
+  [
+    ["account"],
+    {
+      GET: account,
+      DELETE: async (c) => {
+        await deleteAccountWithPassword(c.db, c.user, (await c.body()).currentPassword, c.now);
+        return { ok: true };
+      },
+    },
+  ],
   [
     ["profile"],
     {
@@ -122,7 +120,7 @@ const routes: AppRoutes = [
           throw new AuthError(400, "Set a password or confirm with a passkey.");
         }
         const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
-        await withPasswordCheck(c, async () => {
+        await withPasswordCheck(c.db, c.user, c.now, async () => {
           if (!currentPassword || !(await verifyPassword(c.user.password, currentPassword))) {
             throw new AuthError(400, WRONG_PASSWORD);
           }
@@ -136,12 +134,12 @@ const routes: AppRoutes = [
     {
       PUT: async (c) => {
         const input = setPasswordSchema.parse(await c.body());
-        await withPasswordCheck(c, () => setPassword(c.db, c.user.id, input, asSession(c)));
+        await withPasswordCheck(c.db, c.user, c.now, () => setPassword(c.db, c.user.id, input, asSession(c)));
         return serializeUser(c.db, freshUser(c.db, c.user.id));
       },
       DELETE: async (c) => {
         const input = removePasswordSchema.parse(await c.body());
-        await withPasswordCheck(c, () => removePassword(c.db, c.user.id, input, asSession(c)));
+        await withPasswordCheck(c.db, c.user, c.now, () => removePassword(c.db, c.user.id, input, asSession(c)));
         return serializeUser(c.db, freshUser(c.db, c.user.id));
       },
     },

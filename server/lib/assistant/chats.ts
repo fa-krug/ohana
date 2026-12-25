@@ -767,6 +767,7 @@ export class Runner {
       // The pages the app sent are files: read for the request only.
       history: withPageImages(viewOf(this.messages)),
       summary: at < 0 ? null : (this.messages[at] as SummaryMark),
+      readDocuments: !!this.chat.knowledge_refs?.length,
       emit,
       signal: this.signal,
       // The worker has no time limit: a step is only cut off by the model call's timeout.

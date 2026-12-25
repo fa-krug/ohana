@@ -7,6 +7,8 @@ struct AccountSheetForm<Content: View>: View {
     let title: LocalizedStringKey
     var confirmTitle: LocalizedStringKey = "Save"
     var confirmRole: ButtonRole?
+    /// False when there is nothing to confirm here (only Cancel then).
+    var canConfirm = true
     /// False when the sheet shows something else after saving (a new token).
     var dismissOnSave = true
     let canSave: Bool
@@ -39,14 +41,16 @@ struct AccountSheetForm<Content: View>: View {
                 ToolbarItem(placement: .cancellationAction) {
                     CancelButton(hasChanges: hasChanges)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    if busy {
-                        ProgressView()
-                    } else {
-                        Button(confirmTitle, role: confirmRole, action: run)
-                            .buttonStyle(.glassProminent)
-                            .disabled(!canSave)
-                            .keyboardShortcut(.defaultAction)
+                if canConfirm {
+                    ToolbarItem(placement: .confirmationAction) {
+                        if busy {
+                            ProgressView()
+                        } else {
+                            Button(confirmTitle, role: confirmRole, action: run)
+                                .buttonStyle(.glassProminent)
+                                .disabled(!canSave)
+                                .keyboardShortcut(.defaultAction)
+                        }
                     }
                 }
             }
@@ -147,6 +151,89 @@ struct AccountPasswordSheet: View {
                 }
             }
         }
+    }
+}
+
+/// Deleting the account: what goes with it and what stays, confirmed with the password, or for an account
+/// without one with a passkey on the server's page (`openServerPage`).
+struct AccountDeleteSheet: View {
+    let deletion: AccountDeletion
+    let delete: (String) async throws -> Void
+    let openServerPage: () -> Void
+    @State private var password = ""
+
+    private var blocked: Bool { deletion.blocked != nil }
+
+    private func deleteAccount() async throws { try await delete(password) }
+
+    var body: some View {
+        AccountSheetForm(title: "Delete Account", confirmTitle: "Delete", confirmRole: .destructive,
+                         canConfirm: !blocked && deletion.byPassword, canSave: !password.isEmpty,
+                         hasChanges: !password.isEmpty, save: deleteAccount) {
+            if blocked {
+                Section {
+                    Label(blockedText, systemImage: "exclamationmark.triangle.fill").labelStyle(.status(.orange))
+                }
+            }
+            Section("What Is Deleted") {
+                Text("""
+                    Your account on this server with its passkeys, sign-ins, access tokens and chats with the \
+                    assistant. This can’t be undone.
+                    """)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(deletion.deleting) { family in
+                    familyRow(family, "Deleted with everything in it, its documents too: you are its only member.",
+                              systemImage: "trash", tint: .red)
+                }
+            }
+            if !deletion.leaving.isEmpty {
+                Section("What Stays") {
+                    ForEach(deletion.leaving) { family in
+                        familyRow(family, "Stays for its other members, with what you entered for the family.",
+                                  systemImage: "person.2", tint: .secondary)
+                    }
+                }
+            }
+            if !blocked {
+                if deletion.byPassword {
+                    Section {
+                        SecureField("Current password", text: $password)
+                            .textContentType(.password)
+                    } footer: {
+                        Text("Confirm with your password. The app then shows the demo family again.")
+                    }
+                } else {
+                    Section {
+                        Button("Continue with a Passkey", systemImage: "person.badge.key", role: .destructive,
+                               action: openServerPage)
+                    } footer: {
+                        Text("Your server’s page opens, where you confirm with your passkey.")
+                    }
+                }
+            }
+        }
+    }
+
+    private var blockedText: String {
+        deletion.blocked == "last_admin"
+            ? String(localized: "You are the server’s last administrator. Make someone else an administrator first.")
+            : String(localized: "This account can’t be deleted right now.")
+    }
+
+    private func familyRow(_ family: AccountDeletion.Family, _ what: LocalizedStringKey, systemImage: String,
+                           tint: Color) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: family.name)
+                Text(what)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } icon: {
+            Image(systemName: systemImage).foregroundStyle(tint).accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

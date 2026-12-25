@@ -81,16 +81,17 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSPhotoLibraryUsageDescription: "Ohana uses your photos for recipe pictures."
-        NSCameraUsageDescription: "Ohana uses the camera for recipe pictures and to scan receipts and letters."
+        NSPhotoLibraryUsageDescription: "Ohana uses the photos you pick as pictures of recipes, members and the family, and to read receipts, letters and vaccination booklets."
+        NSCameraUsageDescription: "Ohana uses the camera for pictures of recipes, members and the family, and to scan receipts, letters and vaccination booklets."
         NSMicrophoneUsageDescription: "Ohana listens when you dictate a message to the assistant."
         NSSpeechRecognitionUsageDescription: "Ohana turns what you dictate to the assistant into text."
-        # The shopping list in Reminders (Core/Reminders), and the assistant's Reminders tools.
-        NSRemindersFullAccessUsageDescription: "Ohana writes what the meal plan needs into the Reminders list you choose, and the assistant reads and changes your reminders when you ask it to."
-        NSRemindersUsageDescription: "Ohana writes what the meal plan needs into the Reminders list you choose, and the assistant reads and changes your reminders when you ask it to."
+        # The shopping list in Reminders (Core/Reminders), and the assistant's Reminders tools (shared
+        # with it only once turned on: AIConsent).
+        NSRemindersFullAccessUsageDescription: "Ohana adds what the meal plan needs to the Reminders list you choose, and tasks you pick. Only if you turn it on for the assistant, your open reminders also go with each message to your family’s server and its AI provider."
+        NSRemindersUsageDescription: "Ohana adds what the meal plan needs to the Reminders list you choose, and tasks you pick. Only if you turn it on for the assistant, your open reminders also go with each message to your family’s server and its AI provider."
         # The sync with an Apple Calendar calendar (Features/Calendar/AppleCalendarSync.swift), and
         # the assistant's Calendar tools.
-        NSCalendarsFullAccessUsageDescription: "Ohana syncs your family’s calendar with the Apple Calendar calendar you pick, and the assistant reads and changes your calendars when you ask it to."
+        NSCalendarsFullAccessUsageDescription: "Ohana syncs your family’s calendar with the Apple Calendar calendar you pick. Only if you turn it on for the assistant, the events of your calendars also go with each message to your family’s server and its AI provider."
         # The cook view's timers on the Lock Screen and in the Dynamic Island.
         NSSupportsLiveActivities: true
         # The icon's number for the new day, soon after midnight (Core/Push/AppBadge.swift).
@@ -242,12 +243,13 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSHumanReadableCopyright: "Copyright © 2026 Sascha Krug. All rights reserved."
         LSApplicationCategoryType: public.app-category.lifestyle
-        # The shopping list in Reminders (Core/Reminders), and the assistant's Reminders tools.
-        NSRemindersFullAccessUsageDescription: "Ohana writes what the meal plan needs into the Reminders list you choose, and the assistant reads and changes your reminders when you ask it to."
-        NSRemindersUsageDescription: "Ohana writes what the meal plan needs into the Reminders list you choose, and the assistant reads and changes your reminders when you ask it to."
+        # The shopping list in Reminders (Core/Reminders), and the assistant's Reminders tools (shared
+        # with it only once turned on: AIConsent).
+        NSRemindersFullAccessUsageDescription: "Ohana adds what the meal plan needs to the Reminders list you choose, and tasks you pick. Only if you turn it on for the assistant, your open reminders also go with each message to your family’s server and its AI provider."
+        NSRemindersUsageDescription: "Ohana adds what the meal plan needs to the Reminders list you choose, and tasks you pick. Only if you turn it on for the assistant, your open reminders also go with each message to your family’s server and its AI provider."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSCalendarsFullAccessUsageDescription: "Ohana syncs your family’s calendar with the Apple Calendar calendar you pick, and the assistant reads and changes your calendars when you ask it to."
+        NSCalendarsFullAccessUsageDescription: "Ohana syncs your family’s calendar with the Apple Calendar calendar you pick. Only if you turn it on for the assistant, the events of your calendars also go with each message to your family’s server and its AI provider."
         # Photos, PDFs and text files opened with Ohana (Open With, the Dock icon) go to a chat as
         # attachments or (photos and PDFs) to the letter review.
         CFBundleDocumentTypes:

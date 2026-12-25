@@ -75,17 +75,17 @@
 		<true/>
 	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Ohana syncs your family’s calendar with the Apple Calendar calendar you pick, and the assistant reads and changes your calendars when you ask it to.</string>
+	<string>Ohana syncs your family’s calendar with the Apple Calendar calendar you pick. Only if you turn it on for the assistant, the events of your calendars also go with each message to your family’s server and its AI provider.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Ohana uses the camera for recipe pictures and to scan receipts and letters.</string>
+	<string>Ohana uses the camera for pictures of recipes, members and the family, and to scan receipts, letters and vaccination booklets.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Ohana listens when you dictate a message to the assistant.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Ohana uses your photos for recipe pictures.</string>
+	<string>Ohana uses the photos you pick as pictures of recipes, members and the family, and to read receipts, letters and vaccination booklets.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Ohana writes what the meal plan needs into the Reminders list you choose, and the assistant reads and changes your reminders when you ask it to.</string>
+	<string>Ohana adds what the meal plan needs to the Reminders list you choose, and tasks you pick. Only if you turn it on for the assistant, your open reminders also go with each message to your family’s server and its AI provider.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>Ohana writes what the meal plan needs into the Reminders list you choose, and the assistant reads and changes your reminders when you ask it to.</string>
+	<string>Ohana adds what the meal plan needs to the Reminders list you choose, and tasks you pick. Only if you turn it on for the assistant, your open reminders also go with each message to your family’s server and its AI provider.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Ohana turns what you dictate to the assistant into text.</string>
 	<key>NSSupportsLiveActivities</key>

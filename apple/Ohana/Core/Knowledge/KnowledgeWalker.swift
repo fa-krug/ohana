@@ -241,6 +241,9 @@ nonisolated struct KnowledgeHashCache: Codable, Equatable, Sendable {
         var readFailed: Bool?
         /// … with this reader version (nil: 1).
         var readFailedReader: Int?
+        /// This hash's text went to a server from before the family's consent, without the pages' images it
+        /// asks for again and again (`KnowledgeScanStatus.wantsWithoutConsent`).
+        var sentWithoutScans: Bool?
     }
 
     var entries: [String: Entry] = [:]
@@ -274,7 +277,17 @@ nonisolated struct KnowledgeHashCache: Codable, Equatable, Sendable {
         // A failed read stays known while the content is the same.
         let old = entries[file.path].flatMap { $0.hash == hash ? $0 : nil }
         entries[file.path] = Entry(size: file.size, mtime: file.mtime, hash: hash, tags: file.tags,
-                                   readFailed: old?.readFailed, readFailedReader: old?.readFailedReader)
+                                   readFailed: old?.readFailed, readFailedReader: old?.readFailedReader,
+                                   sentWithoutScans: old?.sentWithoutScans)
+    }
+
+    func sentWithoutScans(path: String, hash: String) -> Bool {
+        entries[path].map { $0.hash == hash && $0.sentWithoutScans == true } ?? false
+    }
+
+    mutating func setSentWithoutScans(path: String, hash: String) {
+        guard entries[path]?.hash == hash else { return }
+        entries[path]?.sentWithoutScans = true
     }
 
     /// Whether reading the text of `path` with `hash` failed before with `reader` (or a newer one).

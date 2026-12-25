@@ -295,6 +295,7 @@ struct AssistantNotesTests {
         store.remindersContext = { nil }
         store.calendarContext = { nil }
         store.knowledgeNotes = { folder.notes }
+        TestConsent.signIn(store)
         store.show(AssistantChat(id: "c1", title: "C", status: "idle", items: items, rev: 1, usage: nil, page: "overview",
                                  queued: []))
         return store

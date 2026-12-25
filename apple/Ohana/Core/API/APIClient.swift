@@ -20,6 +20,8 @@ final class APIClient {
     /// Where the last answers of `CachedGet`s are kept; nil for the demo (and previews, tests).
     let cache: ResponseCache?
     var onUnauthorized: (() -> Void)?
+    /// The id of the account the token is for, once known: whose consent counts (`AIConsent`).
+    var account: String?
 
     static let decoder = JSONDecoder()
     static let encoder: JSONEncoder = {

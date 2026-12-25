@@ -108,6 +108,12 @@
       "changePassword": "Passwort ändern",
       "setPassword": "Passwort setzen",
       "passwordSaved": "Passwort gespeichert. Deine anderen Browser wurden abgemeldet.",
+      "delete": "Konto löschen",
+      "deleteInfo": "Dein Konto wird endgültig gelöscht, mit deinen Passkeys, deinen Chats mit dem Assistenten, deinem Foto und deinen Vorsorgeuntersuchungen und Impfungen. Du wirst auf allen deinen Geräten abgemeldet. Das lässt sich nicht rückgängig machen.",
+      "deleteWithPasskey": "Mit einem Passkey löschen",
+      "deleteLastAdmin": "Außer dir verwaltet niemand diesen Server, daher kann dein Konto nicht gelöscht werden. Mache zuerst jemand anderen zum Administrator (in der App: Einstellungen > Verwaltung).",
+      "familyDeleted": "wird mit allem darin gelöscht: Du bist das einzige Mitglied",
+      "familyStays": "bleibt für die anderen Mitglieder, mit dem, was du eingetragen hast",
       "backToApp": "Zurück zur App",
       "back": "Zurück"
     }

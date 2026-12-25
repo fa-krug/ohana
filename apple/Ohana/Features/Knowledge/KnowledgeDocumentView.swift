@@ -171,7 +171,7 @@ struct KnowledgeDocumentView: View {
         switch document.status {
         case .failed:
             Label(KnowledgeWording.failure(document), systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
                 .contentCard()
         case .pending where document.unread && !KnowledgeWording.canRead(document):
             Label("Ohana can’t read this kind of file. It’s found by its name and tags.", systemImage: "info.circle")
@@ -179,7 +179,7 @@ struct KnowledgeDocumentView: View {
                 .contentCard()
         case .pending where document.unread && unreadable(document) != nil:
             Label(unreadable(document)?.reason ?? "", systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
                 .contentCard()
         case .pending where document.unread:
             Label("A device of the family’s editors reads its text next.", systemImage: "clock")
@@ -191,7 +191,7 @@ struct KnowledgeDocumentView: View {
                 .contentCard()
         case .missing:
             Label("The file isn’t in the folder any more.", systemImage: "questionmark.folder")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
                 .contentCard()
         case .excluded:
             Label("Left out of the knowledge base", systemImage: "eye.slash")
@@ -510,7 +510,7 @@ struct KnowledgeDocumentView: View {
         }
         .disabled(opener.loading)
         #if os(macOS)
-        if family.files == nil || document.nodeId == nil {
+        if family.knowledgeOnDevice, family.files == nil || document.nodeId == nil {
             Button("Show in Finder", systemImage: "folder") { showInFinder(document) }
         }
         #endif

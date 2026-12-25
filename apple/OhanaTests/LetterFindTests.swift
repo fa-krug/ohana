@@ -16,7 +16,17 @@ struct LetterFindTests {
         var delay: Duration?
         private(set) var asked: [(text: String, today: Day, tags: [String])] = []
 
-        func find(_ text: String, today: Day, tags: [String]) async throws -> LetterFindings {
+        /// The person agreed to it.
+        private static let provider = AIProvider(configured: true, host: TestConsent.host, sortsWithoutAI: true)
+        let consent: AIConsent = {
+            let consent = AIConsent(api: ConsentServer().api())
+            consent.agree(to: provider)
+            return consent
+        }()
+
+        func provider() async throws -> AIProvider { Self.provider }
+
+        func find(_ text: String, today: Day, tags: [String], agreement: AIAgreement) async throws -> LetterFindings {
             asked.append((text, today, tags))
             if let delay { try await Task.sleep(for: delay) }
             if let error { throw error }

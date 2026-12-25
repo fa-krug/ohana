@@ -147,7 +147,7 @@ private struct SettingsSplitView: View {
                 if family.isEnabled(.assistant) {
                     row(.assistant, "Assistant", systemImage: "sparkles", tint: ModuleTint.assistant)
                 }
-                if family.knowledgeAvailable {
+                if family.knowledgeOnDevice {
                     row(.knowledge, "Knowledge", systemImage: "books.vertical.fill", tint: ModuleTint.knowledge)
                 }
             }

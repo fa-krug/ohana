@@ -73,6 +73,9 @@ const TOOL_MODULE: Record<string, ModuleName> = Object.fromEntries([
   ...Object.keys(noteTools).map((n) => [n, "knowledge"]),
 ]);
 
+/** The module a tool belongs to; undefined for the general ones. */
+export const moduleOfTool = (name: string): ModuleName | undefined => TOOL_MODULE[name];
+
 /** Whether a tool's module is on (the server's settings, `modules.disabled`). */
 export function toolEnabled(name: string): boolean {
   const m = TOOL_MODULE[name];
@@ -107,7 +110,8 @@ const MARKS = Object.keys(GIVEN) as (keyof typeof GIVEN)[];
 
 /** The tools for a chat: without writes if they're off, without search if it isn't set up,
  *  without the Reminders (Apple Calendar) tools unless the app sent the user's Reminders (device
- *  calendars), without the knowledge tools unless the user may use the knowledge base (members, a folder),
+ *  calendars), without the knowledge tools unless the user may use the knowledge base (members, a folder) and
+ *  an editor allowed its documents to go to the AI provider,
  *  without the app's notes tool unless it has the family's knowledge folder linked, without
  *  looking at pages unless the app can get at the files (that folder, or `knowledgePages`), without
  *  the tools for files unless they are on the server, without those an agent token's turn may not

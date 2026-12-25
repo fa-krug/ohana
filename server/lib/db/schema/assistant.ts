@@ -26,6 +26,12 @@ export const aiSettings = sqliteTable("ai_settings", {
   /** How many chats each member keeps in the family: older ones are deleted (with their page
    *  images) when a new one starts or the limit is lowered (lib/assistant/retention.ts). */
   chatLimit: integer("chat_limit").notNull().default(50),
+  /** An editor's consent that the knowledge base's documents go to the AI provider
+   *  (lib/knowledge/consent.ts): the host of `base_url` they agreed to. It counts only while that
+   *  is still the host; null: nobody agreed. */
+  documentsConsentHost: text("documents_consent_host"),
+  documentsConsentAt: integer("documents_consent_at", { mode: "timestamp" }),
+  documentsConsentById: text("documents_consent_by_id").references(() => users.id, { onDelete: "set null" }),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 

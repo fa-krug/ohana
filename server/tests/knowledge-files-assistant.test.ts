@@ -14,7 +14,7 @@ import { DrizzleFinanceStore } from "@/lib/finance/store";
 import { ensureFolder } from "@/lib/knowledge/folders";
 import { KnowledgeRunner } from "@/lib/knowledge/runner";
 import { searchKnowledge } from "@/lib/knowledge/search";
-import { type AssistantTest, assistantTest, configure, net } from "@/lib/test/assistant";
+import { allowDocuments, type AssistantTest, assistantTest, configureDocuments, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { filesCaller, filesOnDisk, mediaFolder, sha } from "@/lib/test/files";
 import { overrideSettings } from "@/lib/settings/current";
@@ -30,6 +30,7 @@ let edit: ReturnType<typeof filesCaller>;
 beforeEach(() => {
   media = mediaFolder();
   t = assistantTest();
+  allowDocuments(t.db, t.familyId, t.editor.id);
   edit = filesCaller(t.db, t.familyId, t.editor.id);
 });
 
@@ -545,7 +546,7 @@ describe("files: which tools a chat gets", () => {
   });
 
   it("a chat: by where the family's files are, what the app can do and who asks", async () => {
-    await configure(t);
+    await configureDocuments(t);
     expect(cleanContext({ ...CONTEXT, knowledgeFiles: true }).knowledgeFiles).toBe(true);
     expect(cleanContext({ ...CONTEXT, knowledgeFiles: "yes" })).not.toHaveProperty("knowledgeFiles");
     const ask = async (context: object, call = t.call) => {
@@ -579,7 +580,7 @@ describe("files: which tools a chat gets", () => {
   });
 
   it("the chat's request for pages says where the file is", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const a = await upload("Befund.pdf", "pdf");
     const chat = await t.call("POST", `${t.ai}/chats`, { text: `look at ${a.documentId}`, ...CONTEXT, knowledgeFiles: true });
     const id = chat.data[0].data.id;

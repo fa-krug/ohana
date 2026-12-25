@@ -56,11 +56,24 @@ enum CalendarDayLook {
     /// The "needs cover" stripes: thin and in the band's ink, so they don't shimmer.
     static let stripeWidth: CGFloat = 1
     static let stripeOpacity = 0.18
-    /// The events mark shows the count from two events on, in cells at least this wide.
-    static let countMinWidth: CGFloat = 24
-
     /// The count in the events mark ("2", "9+").
     static func eventCount(_ n: Int) -> String { n > 9 ? "9+" : String(n) }
+}
+
+/// What went wrong, in a line of a form: the text in the text color (orange doesn't read on a light
+/// background), only the symbol colored.
+struct CalendarProblemLabel: View {
+    let message: String
+
+    init(_ message: String) { self.message = message }
+
+    var body: some View {
+        Label {
+            Text(message)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
+        }
+    }
 }
 
 /// The system pasteboard as plain text.
@@ -395,6 +408,7 @@ private struct CalendarLegendItem: View {
     /// Some type is highlighted: the others' items step back too.
     let anyOn: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     @State private var hovering = false
 
     var body: some View {
@@ -405,8 +419,10 @@ private struct CalendarLegendItem: View {
             store.highlight(type.id, adding: keys.contains(.command) || keys.contains(.shift))
         } label: {
             HStack(spacing: 5) {
-                CalendarTypeBadge(type: type, member: member, size: 16, help: false)
-                Text(type.name)
+                // Without colors the symbol is what the days show: large enough to tell, and the
+                // member by name too (the days have their initial).
+                CalendarTypeBadge(type: type, member: member, size: withoutColor ? 24 : 16, help: false)
+                Text(withoutColor ? label : type.name)
                     .font(.caption)
                     .lineLimit(1)
             }
@@ -490,12 +506,14 @@ struct CalendarCoveragePill: View {
             let names = needs.map(\.name).joined(separator: " / ")
             HStack(spacing: 8) {
                 if gaps.isEmpty {
-                    Label("All covered", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                    Label { Text("All covered") } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
+                    }
                 } else {
-                    Label(CalendarText.plural("^[\(gaps.count) uncovered weekday](inflect: true)"),
-                          systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                    Label { Text(CalendarText.plural("^[\(gaps.count) uncovered weekday](inflect: true)")) } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                            .accessibilityHidden(true)
+                    }
                     Button {
                         if let day = store.nextGap() { onJump(day) }
                     } label: {
@@ -560,6 +578,7 @@ struct CalendarYearSwitcher: View {
 /// change that can be undone (a deleted event).
 struct CalendarToast: View {
     let store: CalendarStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -577,7 +596,7 @@ struct CalendarToast: View {
                 .frame(minHeight: 44)
                 .glassEffect(.regular, in: .capsule)
                 .padding(.bottom, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.slides(from: .bottom, reduceMotion: reduceMotion))
             }
         }
         .animation(.spring(duration: 0.3), value: store.toast)

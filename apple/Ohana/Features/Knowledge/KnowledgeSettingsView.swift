@@ -4,9 +4,9 @@ import SwiftUI
 /// a marker of another family or a folder other than the family's asks first) and its index: what's
 /// in it (GET /knowledge/status with the indexer's own state: one progress bar over what the device
 /// still sends and what the server still works on, files this device can't read) and the family's tags
-/// (`KnowledgeTagsSettingsView`). Everything is read
-/// by itself and goes to the family's AI wherever it is set up (`KnowledgeAIReading`).
-/// Only where `FamilyContext.knowledgeAvailable` (module on, not the demo). A viewer gets only the
+/// (`KnowledgeTagsSettingsView`). Everything is read by itself, and goes to the family's AI once an
+/// editor allowed it (`KnowledgeConsentSection`).
+/// Only where `FamilyContext.knowledgeOnDevice` (module on, not the demo). A viewer gets only the
 /// folder, to open the originals here: just the family's own folder links (its marker), nothing is
 /// read in or sent (`knowledgeEditable`). All this with a server that doesn't keep files; with one that
 /// does: `KnowledgeServerSettings`.
@@ -15,7 +15,7 @@ struct KnowledgeSettingsView: View {
 
     var body: some View {
         Group {
-            if family.knowledgeAvailable {
+            if family.knowledgeOnDevice {
                 if family.files != nil {
                     KnowledgeServerSettings(server: family.knowledgeFiles, indexer: family.knowledge)
                 } else {
@@ -61,6 +61,7 @@ private struct KnowledgeSettingsForm: View {
             if family.knowledgeEditable, folder != .none || status.value?.folder != nil {
                 indexSection
             }
+            KnowledgeConsentSection(consent: status.value?.aiConsent, reload: loadStatus)
             if status.value?.folder != nil { Section { KnowledgeTagsLink() } }
         }
         .formStyle(.grouped)
@@ -117,12 +118,12 @@ private struct KnowledgeSettingsForm: View {
                 chooseButton("Choose Folder")
             case .missing:
                 Label("The folder can’t be found any more.", systemImage: "folder.badge.questionmark")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.orange))
                 chooseButton("Choose Again")
                 removeButton
             case .replaced:
                 Label("Another device now reads a different folder.", systemImage: "folder.badge.minus")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.orange))
                 chooseButton("Choose Folder")
                 removeButton
             case let .linked(url, _):
@@ -193,7 +194,7 @@ private struct KnowledgeSettingsForm: View {
             progress
             if case let .failed(message) = indexer.phase {
                 Label(message, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.orange))
             }
             if indexer.readingAll != nil, case .failed = indexer.phase {
                 Text("Read All goes on by itself, once the connection is back too.")
@@ -207,7 +208,7 @@ private struct KnowledgeSettingsForm: View {
                 }
                 if run.unhashable > 0 {
                     Label("\(run.unhashable) files couldn’t be loaded from iCloud.", systemImage: "icloud.slash")
-                        .foregroundStyle(.orange)
+                        .labelStyle(.status(.orange))
                 }
                 if run.deferred > 0 {
                     Label("\(run.deferred) files wait to be loaded from iCloud.", systemImage: "icloud.and.arrow.down")
@@ -323,7 +324,7 @@ struct KnowledgeStatusRows<Content: View>: View {
             ProgressView().frame(maxWidth: .infinity)
         case let .failed(message):
             Label(message, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
         case let .loaded(info), let .saved(info, _, _):
             content(info)
         }

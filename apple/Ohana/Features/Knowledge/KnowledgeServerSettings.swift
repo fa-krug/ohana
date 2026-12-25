@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Settings → Knowledge with the family's files on the server: the inbox on this device (editors; a
 /// knowledge folder linked here before moves to the server by itself and then is the inbox), what is on
-/// the server now, and the family's tags (`KnowledgeTagsSettingsView`). Everything is read and goes to the family's AI
-/// by itself.
+/// the server now, the family's consent to its AI provider (`KnowledgeConsentSection`), and the family's
+/// tags (`KnowledgeTagsSettingsView`). Everything is read by itself.
 struct KnowledgeServerSettings: View {
     @Environment(FamilyContext.self) private var family
     /// Nil for viewers.
@@ -22,6 +22,7 @@ struct KnowledgeServerSettings: View {
         Form {
             if let server { KnowledgeInboxSection(server: server, indexer: indexer) }
             KnowledgeServerOverview(status: status)
+            KnowledgeConsentSection(consent: status.value?.aiConsent, reload: loadStatus)
             Section { KnowledgeTagsLink() }
         }
         .formStyle(.grouped)

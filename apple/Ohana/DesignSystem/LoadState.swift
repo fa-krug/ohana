@@ -269,6 +269,7 @@ func perform(_ action: @escaping () async throws -> Void) {
 struct ErrorBannerOverlay: ViewModifier {
     @State private var banner = ErrorBanner.shared
     @State private var host = UUID()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
@@ -276,16 +277,23 @@ struct ErrorBannerOverlay: ViewModifier {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .foregroundStyle(.red)
-                    Text(message).font(.callout)
-                    Button { banner.dismiss() } label: { Image(systemName: "xmark") }
+                    Text(message)
+                        .font(.callout)
+                        .padding(.vertical, 10)
+                    Button { banner.dismiss() } label: { Image(systemName: "xmark").iconHitTarget() }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Dismiss")
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.leading, 16)
+                #if os(iOS)
+                // The rest of its trailing margin is in the button's 44 points.
+                .padding(.trailing, 4)
+                #else
+                .padding(.trailing, 12)
+                #endif
                 .glassEffect(.regular.tint(Color.red.opacity(0.15)), in: .capsule)
                 .padding(.top, 8)
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(.slides(from: .top, reduceMotion: reduceMotion))
             }
         }
         .animation(.spring(duration: 0.35), value: banner.message)

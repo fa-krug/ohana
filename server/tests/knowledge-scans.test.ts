@@ -30,7 +30,7 @@ import { KnowledgeScanRunner } from "@/lib/knowledge/scan-runner";
 import { MAX_SCANS_PER_DOCUMENT, MAX_SCAN_BYTES } from "@/lib/knowledge/scans";
 import { escapeOcrDelimiters, parseTranscription, transcribeMessage } from "@/lib/knowledge/transcribe";
 import { cleanup } from "@/lib/maintenance/cleanup";
-import { type AssistantTest, assistantTest, configure, fakeFetch, net } from "@/lib/test/assistant";
+import { type AssistantTest, assistantTest, configure, configureDocuments, fakeFetch, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { MOCK_TRANSCRIPTION } from "@/lib/test/mock-ai";
 import { overrideSettings } from "@/lib/settings/current";
@@ -183,7 +183,7 @@ describe("scans: the reader version", () => {
   });
 
   it("keeps the card when a newer reader (or a reread) brings the very text: only the reader is noted", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const id = await readyWithCard(upload, "a.pdf", ["Die Selbstbeteiligung beträgt 150 €."]);
     const before = doc(id);
@@ -201,7 +201,7 @@ describe("scans: the reader version", () => {
   });
 
   it("writes the card again when a reread brings the very text (Read All), the earlier one showing until then", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload } = await setup();
     const id = await readyWithCard(upload, "a.pdf", ["Die Selbstbeteiligung beträgt 150 €."]);
     const before = doc(id);
@@ -219,7 +219,7 @@ describe("scans: the reader version", () => {
   });
 
   it("counts what the worker still has to finish: pending documents, open scans, waiting cards", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload } = await setup();
     const a = await readyWithCard(upload, "a.pdf", ["Seite A"]);
     const b = (await upload("b.pdf", ["Seite B"])).data.id as string;
@@ -243,7 +243,7 @@ describe("scans: the reader version", () => {
   });
 
   it("replaces the text when a newer reader or a reread reads it differently; the same reader's other text changes nothing", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload, call } = await setup();
     const id = await readyWithCard(upload, "a.pdf", ["M0ntag Mathe"]);
     // The same reader reading it differently (another device, say): nothing changes.
@@ -296,7 +296,7 @@ describe("scans: the family's setting", () => {
     // A folder from before migration 0048 with it off is turned on by the older app's PATCH either way.
     t.db.update(kbFolders).set({ aiScans: false }).run();
     expect((await call("PATCH", "/knowledge/folder", { aiScans: false })).data.folder.aiScans).toBe(true);
-    await configure(t);
+    await configureDocuments(t);
     expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: true, aiScans: true, cards: true });
     overrideSettings({ modules: { disabled: ["assistant"] } });
     expect((await call("GET", "/knowledge/status")).data).toMatchObject({ scans: false, cards: false });
@@ -306,7 +306,7 @@ describe("scans: the family's setting", () => {
   });
 
   it("is not changed by viewers or agent tokens (403), nor can an agent send pages", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const id = (await upload("a.pdf", ["A"])).data.id;
     expect((await api(t.viewer.id).call("PATCH", "/knowledge/folder", { aiScans: true })).status).toBe(403);
@@ -327,7 +327,7 @@ describe("scans: the family's setting", () => {
   });
 
   it("keeps the waiting scans when an older app turns it off: it stays on", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload } = await setup();
     const id = (await upload("a.pdf", ["A", "B"])).data.id;
     const waiting = fakeScan(id, 1);
@@ -344,6 +344,7 @@ describe("scans: documents not yet judged with the AI scans on", () => {
   const entry = (path: string, reader = 2, hash = sha(path)) => ({ path, size: 1, mtime: 1_700_000_000_000, hash, tags: [], reader });
 
   it("has the manifest ask once more for unjudged PDFs / images while the scans are on and can run", async () => {
+    await configureDocuments(t);
     const { call, upload, manifest } = await setup();
     await upload("a.pdf", ["A"], { reader: 2 });
     await upload("b.jpg", ["B"], { reader: 2, scansChecked: true });
@@ -352,9 +353,10 @@ describe("scans: documents not yet judged with the AI scans on", () => {
     await call("POST", `/knowledge/documents/${ex}/exclude`, { excluded: true });
     const files = [entry("a.pdf"), entry("b.jpg"), entry("c.txt", 1), entry("ex.pdf")];
     // Without the family's AI: nothing.
+    await configure(t, { baseUrl: "" });
     expect((await manifest(files)).data).toEqual({ upload: [] });
     // Both: the unjudged PDF only (not the judged one, a text file, an excluded one).
-    await configure(t);
+    await configureDocuments(t);
     expect((await manifest(files)).data).toEqual({ upload: ["a.pdf"] });
     // Without the assistant the scans can't run.
     overrideSettings({ modules: { disabled: ["assistant"] } });
@@ -375,7 +377,7 @@ describe("scans: documents not yet judged with the AI scans on", () => {
   });
 
   it("stores scansChecked with an upload: given with new text, kept once given for the same text", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const id = (await upload("a.pdf", ["A"], { reader: 2, scansChecked: true })).data.id;
     expect(doc(id).scansChecked).toBe(true);
@@ -403,7 +405,7 @@ describe("scans: documents not yet judged with the AI scans on", () => {
 
 describe("scans: the route", () => {
   it("stores a page's picture for the family's AI: 202, a file, a waiting scan in the document", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload, scan } = await setup();
     await call("PATCH", "/knowledge/folder", { aiScans: true });
     const id = (await upload("Stundenplan.pdf", ["kaputt", "zwei"])).data.id;
@@ -430,7 +432,7 @@ describe("scans: the route", () => {
     const other = (await upload("b.pdf", ["B"])).data.id;
     // No AI set up: not even forced.
     expect(await scan(id, 1, { force: true })).toMatchObject({ status: 409, data: { error: "The family's AI can't read scans" } });
-    await configure(t);
+    await configureDocuments(t);
     // Set up, but the family's folder has scans off (from before migration 0048): only forced ones.
     t.db.update(kbFolders).set({ aiScans: false }).run();
     expect(await scan(id, 1)).toMatchObject({ status: 409, data: { error: "Reading scans with the assistant is off" } });
@@ -449,7 +451,7 @@ describe("scans: the route", () => {
   });
 
   it("checks the page, the hash, the picture and its size, and the number of pages waiting", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload, scan, send } = { ...(await setup()), send: api().send };
     await call("PATCH", "/knowledge/folder", { aiScans: true });
     const pages = Array.from({ length: MAX_SCANS_PER_DOCUMENT + 2 }, (_, i) => `Seite ${i + 1}`);
@@ -499,7 +501,7 @@ function failingEnv(answer: () => number | "network") {
 
 describe("scans: the worker", () => {
   it("puts the AI's transcription in place of the page's text; the document is chunked and summarised anew", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload, scan } = await setup();
     await call("PATCH", "/knowledge/folder", { aiScans: true });
     const id = await readyWithCard(upload, "Stundenplan.pdf", ["Deckblatt", "St unde M0ntag Mat"]);
@@ -545,7 +547,7 @@ describe("scans: the worker", () => {
   });
 
   it("reads forced scans and the answer of a 'Transcribe:' line as written; the others wait with the setting off", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload, scan } = await setup();
     const id = (await upload("a.pdf", ["Transcribe: # Zeugnis\\n\\nNote: 1"])).data.id;
     expect((await scan(id, 1, { force: true })).status).toBe(202);
@@ -562,12 +564,12 @@ describe("scans: the worker", () => {
   it("waits without the family's AI, and for an excluded document", async () => {
     const { call, upload, scan } = await setup();
     const id = (await upload("a.pdf", ["A"])).data.id;
-    await configure(t);
+    await configureDocuments(t);
     await call("PATCH", "/knowledge/folder", { aiScans: true });
     expect((await scan(id, 1)).status).toBe(202);
     t.db.update(aiSettings).set({ baseUrl: "" }).where(eq(aiSettings.familyId, t.familyId)).run();
     expect(await scans()).toBe(0);
-    await configure(t);
+    await configureDocuments(t);
     await call("POST", `/knowledge/documents/${id}/exclude`, { excluded: true });
     expect(await scans()).toBe(0);
     expect(scanRow(id, 1)).toMatchObject({ status: "waiting", attempts: 0 });
@@ -577,7 +579,7 @@ describe("scans: the worker", () => {
   });
 
   it("lets a scan wait after a temporary failure, longer each time, and fails it the 5th time keeping the device's text", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload, scan } = await setup();
     await call("PATCH", "/knowledge/folder", { aiScans: true });
     const id = (await upload("a.pdf", ["OCR-Text"])).data.id;
@@ -607,7 +609,7 @@ describe("scans: the worker", () => {
   });
 
   it("fails at once when the model refuses the picture or answers nothing; the page keeps the device's text", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload, scan } = await setup();
     const id = (await upload("a.pdf", ["OCR-Text", "Transcribe: nothing"])).data.id;
     await scan(id, 1, { force: true });
@@ -625,7 +627,7 @@ describe("scans: the worker", () => {
   });
 
   it("doesn't write a transcription of text that was replaced meanwhile", async () => {
-    await configure(t);
+    await configureDocuments(t);
     let open!: () => void;
     const gate = new Promise<void>((resolve) => (open = resolve));
     let asked = 0;
@@ -650,7 +652,7 @@ describe("scans: the worker", () => {
   });
 
   it("runs a scan whose worker went away once more, then fails it", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const id = (await upload("a.pdf", ["A"])).data.id;
     const lost = { status: "running", runToken: "gone", runUntil: new Date(NOW.getTime() - 1000), forced: true };
@@ -669,7 +671,7 @@ describe("scans: the worker", () => {
 
 describe("scans: cleanup", () => {
   it("deletes scans older than 7 days and stray files; keeps newer ones", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { upload } = await setup();
     const id = (await upload("a.pdf", ["A", "B"])).data.id;
     const old = fakeScan(id, 1, { createdAt: new Date(NOW.getTime() - SCAN_KEEP_MS - MIN) });
@@ -689,7 +691,7 @@ describe("scans: cleanup", () => {
   });
 
   it("deletes the files with their document, the folder and the family", async () => {
-    await configure(t);
+    await configureDocuments(t);
     const { call, upload, manifest } = await setup();
     const gone = (await upload("gone.pdf", ["A"])).data.id;
     const kept = (await upload("kept.pdf", ["B"])).data.id;

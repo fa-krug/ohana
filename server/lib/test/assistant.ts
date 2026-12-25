@@ -10,7 +10,7 @@ import { createToken } from "@/lib/auth/tokens";
 import { handleFamily } from "@/lib/calendar/family-routes";
 import { handleCalendar } from "@/lib/calendar/vacation";
 import type { Db } from "@/lib/db";
-import { familyMembers } from "@/lib/db/schema";
+import { aiSettings, familyMembers } from "@/lib/db/schema";
 import { handleFinance } from "@/lib/finance/finance";
 import { handleEvents } from "@/lib/calendar/events";
 import { handleMeals } from "@/lib/meals/family-routes";
@@ -21,6 +21,7 @@ import type { NetOptions } from "@/lib/assistant/net";
 import type { ToolContext } from "@/lib/assistant/tools";
 import { DrizzleCalendarStore } from "@/lib/calendar/store";
 import { DrizzleFinanceStore } from "@/lib/finance/store";
+import { documentsConsent, setDocumentsConsent } from "@/lib/knowledge/consent";
 import { devSecret, SecretBox } from "@/lib/secrets";
 import { createTestDb } from "./db";
 import { NOW, makeFamily, makeUser } from "./factories";
@@ -210,6 +211,21 @@ export async function configure(t: AssistantTest, settings: Record<string, unkno
   const res = await t.call("PUT", `${t.ai}/settings`, { baseUrl: AI, apiKey: KEY, model: "mock-large", ...settings });
   if (res.status !== 200) throw new Error(JSON.stringify(res.data));
   return res.data;
+}
+
+/** An editor allows the family's documents to go to its AI provider (the mock AI, when none is set up). */
+export function allowDocuments(db: Db, familyId: string, editorId: string) {
+  if (!documentsConsent(db, familyId).host) {
+    const ai = { baseUrl: AI, model: "mock-large", updatedAt: NOW };
+    db.insert(aiSettings).values({ familyId, ...ai }).onConflictDoUpdate({ target: aiSettings.familyId, set: ai }).run();
+  }
+  setDocumentsConsent(db, familyId, editorId, { allowed: true, host: documentsConsent(db, familyId).host! }, NOW);
+}
+
+/** Sets up the mock AI for the family, its documents allowed to go there. */
+export async function configureDocuments(t: AssistantTest, settings: Record<string, unknown> = {}) {
+  await configure(t, settings);
+  allowDocuments(t.db, t.familyId, t.editor.id);
 }
 
 /** The tools' context for the family's editor (or `userId`), on `today`. */

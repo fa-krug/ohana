@@ -100,7 +100,7 @@ private struct CalendarSettingsContent: View {
                 Button {
                     store.setYear(store.year - 1)
                 } label: {
-                    Label("Previous year", systemImage: "chevron.left")
+                    Label("Previous year", systemImage: "chevron.left").iconHitTarget()
                 }
                 Spacer()
                 Text(verbatim: String(store.year)).font(.headline.monospacedDigit())
@@ -108,7 +108,7 @@ private struct CalendarSettingsContent: View {
                 Button {
                     store.setYear(store.year + 1)
                 } label: {
-                    Label("Next year", systemImage: "chevron.right")
+                    Label("Next year", systemImage: "chevron.right").iconHitTarget()
                 }
             }
             .labelStyle(.iconOnly)

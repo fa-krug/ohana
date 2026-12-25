@@ -7,12 +7,15 @@ struct LoadingScreen: View {
     var switching: AppModel.Switch?
     @ScaledMetric(relativeTo: .largeTitle) private var logoSize: CGFloat = 88
     @State private var pulsing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 24) {
             OhanaLogo(size: logoSize)
-                .scaleEffect(pulsing ? 1.04 : 0.96)
-                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulsing)
+                // Still with Reduce Motion on: the spinner below says that something happens.
+                .scaleEffect(reduceMotion ? 1 : pulsing ? 1.04 : 0.96)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+                           value: pulsing)
             VStack(spacing: 8) {
                 Text(title)
                     .font(.title2.bold())

@@ -78,7 +78,7 @@ struct KnowledgeInboxSection: View {
             Button("Choose Inbox") { choosing = true }
         case .missing:
             Label("The inbox can’t be found any more.", systemImage: "folder.badge.questionmark")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
             Button("Choose Again") { choosing = true }
             removeButton
         case let .chosen(url):
@@ -98,7 +98,7 @@ struct KnowledgeInboxSection: View {
             Text("\(move.done) of \(job.total)")
         }
         if let waiting = move.waiting {
-            Label(waiting, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Label(waiting, systemImage: "exclamationmark.triangle").labelStyle(.status(.orange))
         }
     }
 
@@ -123,7 +123,7 @@ struct KnowledgeInboxSection: View {
         case let .importing(left):
             progressRow(Text("Importing: \(left) files left"))
         case let .waiting(message), let .failed(message):
-            Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Label(message, systemImage: "exclamationmark.triangle").labelStyle(.status(.orange))
         case .idle:
             if let last = inbox.lastRun {
                 LabeledContent("Last import") { Text(last, format: .relative(presentation: .named)) }

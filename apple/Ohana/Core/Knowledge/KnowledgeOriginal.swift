@@ -17,6 +17,8 @@ nonisolated enum KnowledgeOriginalSource: Sendable {
     case server(FilesAPI, id: String, hash: String)
     /// The contents such a file had before (or has), by their hash.
     case version(FilesAPI, id: String, hash: String)
+    /// Nowhere: the demo's documents have none.
+    case demo
 
     /// The original, copied for a viewer or another app and called `name`; `loader`: what stops a wait
     /// for iCloud. Without a connection (`online`) only what is on the device. Throws
@@ -33,6 +35,8 @@ nonisolated enum KnowledgeOriginalSource: Sendable {
         case let .version(files, id, hash):
             try await FilesCache(server: files.server)
                 .copy(of: id, hash: hash, name: name, files: files, exactly: true, online: online)
+        case .demo:
+            throw KnowledgeOriginalError.demo
         }
     }
 }
@@ -57,6 +61,8 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
     case notLoaded
     /// The file isn't on the server any more.
     case gone
+    /// The demo has no files.
+    case demo
 
     var errorDescription: String? {
         switch self {
@@ -78,6 +84,10 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
             String(localized: "The file isn’t on this device, and the server can’t be reached.")
         case .gone:
             String(localized: "This file isn’t on the server any more.")
+        case .demo:
+            String(localized: """
+                The demo’s documents have no original files. Connect your Ohana server to open your family’s.
+                """)
         }
     }
 
@@ -85,7 +95,7 @@ nonisolated enum KnowledgeOriginalError: LocalizedError, Equatable, Sendable {
     var offersSettings: Bool {
         switch self {
         case .noFolder, .folderMissing, .folderReplaced: true
-        case .notFound, .unreadable, .offline, .timedOut, .notLoaded, .gone: false
+        case .notFound, .unreadable, .offline, .timedOut, .notLoaded, .gone, .demo: false
         }
     }
 }

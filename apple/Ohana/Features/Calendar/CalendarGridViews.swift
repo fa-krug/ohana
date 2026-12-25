@@ -312,6 +312,7 @@ struct CalendarYearGrid: View {
     @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 40
     @ScaledMetric(relativeTo: .caption2) private var headerHeight: CGFloat = 22
     @ScaledMetric(relativeTo: .caption2) private var minRow: CGFloat = 22
+    @ScaledMetric(relativeTo: .caption2) private var headerSize: CGFloat = CalendarTextSize.minimum
 
     static let space = "calendar-year"
 
@@ -388,7 +389,7 @@ struct CalendarYearGrid: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(month == today.month && year == today.year ? Color.accentColor : .secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(CalendarTextSize.scaleFactor(from: 12))
                     .frame(width: labelWidth, height: layout.rowHeight, alignment: .leading)
                     .accessibilityLabel(CalendarText.month(year: year, month: month))
                     .accessibilityAddTraits(.isHeader)
@@ -430,27 +431,31 @@ struct CalendarYearGrid: View {
     }
 
     /// Above the days: their numbers (today's in the accent color), or with the weekdays aligned
-    /// the weekdays' letters, a week after another from the locale's first day.
+    /// the weekdays' letters, a week after another from the locale's first day. As large as the
+    /// columns allow, never smaller than `CalendarTextSize.minimum`: in narrower columns only every
+    /// fifth number shows.
     private func header(_ layout: CalendarGridLayout.Year, today: Day) -> some View {
         let letters = CalendarText.weekdayLetters
+        let letterSize = CalendarTextSize.fitting(headerSize, ems: CalendarTextSize.letter, width: layout.cellWidth)
+        let numberSize = CalendarTextSize.fitting(headerSize, ems: CalendarTextSize.twoDigits, width: layout.cellWidth)
         return HStack(spacing: 0) {
             if layout.aligned {
                 ForEach(0..<layout.columns, id: \.self) { column in
                     Text(verbatim: letters[column % 7])
-                        .font(.caption2.weight(.medium))
+                        .font(.system(size: letterSize ?? CalendarTextSize.minimum, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+                        .fixedSize()
                         .frame(width: layout.cellWidth)
                 }
             } else {
                 ForEach(1...31, id: \.self) { d in
                     let isToday = store.year == today.year && d == today.day
                     Text(verbatim: String(d))
-                        .font(.caption2.monospacedDigit().weight(isToday ? .bold : .regular))
+                        .font(.system(size: numberSize ?? CalendarTextSize.minimum, weight: isToday ? .bold : .regular)
+                            .monospacedDigit())
                         .foregroundStyle(isToday ? Color.accentColor : .secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+                        .fixedSize()
+                        .opacity(numberSize != nil || d == 1 || d % 5 == 0 ? 1 : 0)
                         .frame(width: layout.cellWidth)
                 }
             }

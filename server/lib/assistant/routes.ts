@@ -1,8 +1,9 @@
 // The assistant's routes under /api/v1/families/{id}/ai (family-planner's _shared/ai.ts):
 // settings (keys stored sealed, never returned), the endpoint's model list, a connection test,
 // the chats (chat-routes.ts; their turns run in the worker, see runner.ts), the assistant's
-// memory (memories.ts), sorting transactions into categories and reading a scanned letter
-// (letter.ts). Settings, models,
+// memory (memories.ts), the consent for the family's documents (lib/knowledge/consent.ts), sorting
+// transactions into categories and reading a scanned letter
+// (letter.ts). Settings, documents, models,
 // test, categorize and letter are for editors; viewers
 // see whether the assistant is set up, and chat with the tools that only read.
 //
@@ -39,6 +40,7 @@ import { hasFiles } from "@/lib/knowledge/files/items";
 import { rootOf } from "@/lib/knowledge/files/tree";
 import { moduleEnabled } from "@/lib/server-info";
 import { getFolder } from "@/lib/knowledge/folders";
+import { consentDto, documentsAllowed, documentsConsent, providerHost, setDocumentsConsent, stopDocumentsWork } from "@/lib/knowledge/consent";
 import { knowledgeForUser } from "@/lib/knowledge/sources";
 import { letterInput, readLetter } from "./letter";
 import { handleMemories, listMemories, memoriesForPrompt } from "./memories";
@@ -139,7 +141,8 @@ function safeOpen(env: AiEnv, sealed: string): string {
 }
 
 /** The settings as the app gets them: no keys, only their last four characters. Viewers see
- *  whether the assistant is set up, and that they can only read. */
+ *  whether the assistant is set up, and that they can only read. Everyone sees who the provider is
+ *  (`providerHost`) and whether an editor allowed the family's documents to go there. */
 function publicSettings(env: AiEnv, row: AiSettingsRow, viewer = false) {
   const configured = !!(row.base_url && row.model);
   if (viewer) {
@@ -150,6 +153,7 @@ function publicSettings(env: AiEnv, row: AiSettingsRow, viewer = false) {
       allowWrites: false,
       chatLimit: row.chat_limit ?? DEFAULT_CHAT_LIMIT,
       serverReady: true,
+      ...consentDto(env.db, row.family_id),
     };
   }
   return {
@@ -168,6 +172,7 @@ function publicSettings(env: AiEnv, row: AiSettingsRow, viewer = false) {
     chatLimit: row.chat_limit ?? DEFAULT_CHAT_LIMIT,
     // Ohana always has a key to seal with (ENCRYPTION_KEY, else derived from AUTH_SECRET).
     serverReady: true,
+    ...consentDto(env.db, row.family_id),
   };
 }
 
@@ -211,6 +216,8 @@ export function handleAi(env: AiEnv): FamilyRoute {
         return getSettings(ctx, env);
       case "PUT settings":
         return putSettings(ctx, env);
+      case "PUT documents":
+        return putDocuments(ctx, env);
       case "POST models":
         return models(ctx, env);
       case "POST test":
@@ -232,7 +239,8 @@ async function getSettings({ load }: Ctx, env: AiEnv) {
 /** PUT /ai/settings {baseUrl, apiKey ("" removes it), model, searchProvider, searchKey,
  *  allowWrites, contextWindow (tokens, 0: from the endpoint), imageModel ("" = no recipe
  *  photos), chatLimit (chats each member keeps; lowering it deletes the older ones at once)}: only the fields given change; another baseUrl without an apiKey removes the key. Saving lets the knowledge base's failed cards be made
- *  again. */
+ *  again. A baseUrl at another host ends the consent for the documents (PUT /ai/documents): what
+ *  was on its way to the AI stops. */
 async function putSettings({ req, load }: Ctx, env: AiEnv) {
   const { family } = await load("edit");
   const body = await readBody(req);
@@ -287,12 +295,27 @@ async function putSettings({ req, load }: Ctx, env: AiEnv) {
     row.chat_limit = n;
   }
   row.updated_at = new Date().toISOString();
+  const allowed = documentsConsent(env.db, family.id).allowed;
   await env.store.saveAiSettings(row);
+  if (allowed && !documentsConsent(env.db, family.id).allowed) stopDocumentsWork(env.db, family.id);
   // A lower limit takes the members' older chats at once.
   trimChats(env.db, family.id, row.chat_limit);
   // The knowledge base's failed cards get another go: the settings may be fixed now.
   retryFailedCards(env.db, family.id);
   return json(publicSettings(env, row), 200, NO_STORE);
+}
+
+/** PUT /ai/documents {allowed, host}: an editor allows the family's documents (the knowledge
+ *  base: summaries, page scans, the assistant's tools) to go to the AI provider `host` they were
+ *  shown, 409 when that isn't the current one; `allowed: false` withdraws it (any host). Never an
+ *  agent token's (token-scope.ts). */
+async function putDocuments({ req, load, requireUser, now }: Ctx, env: AiEnv) {
+  const { family } = await load("edit");
+  const { allowed, host = "" } = await readBody(req);
+  if (typeof allowed !== "boolean") throw new HttpError(400, "allowed must be true or false");
+  if (typeof host !== "string" || (allowed && !host.trim())) throw new HttpError(400, "host must be the AI provider's host");
+  setDocumentsConsent(env.db, family.id, requireUser().id, { allowed, host }, now);
+  return json(publicSettings(env, await loadRow(env.store, family.id)), 200, NO_STORE);
 }
 
 async function provider(row: AiSettingsRow, env: AiEnv, override: Record<string, unknown> = {}): Promise<Provider> {
@@ -314,6 +337,13 @@ export async function familyModel(
   const row = await env.store.getAiSettings(familyId);
   if (!row?.base_url || !row.model) return null;
   return { provider: await provider(row, env), imageModel: row.image_model ?? "" };
+}
+
+/** `familyModel` for the knowledge base's documents (cards, page scans): null too while no editor
+ *  allows them to go to that very provider. Asked right before each request. */
+export async function documentsModel(env: AiEnv, familyId: string): Promise<{ provider: Provider } | null> {
+  const model = await familyModel(env, familyId);
+  return model && documentsAllowed(env.db, familyId, providerHost(model.provider.baseUrl)) ? model : null;
 }
 
 /** The web search the family set up, with its key; null without. */
@@ -360,19 +390,21 @@ function storesOf(env: AiEnv, familyId: string) {
   };
 }
 
-/** How a turn gets at the knowledge base: every member's tools read it. Notes (a write tool) are
+/** How a turn gets at the knowledge base: every member's tools read it, once an editor allowed its
+ *  documents to go to the AI at `aiHost` (`knowledgeNotAllowed`: there is one, but nobody did). Notes (a write tool) are
  *  written on the server when the family's files are there (or will be: the app knows them and has
  *  no folder linked), else into the folder by the app, so only into the family's linked on the device. */
-function knowledgeAccess(env: AiEnv, familyId: string, userId: string, context: ChatContext) {
+function knowledgeAccess(env: AiEnv, familyId: string, userId: string, context: ChatContext, aiHost: string | null) {
   if (context.knowledgeFiles && moduleEnabled("knowledge")) rootOf(env.db, familyId); // its first note needs the top folder
-  const knowledge = knowledgeForUser(env.db, familyId, userId);
+  const there = knowledgeForUser(env.db, familyId, userId);
+  const knowledge = there && documentsAllowed(env.db, familyId, aiHost);
   const knowledgeFolder =
     knowledge && context.knowledgeFolder && getFolder(env.db, familyId)?.id === context.knowledgeFolder
       ? context.knowledgeFolder
       : undefined;
   const knowledgeFiles = knowledge && !!context.knowledgeFiles;
   const filesOnServer = knowledge && (hasFiles(env.db, familyId) || (knowledgeFiles && !knowledgeFolder));
-  return { knowledge, knowledgeFolder, knowledgeFiles, filesOnServer };
+  return { knowledge, knowledgeNotAllowed: there && !knowledge, knowledgeFolder, knowledgeFiles, filesOnServer };
 }
 
 /** A chat turn of the family (in the worker): its model, the instructions for the context, and
@@ -393,7 +425,8 @@ export async function prepareTurn(
   const search = searchOf(row, env);
   const stores = storesOf(env, family.id);
   const writes = row.allow_writes && role === "editor";
-  const { knowledge, knowledgeFolder, knowledgeFiles, filesOnServer } = knowledgeAccess(env, family.id, chat.user_id, context);
+  const aiHost = providerHost(p.baseUrl);
+  const { knowledge, knowledgeNotAllowed, knowledgeFolder, knowledgeFiles, filesOnServer } = knowledgeAccess(env, family.id, chat.user_id, context, aiHost);
   const [types, categories, accounts, settings, window] = await Promise.all([
     stores.calendar.listTypes(family.id),
     stores.finance.listCategories(family.id),
@@ -415,6 +448,7 @@ export async function prepareTurn(
     reminders: !!context.reminders,
     appleCalendar: !!context.appleCalendar,
     knowledge,
+    knowledgeNotAllowed,
     knowledgeNotes: writes && !!knowledgeFolder && !filesOnServer,
     knowledgePages: !!knowledgeFolder || knowledgeFiles,
     filesOnServer,
@@ -437,6 +471,7 @@ export async function prepareTurn(
       lookups: env.lookups,
       reminders: context.reminders,
       appleCalendar: context.appleCalendar,
+      aiHost,
       knowledge,
       knowledgeFolder,
       knowledgeFiles,
@@ -451,20 +486,21 @@ export async function prepareTurn(
   };
 }
 
-/** POST /ai/categorize {ids?, from?, to?, skip?, lang?}: sorts uncategorized transactions (the
+/** POST /ai/categorize {ids?, from?, to?, skip?, lang?, similarOnly?}: sorts uncategorized transactions (the
  *  given ones, or those in the range after the first `skip`, at most 200 per request) into
  *  categories: like similar earlier transactions where those agree (`matched`, no AI needed),
  *  the rest by the model, which may search the web for unknown payees. With the family's
  *  finance memories (standing instructions) every row goes to the model, which follows them
- *  first, then the usual category; the similar match fills in only what it leaves open. Without AI settings only
- *  the first step runs (`ai`: false). Returns `inverse` (ops for /finance/transactions that undo
+ *  first, then the usual category; the similar match fills in only what it leaves open. Without AI settings, or with
+ *  `similarOnly` (nothing may go to the AI), only the first step runs (`ai`: false). Returns `inverse` (ops for /finance/transactions that undo
  *  it) and `remaining`, the uncategorized rows in the range it didn't look at yet. The app
  *  waits for it (a batch of 200 at most, the web search limited to a minute). */
 async function categorize({ req, load, finance }: Ctx, env: AiEnv) {
   const { family } = await load("edit");
   const body = await readBody(req);
   const row = await loadRow(env.store, family.id);
-  const ai = !!(row.base_url && row.model);
+  if (body.similarOnly !== undefined && typeof body.similarOnly !== "boolean") throw new HttpError(400, "similarOnly must be true or false");
+  const ai = !!(row.base_url && row.model) && body.similarOnly !== true;
 
   let candidates: TransactionRow[];
   let remaining = 0;

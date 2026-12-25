@@ -69,7 +69,7 @@ struct ShoppingRemindersView: View {
                   ? "Reminders aren’t allowed on this device."
                   : "Ohana has no access to your reminders.",
                   systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
             if store.access != .restricted, let url = RemindersStore.settingsURL {
                 Link(destination: url) {
                     Label("Open Settings", systemImage: "gear")

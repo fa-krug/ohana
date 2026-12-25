@@ -155,7 +155,7 @@ struct CalendarHolidaysSection: View {
                 case .idle, .loading:
                     ProgressView().frame(maxWidth: .infinity)
                 case let .failed(message):
-                    Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    CalendarProblemLabel(message)
                     Button("Try again", systemImage: "arrow.clockwise") { Task { await model.load(family.api) } }
                 case .loaded, .saved:
                     if let settings = model.settings { rows(settings) }
@@ -374,7 +374,7 @@ private struct CalendarHolidayRegionRows<Content: View>: View {
         case .idle, .loading:
             ProgressView().frame(maxWidth: .infinity)
         case let .failed(message):
-            Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            CalendarProblemLabel(message)
             Button("Try again", systemImage: "arrow.clockwise") { Task { await retry() } }
         case let .loaded(regions), let .saved(regions, _, _):
             content(regions)

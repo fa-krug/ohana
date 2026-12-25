@@ -3,7 +3,8 @@ import SwiftUI
 /// Settings → Assistant (web: components/assistant/ai-settings.tsx): the family's
 /// OpenAI-compatible AI (provider, key, model, a test; the URL, context window and the model for
 /// recipe photos under Advanced), the web search, whether the assistant may change things and how
-/// many chats each member keeps. Editors only; viewers see who can set it up. Keys are write-only: the server only
+/// many chats each member keeps. Editors only; viewers see who can set it up. Everyone's own: the consent
+/// to the AI provider on this device (`AIConsentSettings`). Keys are write-only: the server only
 /// says that one is stored (and its last four characters); a blank field keeps it.
 struct AssistantSettingsView: View {
     /// Shown as a sheet (from the chat): Cancel asks before unsaved changes are dropped.
@@ -69,6 +70,7 @@ private struct AssistantSettingsViewerView: View {
             } footer: {
                 Text("Only editors of the family can set up the assistant. You can chat with it once it is set up; it only reads for you.")
             }
+            if let settings { AIConsentSettings(api: family.api, provider: settings.provider) }
             Section { AssistantMemoryLink() }
         }
         .formStyle(.grouped)
@@ -140,6 +142,7 @@ private struct AssistantSettingsForm: View {
             searchSection
             Section { AssistantMemoryLink() }
             permissionsSection
+            AIConsentSettings(api: family.api, provider: settings.provider)
             historySection
             if !saveInToolbar {
                 Section {

@@ -383,7 +383,7 @@ nonisolated enum CalendarMath {
         return (Double((n >> 16) & 255) / 255, Double((n >> 8) & 255) / 255, Double(n & 255) / 255)
     }
 
-    /// Whether dark text reads better than white on the color (core.ts `contrastText`).
+    /// Whether the text on the color is dark: white wouldn't read on it (`Contrast.prefersDarkInk`).
     static func prefersDarkText(on hex: String) -> Bool {
         guard let (r, g, b) = rgb(hex) else { return true }
         return prefersDarkText(r: r, g: g, b: b)
@@ -391,7 +391,7 @@ nonisolated enum CalendarMath {
 
     /// The same for components 0…1.
     static func prefersDarkText(r: Double, g: Double, b: Double) -> Bool {
-        (r * 255 * 299 + g * 255 * 587 + b * 255 * 114) / 1000 > 150
+        Contrast.prefersDarkInk(on: Contrast.luminance(red: r, green: g, blue: b))
     }
 
     /// A gray: the color of the types that belong to nobody (the server's neutral "#8e8e93") and

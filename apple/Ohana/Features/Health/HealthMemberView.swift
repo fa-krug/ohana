@@ -16,6 +16,9 @@ struct HealthMemberView: View {
     @State private var scanning = false
     @State private var adding = false
     @State private var scan: HealthScanReader?
+    /// Asks for the consent before pages are scanned; the agreement then given.
+    @State private var consentPrompt = AIConsentPrompt()
+    @State private var agreement: AIAgreement?
     /// The read under way, cancelled when its sheet is dismissed (`scan` is nil by then).
     @State private var reading: HealthScanReader?
 
@@ -43,7 +46,7 @@ struct HealthMemberView: View {
             }
             if let member, canScan(member) {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Scan Booklet", systemImage: "doc.viewfinder") { scanning = true }
+                    Button("Scan Booklet", systemImage: "doc.viewfinder", action: startScan)
                         .help("Read the vaccination booklet or U-Heft with the camera")
                 }
             }
@@ -57,9 +60,9 @@ struct HealthMemberView: View {
             }
         }
         .paperScanner(isPresented: $scanning, maxPages: HealthScanPages.maxPages) { images, needsCrop in
-            guard let member else { return }
+            guard let member, let agreement else { return }
             // Reading starts at once, while the camera or the file picker goes.
-            let reader = HealthScanReader(member: member, images: images, needsCrop: needsCrop)
+            let reader = HealthScanReader(member: member, images: images, needsCrop: needsCrop, agreement: agreement)
             reader.start(family, store: store)
             reading?.cancel()
             reading = reader
@@ -70,6 +73,7 @@ struct HealthMemberView: View {
             }
         }
         .sheet(item: $scan, onDismiss: stopReading, content: scanSheet)
+        .aiConsentSheet(consentPrompt)
         .alert("Mark earlier ones as done?", isPresented: $markingPast) {
             Button("Mark as Done") {
                 perform { try await store.markPastDone(family, member: memberID) }
@@ -78,6 +82,23 @@ struct HealthMemberView: View {
         } message: {
             let what = Text("Every check-up and vaccination whose time has passed is recorded as done, without a date.")
             Text("\(what) \(Text("You can change each one later."))")
+        }
+    }
+
+    /// The camera opens once the person agreed to the pages going to the family's AI: there is no
+    /// reading them without it.
+    private func startScan() {
+        perform {
+            let provider = try await AIProvider.current(family.api)
+            guard provider.configured else {
+                ErrorBanner.shared.show(String(localized: """
+                    Set up the assistant’s AI in the settings to read booklets.
+                    """))
+                return
+            }
+            guard let agreed = await consentPrompt.ask(provider, consent: AIConsent(api: family.api)) else { return }
+            agreement = agreed
+            scanning = true
         }
     }
 
@@ -154,7 +175,7 @@ struct HealthMemberView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(!store.canChange)
                     if canScan(member) {
-                        Button("Scan Booklet") { scanning = true }
+                        Button("Scan Booklet", action: startScan)
                             .buttonStyle(.bordered)
                     }
                 }

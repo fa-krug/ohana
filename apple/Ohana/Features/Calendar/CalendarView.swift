@@ -46,6 +46,7 @@ struct CalendarPlannerView: View {
     @Environment(FamilyContext.self) private var family
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// False while the iPhone's family page covers the page (`shellPageVisible`).
     @Environment(\.shellPageVisible) private var pageVisible
     @Bindable var store: CalendarStore
@@ -240,7 +241,7 @@ struct CalendarPlannerView: View {
             }
             .onChange(of: reveal) { _, reveal in
                 guard let reveal, reveal.day.year == store.year else { return }
-                withAnimation(reveal.animated ? .default : nil) {
+                withAnimation(reveal.animated && !reduceMotion ? .default : nil) {
                     proxy.scrollTo(Self.monthID(reveal.day.month), anchor: reveal.center ? .top : nil)
                 }
             }
@@ -320,7 +321,7 @@ struct CalendarPlannerView: View {
                     .onChange(of: reveal) { _, reveal in
                         guard let reveal, reveal.day.year == store.year else { return }
                         if mode == .year {
-                            withAnimation(reveal.animated ? .default : nil) {
+                            withAnimation(reveal.animated && !reduceMotion ? .default : nil) {
                                 proxy.scrollTo(CalendarYearGrid.rowID(reveal.day.month), anchor: reveal.center ? .center : nil)
                             }
                         } else {

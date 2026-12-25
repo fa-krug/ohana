@@ -3,9 +3,9 @@ import SwiftUI
 
 /// The account on this device: profile (name, email, language), password, passkeys, the signed-in
 /// devices and browsers, signing out, and (under Advanced, a page of its own) API tokens for
-/// scripts. A page of the settings (`AccountPageView`); a sheet while the account has no family
-/// yet, with the device's settings then. Adding a passkey (and changing the email of an account
-/// without a password) happens on the server's account page in a browser sheet
+/// scripts and, last, deleting the account. A page of the settings (`AccountPageView`); a sheet while the
+/// account has no family yet, with the device's settings then. Adding a passkey (and changing the email of an account
+/// without a password, or deleting it) happens on the server's account page in a browser sheet
 /// (`ServerAccountPage`): a passkey belongs to the server's own domain. In the demo it offers to
 /// connect a server instead.
 struct AccountView: View {
@@ -61,6 +61,7 @@ private enum AccountSheet: Identifiable {
     case removePassword
     case renamePasskey(AccountPasskey)
     case createToken
+    case delete(AccountDeletion)
 
     var id: String {
         switch self {
@@ -69,6 +70,7 @@ private enum AccountSheet: Identifiable {
         case .removePassword: "removePassword"
         case let .renamePasskey(passkey): "passkey|\(passkey.id)"
         case .createToken: "createToken"
+        case .delete: "delete"
         }
     }
 }
@@ -130,6 +132,7 @@ private struct AccountForm: View {
                 if !app.isDemo {
                     advancedSection
                     signOutSection
+                    if let deletion = state.value?.deletion { deleteSection(deletion) }
                 }
             }
         }
@@ -253,6 +256,16 @@ private struct AccountForm: View {
     private var signOutSection: some View {
         Section {
             Button("Sign out", role: .destructive) { confirmSignOut = true }
+        }
+    }
+
+    /// Not with an older server, which has no route for it.
+    private func deleteSection(_ deletion: AccountDeletion) -> some View {
+        Section {
+            Button("Delete Account", role: .destructive) { sheet = .delete(deletion) }
+                .disabled(state.isSaved || accountPageOpen)
+        } footer: {
+            Text("Deletes your account on the server for good, on all your devices.")
         }
     }
 
@@ -457,36 +470,50 @@ private struct AccountForm: View {
         }
     }
 
-    /// Opens the server's account page in a browser sheet (adding a passkey, changing the email
-    /// with one); back from it, however it ended, the account reloads.
+    /// Opens the server's account page in a browser sheet (adding a passkey, changing the email or
+    /// deleting the account with one); back from it, however it ended, the account reloads, unless it is
+    /// gone: then the app is signed out.
     private func openAccountPage() {
         guard let server = app.serverURL, !accountPageOpen else { return }
         accountPageOpen = true
         Task {
-            let attempt = DevicePairing.Attempt()
-            do {
-                let callback = try await webAuthenticationSession.authenticate(
-                    using: ServerAccountPage.url(server: server, attempt: attempt),
-                    callback: .customScheme(DevicePairing.callbackScheme),
-                    preferredBrowserSession: .shared,
-                    additionalHeaderFields: [:]
-                )
-                switch ServerAccountPage.outcome(of: callback, attempt: attempt) {
-                case .finished:
-                    break
-                case .stateMismatch, .malformed:
-                    ErrorBanner.shared.show(String(localized: "The account page didn’t finish. Please try again."))
-                }
-            } catch let authError as ASWebAuthenticationSessionError where authError.code == .canceledLogin {
-            } catch is CancellationError {
-            } catch {
-                ErrorBanner.shared.show(error)
-            }
+            // The account may go while the page is open: the app learns it from the page, not from the
+            // first request the server refuses.
+            let deleted = await app.whileAccountMayGo { await visitAccountPage(server) }
             accountPageOpen = false
+            if deleted {
+                dismiss()
+                return
+            }
             await load()
             await app.refresh()
         }
     }
+
+    /// Whether the account was deleted there.
+    private func visitAccountPage(_ server: URL) async -> Bool {
+        let attempt = DevicePairing.Attempt()
+        do {
+            let callback = try await webAuthenticationSession.authenticate(
+                using: ServerAccountPage.url(server: server, attempt: attempt),
+                callback: .customScheme(DevicePairing.callbackScheme),
+                preferredBrowserSession: .shared,
+                additionalHeaderFields: [:]
+            )
+            switch ServerAccountPage.outcome(of: callback, attempt: attempt) {
+            case let .finished(changed):
+                return changed == .deleted
+            case .stateMismatch, .malformed:
+                ErrorBanner.shared.show(String(localized: "The account page didn’t finish. Please try again."))
+            }
+        } catch let authError as ASWebAuthenticationSessionError where authError.code == .canceledLogin {
+        } catch is CancellationError {
+        } catch {
+            ErrorBanner.shared.show(error)
+        }
+        return false
+    }
+
     // MARK: Sheets
 
     @ViewBuilder
@@ -515,6 +542,17 @@ private struct AccountForm: View {
                 let created: AccountNewToken = try await client.send(.post, "/api/v1/me/tokens", body: AccountTokenInput(name: name))
                 await load()
                 return created
+            }
+        case let .delete(deletion):
+            AccountDeleteSheet(deletion: deletion) { password in
+                try await app.deleteAccount(password: password)
+            } openServerPage: {
+                self.sheet = nil
+                Task {
+                    // After the sheet has gone: one presentation at a time.
+                    try? await Task.sleep(for: .milliseconds(500))
+                    openAccountPage()
+                }
             }
         }
     }
@@ -728,7 +766,8 @@ enum Appearance: String, CaseIterable, Identifiable {
 }
 
 /// The settings of this device: the theme, the page the app opens on (`StartPage`) and (on the
-/// Mac, when the server has the assistant) the menu bar assistant.
+/// Mac, when the server has the assistant) the menu bar assistant; then the app's privacy policy, in the
+/// demo too.
 struct DeviceSettingsSection: View {
     @AppStorage("appearance") private var appearance = Appearance.system
     @AppStorage(StartPage.defaultsName) private var startPage = StartPage.last
@@ -759,5 +798,6 @@ struct DeviceSettingsSection: View {
         } header: {
             Text("This device")
         }
+        Section { PrivacyPolicyLink() }
     }
 }

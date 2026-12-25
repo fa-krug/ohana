@@ -141,6 +141,7 @@ struct FinanceScreen: View {
             .sheet(item: $syncing) { account in FinanceBankSyncSheet(store: store, account: account) }
             .sheet(isPresented: $syncingAll) { FinanceBankSyncAllSheet(store: store, accounts: store.linkedAccounts) }
             .sheet(isPresented: $findingTransfers) { FinanceTransferSheet(store: store) }
+            .aiConsentSheet(store.consentPrompt)
             // One file picker for both (two on one view don't both work).
             .fileImporter(isPresented: $choosingFile,
                           allowedContentTypes: choosingReceipt ? ReceiptReader.fileTypes : FinanceImportFile.contentTypes) { result in

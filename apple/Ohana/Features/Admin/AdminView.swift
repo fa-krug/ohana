@@ -454,9 +454,9 @@ struct AdminInitials: View {
     var body: some View {
         Text(initials.isEmpty ? "?" : initials)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(BadgeInk(on: tint))
             .frame(width: size, height: size)
-            .background(tint.gradient, in: .circle)
+            .background(BadgeFill(tint), in: .circle)
             .accessibilityHidden(true)
     }
 }

@@ -73,8 +73,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `layout.tsx` (`Layout`, `Card`, `Field`, language switch), `auth.tsx` (`/login`, `/setup`,
   `/setup-link/:token`, `/invite/:code`, `/onboarding`, `/device/pair`), `account.tsx` (`/`:
   signed in, open the app; `/account[?state=]`: passkeys, email (password or passkey reauth),
-  password, sign out; with `state` (the app's, `validPairState`) changes end at
-  `ohana://account-callback?state=…&changed=passkey|email|password`; `/f/*`: an *Open the
+  password, deleting the account (password or passkey reauth), sign out; with `state` (the app's, `validPairState`) changes end at
+  `ohana://account-callback?state=…&changed=passkey|email|password|deleted`; `/f/*`: an *Open the
   app* button for `ohana://f/*`, the target of notification links). Forms are
   `data-form="…"`, handled by `client/auth.ts` (`@simplewebauthn/browser`, `homeFor`),
   bundled by `scripts/build-client.ts`. Texts are rendered by the server (`getI18n()`).
@@ -100,7 +100,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `cookieSecure()` when `APP_URL` is https. Password sign-in is rate limited
   (`rate-limit.ts`). Onboarding steps: SET_CREDENTIALS (admin-created account, via setup link)
   → ADD_PASSKEY (optional) → COMPLETED. The first account (`/setup`, only while there are no
-  users) is an admin.
+  users) is an admin. **Deleting one's own account** (`account-deletion.ts`): `DELETE /me/account
+  {currentPassword}` (without a password: a passkey on the server's `/account`), `GET /me/account`
+  `deletion` {confirm, blocked, families}; a family they're the only member of goes with its data and
+  files; 409 for the last administrator (one who never signed in doesn't count).
 - **Families (`lib/families/`):** every piece of data belongs to a family; members are
   `editor` or `viewer` (`roles.ts`: `requireRole` gives 404 to non-members, 403 to viewers
   where an editor is needed; an `Actor` with `admin: true` is used only by the admin actions).
@@ -745,8 +748,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   the assistant) claims ready documents with a pending card only of families whose AI is set up
   and whose folder has `ai_scans` on (`card.ts` `cardsOn`, status `cards`; always on since migration
   `0048`: new folders are made with it, `PATCH /knowledge/folder {aiScans}` of older apps leaves it on (`keepAiScans`);
-  there is no switch any more), round-robin: one per family at a time, new cards (no summary yet) before
-  rewrites, then the family with the oldest waiting document first; it runs `card.ts` `makeCard` (one completion with `familyModel`, the family's
+  it is no consent) and an editor allowed the documents to go to the AI (below), round-robin: one per family at a time, new cards (no summary yet) before
+  rewrites, then the family with the oldest waiting document first; it runs `card.ts` `makeCard` (one completion with `documentsModel`, the family's
   language and `familyNames`; name, path, tags and the text by page "[Page n]", cut at 30 000
   characters, between `<document>` delimiters escaped inside, the prompt saying it is data; zod-checked
   JSON summary / date / person / ≤ 12 keywords (search words: what it is, synonyms, the family's
@@ -771,8 +774,15 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `reader`): a manifest entry with the same hash and a newer reader is asked for again; an upload
   with the same hash and identical pages only bumps it (card kept), different text with a newer
   reader or `reread: true` (the app's *Read Again*) replaces it. Any text replaced deletes the page
-  scans and `ai_pages`. **Page scans** (`kb_folders.ai_scans`, always on since `0048`; status `scans` =
-  the AI set up and the assistant on, `aiScans` = the folder's, true once there is one): `PUT
+  scans and `ai_pages`. **Consent for the documents** (`consent.ts`, migration `0057`): nothing of the
+  knowledge base goes to the AI until an editor agreed, naming the provider: `PUT /ai/documents {allowed,
+  host}` (409 for another host; not agent tokens), `ai_settings.documents_consent_*`, valid only while the host
+  is `base_url`'s. Whatever sends documents asks `documentsAllowed`, right before the request too: cards,
+  scans, all knowledge tools; `lib/assistant/documents.ts` leaves out of a chat what it read before.
+  Withdrawing or another provider deletes open scans and drops running cards. `GET /ai/settings`
+  `providerHost`, `documents` {allowed, at, by}; status `aiConsent` {needed, allowed, host}.
+  **Page scans** (`kb_folders.ai_scans`, always on since `0048`; status `scans` =
+  the AI set up, the assistant on and an editor's consent, `aiScans` = the folder's, true once there is one): `PUT
   /knowledge/documents/{id}/pages/{page}/scan?hash=[&force=1]` (a JPEG ≤ 4 MiB, ≤ 20 open per
   document; 409 stale hash / excluded / missing / scans off / setting off without `force`; agent
   tokens 403 here and on the PATCH) stores the picture under `MEDIA_ROOT/knowledge/<familyId>/`
@@ -1142,7 +1152,13 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`edit_reminders`) applies its ops through `RemindersStore` too. Its Calendar card
   (`edit_apple_calendar`, `Features/Assistant/AssistantAppleCalendar.swift`) applies through
   `Core/Calendar/DeviceCalendarStore.swift` (EventKit behind a protocol; read-only access check,
-  the assistant never asks for it); every chat request carries `appleCalendar` next to `reminders`.
+  the assistant never asks for it); every chat request carries `appleCalendar` next to `reminders`, each
+  only while the person shares it (`AIConsent.Sharing`, off at first, whatever the system allows).
+  **Consent to the AI** (`Features/Assistant/AIConsent.swift`, `AIConsentSheet.swift`): each person's, on the
+  device, per server, account, family and provider. Personal data goes to the AI only through
+  `FamilyAPI.aiRequest` / `sendToAI`, which take an `AIAgreement` only `AIConsent` hands out: a new feature
+  that sends any needs one. What runs by itself never asks (sorting after an import: `similarOnly`). Not
+  for recipes, nor in the demo. An editor's consent for the documents: `KnowledgeConsentSection`.
   Its Notes card (`edit_knowledge_notes`, `Features/Assistant/AssistantNotes.swift`; only while the
   family's files aren't on the server) writes on Apply, without a second dialog, into the linked knowledge folder (`FamilyContext.assistantNotes`):
   coordinated atomic UTF-8 writes, a create never overwrites, an update only while the file's
@@ -1250,6 +1266,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   page's text via `Preprocess.js`). Code both use is in `apple/Shared/` (`Keychain`,
   `SharedConnection`): no App Group — the app mirrors the server URL and selected family into the
   shared Keychain access group next to the token, and removes them on sign out.
+  **Readable colors** (`DesignSystem/Contrast.swift`, `Tints.swift`; `ContrastTests`): the accent `Color.ohana` has a
+  value per appearance and Increase Contrast, as the asset; initials and symbols on a color are
+  `BadgeInk` on `BadgeFill`, never white on `.gradient`; a status line colors only its symbol
+  (`.labelStyle(.status(.orange))`), never its text. An icon-only button gets `iconHitTarget()`. The year grid's
+  text is never under 11 pt (Mac: 10): `CalendarYearCellPlan` leaves out what has no room; with Differentiate
+  Without Color it draws the types' symbols. The app icon is `Resources/AppIcon.icon` (Icon Composer).
   Member colors: `DesignSystem/MemberColor.swift` (the server's palette by key, `FamilyAvatar`
   (the member's photo when there is one, `RemoteImage` over the initials), `MemberIcon`: the small
   tinted avatar, `MemberPhoto`: path, the upload as an upright ≤ 2048 px JPEG; on `FamilyMemberPage`
@@ -1396,8 +1418,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   Markdown tables in reading order (`KnowledgeOCRLayout.swift`, pure; the page isn't judged: every page
   goes to the AI wherever it reads them). After an upload of a PDF or image the
   indexer sends every page as an upright JPEG (≤ 2000 px, ≤ 20) to `…/pages/{page}/scan` when status
-  `scans` (asked lazily, kept 5 min; `KnowledgeScanStatus.capture`; an older server's `aiScans` false is turned on
-  first, `turnOn`), with `force` for *Read Again with the
+  `scans` (asked lazily, kept 5 min; `KnowledgeScanStatus.capture`, which wants `aiConsent.allowed` too), with `force` for *Read Again with the
   Assistant* (`KnowledgeIndexer.reread(path:assistant:)`, `reread: true`; *Read Again* without the
   assistant); a 4xx stops that document's scans, an outage retries (`sentScans`). The scanner's own
   `enqueue` sends no images. `KnowledgeUploadQueue` keeps the uploads on disk (by path; removed by
@@ -1429,10 +1450,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   once the queue is empty (a refusal ends it); a lost connection retries with the uploads' backoff (`resume`, also `retryNow` on reconnecting),
   a restart's first run picks it up, `runIfDue` doesn't wait for the interval while its files are
   unread; the documents list doesn't poll for a card rewritten while its earlier summary shows). Wherever
-  status `scans`, cards are written and every page of PDFs / images goes to the family's AI: no switch.
+  status `scans`, cards are written and every page of PDFs / images goes to the family's AI: only once an editor
+  allowed it (`KnowledgeConsentSection`, `KnowledgeConsentHint`).
   The knowledge base page (`Module.knowledge`, ⌘9; shown where `FamilyContext.isEnabled(.knowledge)` /
   `AppModel.isEnabled` say `knowledgeAvailable`, `ServerInfo.isEnabled` only says the server has it;
-  the demo hides it for now): `Features/Knowledge/KnowledgeView.swift`, `GET /knowledge/documents`
+  in the demo read-only, `Demo+Knowledge.swift`; settings, folder, indexing and Spotlight only with
+  `knowledgeOnDevice`): `Features/Knowledge/KnowledgeView.swift`, `GET /knowledge/documents`
   (`KnowledgeDocumentQuery`: a tag (from `/knowledge/tags` with counts: a list in a column beside the documents from `tagColumnFrom`, narrower one menu chip), a person (`/household`'s members), *Show Left Out* = `status=excluded`, *New* (`new=1`, editors); `nextCursor` pages;
   no search field of its own: documents are found by the search page), a list in a 680 pt column
   (`KnowledgeView.columnWidth`, the filter chips' bar as wide), rows made to be skimmed

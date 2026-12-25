@@ -109,6 +109,8 @@ describe("AI settings", () => {
       imageModel: "",
       chatLimit: 50,
       serverReady: true,
+      providerHost: "mock.test",
+      documents: { allowed: false, at: null, by: null },
     });
     const row = (await t.store.getAiSettings(t.familyId))!;
     expect(row.api_key_enc.startsWith("v1:") && !row.api_key_enc.includes(KEY)).toBe(true);
@@ -125,6 +127,8 @@ describe("AI settings", () => {
       allowWrites: false,
       chatLimit: 50,
       serverReady: true,
+      providerHost: "mock.test",
+      documents: { allowed: false, at: null, by: null },
     });
     expect((await t.view("PUT", `${t.ai}/settings`, { model: "x" })).status).toBe(403);
     expect((await t.call("PUT", `${t.ai}/settings`, { searchProvider: "bing" })).status).toBe(400);
@@ -750,6 +754,23 @@ describe("categorize", () => {
     expect(similarKey({ payee: "", description: "SEPA 4711 Stadtwerke München GmbH" })).toBe("sepa stadtwerke münchen");
   });
 
+  it("similarOnly sends nothing to the AI, not even with standing instructions", async () => {
+    const t = await configured();
+    await t.call("POST", `${t.ai}/memories`, { module: "finance", text: "Everything from the kiosk is leisure." });
+    const ids = await addTransactions(t, [
+      { date: "2026-01-02", amountCents: -3000, payee: "REWE Markt 1234", categoryId: "groceries" },
+      { date: "2026-02-01", amountCents: -4520, payee: "REWE MARKT 5678" },
+      { date: "2026-02-02", amountCents: -800, payee: "Kiosk" },
+    ]);
+    net.requests.length = 0;
+    const res = await t.call("POST", `${t.ai}/categorize`, { ids: ids.slice(1), similarOnly: true });
+    expect(res.data).toMatchObject({ changed: 1, matched: 1, considered: 2, ai: false });
+    expect(await categoryOf(t, ids)).toEqual(["groceries", "groceries", null]);
+    expect(net.requests).toEqual([]);
+    expect((await t.call("POST", `${t.ai}/categorize`, { ids: ids.slice(1), similarOnly: false })).data.ai).toBe(true);
+    expect(net.requests).not.toEqual([]);
+  });
+
   it("looks up unknown payees on the web when search is set up", async () => {
     const t = await configured({}, { searchProvider: "tavily", searchKey: "tvly-key" });
     const ids = await addTransactions(t, [{ date: "2026-02-01", amountCents: -2400, payee: "Zorbex" }]);
@@ -769,6 +790,7 @@ describe("categorize", () => {
     expect((await t.view("POST", `${t.ai}/categorize`, {})).status).toBe(403);
     expect((await t.call("POST", `${t.ai}/categorize`, { ids: ["x"] })).status).toBe(400);
     expect((await t.call("POST", `${t.ai}/categorize`, { from: "March" })).status).toBe(400);
+    expect((await t.call("POST", `${t.ai}/categorize`, { similarOnly: "yes" })).status).toBe(400);
     expect((await t.call("POST", `${t.ai}/categorize`, { skip: -1 })).status).toBe(400);
     // Nothing to do: no request to the model.
     net.requests.length = 0;

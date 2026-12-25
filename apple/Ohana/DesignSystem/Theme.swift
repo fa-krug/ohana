@@ -29,7 +29,7 @@ extension View {
     }
 }
 
-/// The app's mark: a house on the Ohana gradient (the connect sheet, the loading screen).
+/// The app's mark: a house on the icon's gradient (the connect sheet, the loading screen).
 struct OhanaLogo: View {
     var size: CGFloat
 
@@ -38,7 +38,7 @@ struct OhanaLogo: View {
             .font(.system(size: size * 0.46, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Color.ohana.gradient, in: .rect(cornerRadius: size * 0.27))
+            .background(Color(rgb: OhanaTeal.mark).gradient, in: .rect(cornerRadius: size * 0.27))
             .accessibilityHidden(true)
     }
 }

@@ -25,13 +25,13 @@ struct CalendarCellContext {
 
 /// One day of a grid: filled with its types' colors, with marks for its note, events and
 /// birthdays (and the holidays' names in detail), today, the selection and coverage gaps (the web
-/// grid's cell). `.month` is the web's month view (phones, narrow windows), `.year` the 12 × 31
-/// grid, `.detail` the month in detail.
+/// grid's cell). `.month` is the web's month view (phones, narrow windows), `.detail` the month in
+/// detail; the year grid draws its days itself (`CalendarYearDays`).
 /// The grid hands it its values (`CalendarStore.cell`) instead of the cell reading the store:
 /// a year has 365 of them, and a cell that read the store would redraw on every change of the
 /// selection. Equal values skip the redraw (`.equatable()`).
 struct CalendarDayCell: View, Equatable {
-    enum Style { case year, month, detail }
+    enum Style { case month, detail }
 
     /// What the day shows.
     struct Info: Equatable {
@@ -64,23 +64,15 @@ struct CalendarDayCell: View, Equatable {
     let day: Day
     let info: Info
     let style: Style
-    var showWeekday = false
-    /// The year grid's note icon grows with the zoom.
-    var iconSize: CGFloat = 12
 
     @Environment(CalendarActions.self) private var actions: CalendarActions?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
-    @ScaledMetric(relativeTo: .caption2) private var yearLetter: CGFloat = 8
-    @ScaledMetric(relativeTo: .caption2) private var yearMark: CGFloat = 5
-    @ScaledMetric(relativeTo: .caption2) private var yearEvent: CGFloat = 7
-    @ScaledMetric(relativeTo: .caption2) private var yearCount: CGFloat = 7
-    @ScaledMetric(relativeTo: .caption2) private var yearCake: CGFloat = 8
-    @ScaledMetric(relativeTo: .caption2) private var monthCount: CGFloat = 9
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+    @ScaledMetric(relativeTo: .caption2) private var smallText: CGFloat = CalendarTextSize.minimum
 
     static func == (a: Self, b: Self) -> Bool {
         a.store === b.store && a.day == b.day && a.info == b.info && a.style == b.style
-            && a.showWeekday == b.showWeekday && a.iconSize == b.iconSize
     }
 
     var body: some View {
@@ -99,7 +91,7 @@ struct CalendarDayCell: View, Equatable {
         let ink: Color = filled ? CalendarTypeColor(types[0].color, scheme: scheme).ink : .primary
         // Before today the content is faded; the selection, focus, today and drop marks aren't.
         let past = day < Day.today
-        let radius: CGFloat = style == .year ? 4 : (style == .month ? 9 : 8)
+        let radius: CGFloat = style == .month ? 9 : 8
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
         ZStack(alignment: .topLeading) {
@@ -174,30 +166,9 @@ struct CalendarDayCell: View, Equatable {
                          holidays: [CalendarHoliday], birthdays: [CalendarBirthday], isToday: Bool, weekend: Bool,
                          ink: Color, filled: Bool) -> some View {
         switch style {
-        case .year:
-            ZStack {
-                if showWeekday {
-                    Text(CalendarText.weekdayLetters[(CalendarMath.weekday(day) - (Calendar.current.firstWeekday - 1) + 7) % 7])
-                        .font(.system(size: yearLetter, weight: .medium))
-                        .foregroundStyle(ink.opacity(0.6))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(2)
-                }
-                if let icon = note.flatMap({ CalendarSymbol.drawable($0.icon) }) {
-                    // The theme color; on a type's color the cell's ink, which reads on it.
-                    Image(systemName: icon)
-                        .font(.system(size: iconSize, weight: .semibold))
-                        .foregroundStyle(filled ? ink : Color.accentColor)
-                }
-                GeometryReader { geo in
-                    marks(note: note, events: events, birthdays: birthdays, dot: yearMark, event: yearEvent,
-                          count: .system(size: yearCount, weight: .bold).monospacedDigit(),
-                          showsCount: geo.size.width >= CalendarDayLook.countMinWidth,
-                          cake: .system(size: yearCake), inset: 2, ink: ink, filled: filled)
-                }
-            }
         case .month:
-            monthContent(note: note, events: events, birthdays: birthdays, weekend: weekend, ink: ink, filled: filled)
+            monthContent(types: types, note: note, events: events, birthdays: birthdays, weekend: weekend, ink: ink,
+                         filled: filled)
         case .detail:
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
@@ -253,14 +224,16 @@ struct CalendarDayCell: View, Equatable {
     /// The web's month view: the day number top left, the note's icon beside it at the trailing
     /// edge, the marks in the corners. At accessibility sizes the icon goes under the
     /// number and the cake is left out (the day's label still has it), so the number never gets clipped.
-    private func monthContent(note: CalendarNote?, events: [CalendarEvent], birthdays: [CalendarBirthday],
-                              weekend: Bool, ink: Color, filled: Bool) -> some View {
+    private func monthContent( // swiftlint:disable:this function_parameter_count - what one cell shows
+        types: [CalendarEntryType], note: CalendarNote?, events: [CalendarEvent], birthdays: [CalendarBirthday],
+        weekend: Bool, ink: Color, filled: Bool
+    ) -> some View {
         let large = typeSize.isAccessibilitySize
         let number = Text(verbatim: String(day.day))
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundStyle(filled ? ink : (weekend ? Color.secondary : Color.primary))
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(CalendarTextSize.scaleFactor(from: Self.numberSize))
         let icon = note.flatMap { CalendarSymbol.drawable($0.icon) }
         return ZStack(alignment: .topLeading) {
             if large {
@@ -287,9 +260,49 @@ struct CalendarDayCell: View, Equatable {
                 .padding(.trailing, 4)
             }
             marks(note: note, events: events, birthdays: large ? [] : birthdays, dot: 8, event: 9,
-                  count: .system(size: monthCount, weight: .bold).monospacedDigit(), showsCount: true,
+                  count: .system(size: max(CalendarTextSize.minimum, smallText), weight: .bold).monospacedDigit(),
                   cake: .caption, inset: 6, ink: ink, filled: filled)
+            if withoutColor, filled {
+                // Beside the marks in the bottom corners there's room for one, else two.
+                typeMarks(types, limit: events.isEmpty && birthdays.isEmpty ? 2 : 1)
+            }
         }
+    }
+
+    /// The day number's font (`.subheadline`) at the default text size.
+    private static var numberSize: CGFloat {
+        #if os(macOS)
+        11
+        #else
+        15
+        #endif
+    }
+
+    /// What tells the types apart without their colors: their symbols on their colors, at the
+    /// bottom (the year grid's `CalendarTypeMark`).
+    private func typeMarks(_ types: [CalendarEntryType], limit: Int) -> some View {
+        let marks = store.typeMarks
+        return HStack(spacing: 2) {
+            ForEach(types.prefix(limit)) { type in
+                if let mark = marks[type.id] {
+                    let color = CalendarTypeColor(type.color, scheme: scheme)
+                    HStack(spacing: 0) {
+                        Image(systemName: mark.icon)
+                        // Its member, where one type has the bottom to itself.
+                        if types.count == 1, let initial = mark.initial { Text(verbatim: initial) }
+                    }
+                    .font(.system(size: max(CalendarTextSize.minimum, smallText), weight: .semibold))
+                    .foregroundStyle(color.ink)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 2)
+                    .background(color.fill, in: .rect(cornerRadius: 4))
+                }
+            }
+        }
+        .padding(.bottom, 3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .accessibilityHidden(true)
     }
 
     /// The month view's note icon, at most 16 pt and smaller where the cell has less room: the theme
@@ -306,10 +319,10 @@ struct CalendarDayCell: View, Equatable {
     }
 
     /// The marks in the corners, where the web has them: a comment (a triangle top right, `dot` + 4
-    /// wide), events (a dot bottom left; from two on their count in a capsule when `showsCount`), a
+    /// wide), events (a dot bottom left; from two on their count in a capsule), a
     /// birthday (a cake bottom right).
     private func marks(note: CalendarNote?, events: [CalendarEvent], birthdays: [CalendarBirthday],
-                       dot: CGFloat, event: CGFloat, count: Font, showsCount: Bool, cake: Font, inset: CGFloat,
+                       dot: CGFloat, event: CGFloat, count: Font, cake: Font, inset: CGFloat,
                        ink: Color, filled: Bool) -> some View {
         ZStack {
             if let note, !note.comment.isEmpty {
@@ -319,7 +332,7 @@ struct CalendarDayCell: View, Equatable {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
             if !events.isEmpty {
-                EventMark(count: events.count, size: event, font: count, showsCount: showsCount)
+                EventMark(count: events.count, size: event, font: count)
                     .padding(.leading, inset - 1)
                     .padding(.bottom, inset - 1)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -361,16 +374,15 @@ struct CalendarDayCell: View, Equatable {
     }
 
     /// The events' mark: the accent color with a hairline of the card's color around it (apart
-    /// from the bands), a dot, or from two events on (`showsCount`) their count in a capsule.
+    /// from the bands), a dot, or from two events on their count in a capsule.
     private struct EventMark: View {
         let count: Int
         let size: CGFloat
         let font: Font
-        let showsCount: Bool
 
         var body: some View {
             Group {
-                if showsCount && count >= 2 {
+                if count >= 2 {
                     Text(verbatim: CalendarDayLook.eventCount(count))
                         .font(font)
                         .foregroundStyle(.white)

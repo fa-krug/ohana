@@ -16,6 +16,28 @@ nonisolated struct AccountOverview: Codable, Hashable, OffMainDecodable {
     let tokens: [AccountToken]
     /// Browsers signed in to the account (sessions of the server's pages).
     let sessions: Int
+    /// How the account can be deleted; nil from an older server, which can't.
+    var deletion: AccountDeletion?
+}
+
+/// Deleting one's own account: how it's confirmed, what keeps it and what goes with it.
+nonisolated struct AccountDeletion: Codable, Hashable, Sendable {
+    nonisolated struct Family: Codable, Hashable, Identifiable, Sendable {
+        let id: String
+        let name: String
+        /// The person is its only member: it goes with everything in it.
+        let deleted: Bool
+    }
+
+    /// password | passkey (on the server's account page)
+    let confirm: String
+    /// Why it can't go: last_admin (and later reasons); nil when it can.
+    var blocked: String?
+    let families: [Family]
+
+    var byPassword: Bool { confirm == "password" }
+    var leaving: [Family] { families.filter { !$0.deleted } }
+    var deleting: [Family] { families.filter(\.deleted) }
 }
 
 /// A passkey (server/lib/auth/passkey-management.ts `PasskeyDto`).
@@ -87,6 +109,11 @@ struct AccountPasswordInput: Encodable {
 }
 
 struct AccountRemovePasswordInput: Encodable {
+    let currentPassword: String
+}
+
+/// DELETE /me/account
+struct AccountDeleteInput: Encodable {
     let currentPassword: String
 }
 

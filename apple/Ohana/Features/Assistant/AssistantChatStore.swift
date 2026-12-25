@@ -166,6 +166,8 @@ final class AssistantChatStore {
     @ObservationIgnored var prewarm: ([AssistantItem]) async -> Void = { await AssistantMarkdownCache.prewarm($0) }
     /// The knowledge folder the last request named: notes are only written into that one.
     @ObservationIgnored private var sentKnowledgeFolder: String?
+    /// Asks for the person's consent before anything goes to the AI (the chat view shows its sheet).
+    let consentPrompt = AIConsentPrompt()
 
     init(api: FamilyAPI) {
         self.api = api
@@ -439,6 +441,50 @@ final class AssistantChatStore {
         }
     }
 
+    // MARK: Consent
+
+    /// The person's agreement to the family's AI provider, if they gave it: every request a turn follows
+    /// needs it (`FamilyAPI.aiRequest`).
+    private var agreement: AIAgreement? {
+        settings.flatMap { AIConsent(api: api).agreement(with: $0.provider) }
+    }
+
+    /// The agreement, asked for with the consent sheet when it isn't there: nil for Not Now, and with no
+    /// chat on screen to ask in.
+    private func agreed() async -> AIAgreement? {
+        if settings == nil { await loadSettings() }
+        if let agreement { return agreement }
+        guard let settings, viewers > 0 else { return nil }
+        return await consentPrompt.ask(settings.provider, consent: AIConsent(api: api))
+    }
+
+    /// Whether a message goes out without asking first.
+    var hasConsent: Bool { agreement != nil }
+
+    /// Asks for the consent (the composer keeps its message meanwhile); true once it is there.
+    func askConsent() async -> Bool { await agreed() != nil }
+
+    /// Runs `work` with the agreement: at once when it's there, else once the person agreed.
+    private func withAgreement(_ work: @escaping (AIAgreement) -> Void) {
+        if let agreement { return work(agreement) }
+        Task { if let agreement = await agreed() { work(agreement) } }
+    }
+
+    /// The question, edit or request `id` waits for the user.
+    private func waits(_ id: String) -> Bool {
+        guard let index = openWaiting(), let item = current?.items[index] else { return false }
+        return switch item {
+        case let .question(question): question.id == id
+        case let .reminders(edit): edit.id == id
+        case let .calendar(edit): edit.id == id
+        case let .suggestions(edit): edit.id == id
+        case let .notes(edit): edit.id == id
+        case let .memories(edit): edit.id == id
+        case let .pages(request): request.id == id
+        default: false
+        }
+    }
+
     // MARK: Sending
 
     private var language: String {
@@ -469,11 +515,12 @@ final class AssistantChatStore {
     var composerAnswers: Bool { openQuestion() != nil }
 
     /// Sends a message; while a turn runs, it waits on the server and goes next. Throws when it
-    /// couldn't wait (the composer gets the text back). While a question waits, a message without
-    /// attachments is its answer.
+    /// couldn't wait or the person didn't agree to the AI provider (the composer gets the text back).
+    /// While a question waits, a message without attachments is its answer.
     func send(_ text: String, attachments: [AssistantOutgoingAttachment] = []) async throws {
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty || !attachments.isEmpty else { return }
+        guard let agreement = await agreed() else { throw AssistantStoreError.notAgreed }
         if attachments.isEmpty, !message.isEmpty, !busy, let open = openQuestion(), current?.id.isEmpty == false {
             answer(selected: open.question.multiple ? picks(open.question) : [], text: message)
             return
@@ -484,7 +531,7 @@ final class AssistantChatStore {
                 id: "local-\(UUID().uuidString)", text: message,
                 attachments: attachments.isEmpty ? nil : attachments.map { .init(kind: $0.kind, name: $0.name) }
             )
-            try await enqueue(shown, input: input)
+            try await enqueue(shown, input: input, agreement: agreement)
             return
         }
         let item = AssistantItem.user(
@@ -530,13 +577,13 @@ final class AssistantChatStore {
         c.items.append(item)
         current = c
         let path = c.id.isEmpty ? "/ai/chats" : "/ai/chats/\(Self.enc(c.id))/messages"
-        let request = try jsonRequest(.post, path, body: withFiles(input))
+        let request = try streamRequest(agreement, path, body: withFiles(input))
         start(c.id.isEmpty ? nil : c.id, request: request)
     }
 
     /// A message while the open chat's turn runs: shown as waiting right away, kept on the
     /// server, which sends it once the turn is over.
-    private func enqueue(_ shown: AssistantQueued, input: AssistantChatInput) async throws {
+    private func enqueue(_ shown: AssistantQueued, input: AssistantChatInput, agreement: AIAgreement) async throws {
         guard let id = current?.id, !id.isEmpty else {
             // A new chat gets its id with the first answer: nothing to wait in yet.
             let message = String(localized: "Just a moment, the chat is starting.")
@@ -545,8 +592,8 @@ final class AssistantChatStore {
         }
         current?.queued.append(shown)
         do {
-            let answer = try await api.send(.post, "/ai/chats/\(Self.enc(id))/queue", body: withFiles(input),
-                                            as: AssistantQueueResult.self)
+            let answer = try await api.sendToAI(agreement, .post, "/ai/chats/\(Self.enc(id))/queue",
+                                                body: withFiles(input), as: AssistantQueueResult.self)
             let chat = answer.chat
             summary(chat)
             guard current?.id == id else { return }
@@ -644,6 +691,10 @@ final class AssistantChatStore {
 
     /// Answers the open question of the current chat, and the assistant goes on.
     func answer(selected: [String], text: String) {
+        withAgreement { self.answer(selected: selected, text: text, agreement: $0) }
+    }
+
+    private func answer(selected: [String], text: String, agreement: AIAgreement) {
         let own = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let c = current, !c.id.isEmpty, let open = openQuestion(), !busy,
               !selected.isEmpty || !own.isEmpty else { return }
@@ -663,7 +714,7 @@ final class AssistantChatStore {
                 year: here.year, lang: language, today: AssistantDates.day(), reminders: reminders,
                 appleCalendar: calendar, knowledgeFolder: knowledgeFolder()
             )
-            post(c.id, "answer", body: body)
+            post(c.id, "answer", body: body, agreement: agreement)
         }
     }
 
@@ -676,11 +727,15 @@ final class AssistantChatStore {
         case noAccess
         /// It doesn't wait any more (answered elsewhere, a turn runs).
         case notWaiting
+        /// The answer would go to an AI provider the person didn't agree to: nothing was applied.
+        case notAgreed
     }
 
     /// Applies the open Reminders edit `id` on this device (asking for the access first when it
     /// wasn't asked for yet), then answers with each op's result and the Reminders after it.
     func applyReminders(_ id: String, store: RemindersStore = .shared) async -> RemindersApplyStart {
+        guard waits(id) else { return .notWaiting }
+        guard let agreement = await agreed() else { return .notAgreed }
         guard let open = openRemindersEdit(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else {
             return .notWaiting
         }
@@ -697,19 +752,23 @@ final class AssistantChatStore {
         guard current?.id == chatID, let again = openRemindersEdit(), again.edit.id == id else { return .notWaiting }
         sending = true
         let results = AssistantRemindersApply.perform(again.edit.ops, on: store)
-        answerReminders(again, chatID: chatID, answer: .init(applied: true, results: results))
+        answerReminders(again, chatID: chatID, answer: .init(applied: true, results: results), agreement: agreement)
         return .answered
     }
 
     /// Declines the open Reminders edit `id`: nothing changes, and the assistant hears so.
     func declineReminders(_ id: String) {
+        withAgreement { self.declineReminders(id, agreement: $0) }
+    }
+
+    private func declineReminders(_ id: String, agreement: AIAgreement) {
         guard let open = openRemindersEdit(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else { return }
         sending = true
-        answerReminders(open, chatID: chatID, answer: .init(applied: false, results: nil))
+        answerReminders(open, chatID: chatID, answer: .init(applied: false, results: nil), agreement: agreement)
     }
 
     private func answerReminders(_ open: (index: Int, edit: AssistantRemindersEdit), chatID: String,
-                                 answer: AssistantRemindersEdit.Answer) {
+                                 answer: AssistantRemindersEdit.Answer, agreement: AIAgreement) {
         var answered = open.edit
         answered.answer = answer
         current?.items[open.index] = .reminders(answered)
@@ -723,7 +782,7 @@ final class AssistantChatStore {
                 id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
                 today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
                 knowledgeFolder: knowledgeFolder()
-            ))
+            ), agreement: agreement)
         }
     }
 
@@ -741,7 +800,9 @@ final class AssistantChatStore {
 
     /// Applies the open calendar edit `id` on this device, then answers with each op's result and
     /// the calendars after it. The access isn't asked for here: without it there were no tools.
-    func applyCalendar(_ id: String, store: DeviceCalendarStore = .shared) -> RemindersApplyStart {
+    func applyCalendar(_ id: String, store: DeviceCalendarStore = .shared) async -> RemindersApplyStart {
+        guard waits(id) else { return .notWaiting }
+        guard let agreement = await agreed() else { return .notAgreed }
         guard let open = openCalendarEdit(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else {
             return .notWaiting
         }
@@ -749,19 +810,23 @@ final class AssistantChatStore {
         guard store.hasAccess else { return .noAccess }
         sending = true
         let results = AssistantCalendarApply.perform(open.edit.ops, on: store)
-        answerCalendar(open, chatID: chatID, answer: .init(applied: true, results: results))
+        answerCalendar(open, chatID: chatID, answer: .init(applied: true, results: results), agreement: agreement)
         return .answered
     }
 
     /// Declines the open calendar edit `id`: nothing changes, and the assistant hears so.
     func declineCalendar(_ id: String) {
+        withAgreement { self.declineCalendar(id, agreement: $0) }
+    }
+
+    private func declineCalendar(_ id: String, agreement: AIAgreement) {
         guard let open = openCalendarEdit(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else { return }
         sending = true
-        answerCalendar(open, chatID: chatID, answer: .init(applied: false, results: nil))
+        answerCalendar(open, chatID: chatID, answer: .init(applied: false, results: nil), agreement: agreement)
     }
 
     private func answerCalendar(_ open: (index: Int, edit: AssistantCalendarEdit), chatID: String,
-                                answer: AssistantCalendarEdit.Answer) {
+                                answer: AssistantCalendarEdit.Answer, agreement: AIAgreement) {
         var answered = open.edit
         answered.answer = answer
         current?.items[open.index] = .calendar(answered)
@@ -775,7 +840,7 @@ final class AssistantChatStore {
                 id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
                 today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
                 knowledgeFolder: knowledgeFolder()
-            ))
+            ), agreement: agreement)
         }
     }
 
@@ -797,6 +862,8 @@ final class AssistantChatStore {
     /// device, then answers with each op's result. Without the folder (or another one than the
     /// requests named) every op fails, and the assistant hears so.
     func applyNotes(_ id: String) async -> RemindersApplyStart {
+        guard waits(id) else { return .notWaiting }
+        guard let agreement = await agreed() else { return .notAgreed }
         guard let open = openNotesEdit(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else {
             return .notWaiting
         }
@@ -810,19 +877,24 @@ final class AssistantChatStore {
         let index = current?.id == chatID
             ? current?.items.firstIndex { if case let .notes(e) = $0 { e.id == id } else { false } }
             : nil
-        answerNotes((index ?? open.index, open.edit), chatID: chatID, answer: .init(applied: true, results: results))
+        answerNotes((index ?? open.index, open.edit), chatID: chatID, answer: .init(applied: true, results: results),
+                    agreement: agreement)
         return .answered
     }
 
     /// Declines the open notes edit `id`: nothing is written, and the assistant hears so.
     func declineNotes(_ id: String) {
+        withAgreement { self.declineNotes(id, agreement: $0) }
+    }
+
+    private func declineNotes(_ id: String, agreement: AIAgreement) {
         guard let open = openNotesEdit(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else { return }
         sending = true
-        answerNotes(open, chatID: chatID, answer: .init(applied: false, results: nil))
+        answerNotes(open, chatID: chatID, answer: .init(applied: false, results: nil), agreement: agreement)
     }
 
     private func answerNotes(_ open: (index: Int, edit: AssistantNotesEdit), chatID: String,
-                             answer: AssistantNotesEdit.Answer) {
+                             answer: AssistantNotesEdit.Answer, agreement: AIAgreement) {
         if current?.id == chatID, let items = current?.items, open.index < items.count, case .notes = items[open.index] {
             var answered = open.edit
             answered.answer = answer
@@ -837,7 +909,7 @@ final class AssistantChatStore {
                 id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
                 today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
                 knowledgeFolder: knowledgeFolder()
-            ))
+            ), agreement: agreement)
         }
     }
 
@@ -877,8 +949,10 @@ final class AssistantChatStore {
 
     /// Renders the pages of the open pages request `id` from its file, uploads
     /// each, then answers with the pages sent (or why none could be). While the server can't be
-    /// reached nothing is answered: the request keeps waiting, to be sent again.
-    func sendPages(_ id: String) async {
+    /// reached nothing is answered: the request keeps waiting, to be sent again. `asks` false: by itself,
+    /// so without the person's consent it waits for a tap.
+    func sendPages(_ id: String, asks: Bool = true) async {
+        guard waits(id), let agreement = asks ? await agreed() : agreement else { return }
         guard let open = openPages(), open.request.id == id, let chatID = current?.id, !chatID.isEmpty,
               !pagesSending.contains(id) else { return }
         pagesSending.insert(id)
@@ -888,8 +962,8 @@ final class AssistantChatStore {
         do {
             for page in try await rendered(open.request) {
                 do {
-                    let request = api.client.request(
-                        .put, api.path("/ai/chats/\(Self.enc(chatID))/pages"),
+                    let request = api.aiRequest(
+                        agreement, .put, "/ai/chats/\(Self.enc(chatID))/pages",
                         query: ["call": id, "page": String(page.page)], body: page.jpeg, contentType: "image/jpeg"
                     )
                     _ = try await api.client.data(for: request)
@@ -912,17 +986,21 @@ final class AssistantChatStore {
         let error = failure.map { $0.localizedDescription }
         answerPages(again, chatID: chatID,
                     answer: sent.isEmpty ? .failed(error ?? AssistantPagesError.noPages.localizedDescription) : .sent(sent),
-                    error: sent.isEmpty ? nil : error)
+                    error: sent.isEmpty ? nil : error, agreement: agreement)
     }
 
     /// Declines the open pages request `id`: nothing is sent, and the assistant hears so.
     func declinePages(_ id: String) {
+        withAgreement { self.declinePages(id, agreement: $0) }
+    }
+
+    private func declinePages(_ id: String, agreement: AIAgreement) {
         guard let open = openPages(), open.request.id == id, let chatID = current?.id, !chatID.isEmpty else { return }
-        answerPages(open, chatID: chatID, answer: .declined, error: nil)
+        answerPages(open, chatID: chatID, answer: .declined, error: nil, agreement: agreement)
     }
 
     private func answerPages(_ open: (index: Int, request: AssistantPagesRequest), chatID: String,
-                             answer: AssistantPagesRequest.Answer, error: String?) {
+                             answer: AssistantPagesRequest.Answer, error: String?, agreement: AIAgreement) {
         sending = true
         if current?.id == chatID, let items = current?.items, open.index < items.count, case .pages = items[open.index] {
             var answered = open.request
@@ -947,7 +1025,7 @@ final class AssistantChatStore {
             case let .failed(message):
                 body.error = message
             }
-            post(chatID, "pages", body: body)
+            post(chatID, "pages", body: body, agreement: agreement)
         }
     }
 
@@ -982,6 +1060,8 @@ final class AssistantChatStore {
     /// answers with each one's result (the others declined) and the Reminders after it.
     func applySuggestions(_ id: String, selected: Set<Int>, reminders: RemindersStore = .shared,
                           events: (any AssistantEventCreating)? = nil) async -> RemindersApplyStart {
+        guard waits(id) else { return .notWaiting }
+        guard let agreement = await agreed() else { return .notAgreed }
         guard let open = openSuggestions(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else {
             return .notWaiting
         }
@@ -1014,19 +1094,23 @@ final class AssistantChatStore {
             ? current?.items.firstIndex { if case let .suggestions(e) = $0 { e.id == id } else { false } }
             : nil
         answerSuggestions((index ?? open.index, open.edit), chatID: chatID,
-                          answer: .init(applied: true, results: results))
+                          answer: .init(applied: true, results: results), agreement: agreement)
         return .answered
     }
 
     /// Adds none of the open suggestions `id`, and the assistant hears so.
     func declineSuggestions(_ id: String) {
+        withAgreement { self.declineSuggestions(id, agreement: $0) }
+    }
+
+    private func declineSuggestions(_ id: String, agreement: AIAgreement) {
         guard let open = openSuggestions(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else { return }
         sending = true
-        answerSuggestions(open, chatID: chatID, answer: .init(applied: false, results: nil))
+        answerSuggestions(open, chatID: chatID, answer: .init(applied: false, results: nil), agreement: agreement)
     }
 
     private func answerSuggestions(_ open: (index: Int, edit: AssistantSuggestions), chatID: String,
-                                   answer: AssistantSuggestions.Answer) {
+                                   answer: AssistantSuggestions.Answer, agreement: AIAgreement) {
         if current?.id == chatID, let items = current?.items, open.index < items.count,
            case .suggestions = items[open.index] {
             var answered = open.edit
@@ -1044,7 +1128,7 @@ final class AssistantChatStore {
                 id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
                 today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
                 knowledgeFolder: knowledgeFolder()
-            ))
+            ), agreement: agreement)
         }
     }
 
@@ -1075,6 +1159,7 @@ final class AssistantChatStore {
     /// repeated). When every one went through, answers with each op's result (the others
     /// declined); otherwise the card stays open with the errors, for another Save or Not Now.
     func applyMemories(_ id: String, writer: (any AssistantMemoryWriting)? = nil) async {
+        guard waits(id), let agreement = await agreed() else { return }
         guard let open = openMemories(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else { return }
         applying = true
         defer { applying = false }
@@ -1093,15 +1178,20 @@ final class AssistantChatStore {
         // Saving took a while: the item may have moved (a reload), so it's looked up again.
         guard current?.id == chatID, let again = openMemories(), again.edit.id == id else { return }
         sending = true
-        answerMemories(again, chatID: chatID, answer: .init(applied: true, results: results))
+        answerMemories(again, chatID: chatID, answer: .init(applied: true, results: results), agreement: agreement)
     }
 
     /// Saves none of the open memories `id` (but what an earlier Save got through), and the
     /// assistant hears so.
     func declineMemories(_ id: String) {
+        withAgreement { self.declineMemories(id, agreement: $0) }
+    }
+
+    private func declineMemories(_ id: String, agreement: AIAgreement) {
         guard let open = openMemories(), open.edit.id == id, let chatID = current?.id, !chatID.isEmpty else { return }
         sending = true
-        answerMemories(open, chatID: chatID, answer: Self.memoriesDeclined(open.edit, tried: memoryResults[id] ?? [:]))
+        answerMemories(open, chatID: chatID, answer: Self.memoriesDeclined(open.edit, tried: memoryResults[id] ?? [:]),
+                       agreement: agreement)
     }
 
     /// Not Now's answer: all declined, or with what an earlier Save got through (the rest declined).
@@ -1112,7 +1202,7 @@ final class AssistantChatStore {
     }
 
     private func answerMemories(_ open: (index: Int, edit: AssistantMemoriesEdit), chatID: String,
-                                answer: AssistantMemoriesEdit.Answer) {
+                                answer: AssistantMemoriesEdit.Answer, agreement: AIAgreement) {
         if current?.id == chatID, let items = current?.items, open.index < items.count, case .memories = items[open.index] {
             var answered = open.edit
             answered.answer = answer
@@ -1130,15 +1220,15 @@ final class AssistantChatStore {
                 id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
                 today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
                 knowledgeFolder: knowledgeFolder()
-            ))
+            ), agreement: agreement)
         }
     }
 
     /// Sends an answer (POST /ai/chats/{id}/{route}) and follows the turn it goes on with.
-    private func post(_ chatID: String, _ route: String, body: some Encodable) {
+    private func post(_ chatID: String, _ route: String, body: some Encodable, agreement: AIAgreement) {
         do {
             let path = "/ai/chats/\(Self.enc(chatID))/\(route)"
-            start(chatID, request: try jsonRequest(.post, path, body: withFiles(body)))
+            start(chatID, request: try streamRequest(agreement, path, body: withFiles(body)))
         } catch {
             sending = false
             ErrorBanner.shared.show(error)
@@ -1149,9 +1239,9 @@ final class AssistantChatStore {
         AssistantFilesInput(body: body, hasFiles: serverFiles() != nil)
     }
 
-    private func jsonRequest(_ method: HTTPMethod, _ sub: String, body: some Encodable) throws -> URLRequest {
-        let data = try APIClient.encoder.encode(body)
-        var req = api.client.request(method, api.path(sub), body: data)
+    /// A POST a turn follows, which streams it.
+    private func streamRequest(_ agreement: AIAgreement, _ sub: String, body: some Encodable) throws -> URLRequest {
+        var req = api.aiRequest(agreement, .post, sub, body: try APIClient.encoder.encode(body))
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         return req
     }
@@ -1541,10 +1631,15 @@ final class AssistantChatStore {
     static func enc(_ id: String) -> String { id }
 }
 
-enum AssistantStoreError: LocalizedError {
+enum AssistantStoreError: LocalizedError, Equatable {
     case notYet(String)
+    /// Not Now to the family's AI provider: nothing was sent.
+    case notAgreed
 
     var errorDescription: String? {
-        switch self { case let .notYet(message): message }
+        switch self {
+        case let .notYet(message): message
+        case .notAgreed: String(localized: "Nothing was sent: you haven’t agreed to the AI provider.")
+        }
     }
 }

@@ -91,8 +91,12 @@ export interface ToolContext {
    *  calendar access on the device, and the Apple Calendar tools are off. */
   appleCalendar?: AppleCalendarSnapshot;
   /** The chat's user may use the family's knowledge base (a member, the module on, a folder
-   *  set up); else the knowledge tools are off. */
+   *  set up) and an editor allowed its documents to go to the AI provider; else the knowledge
+   *  tools are off. */
   knowledge?: boolean;
+  /** The host the turn's model is at (lib/knowledge/consent.ts `providerHost`): the documents may
+   *  go there only while that is the provider an editor agreed to. */
+  aiHost?: string | null;
   /** The family's knowledge folder, when the app has it linked on this device (and the user may
    *  use the knowledge base): notes can be written into it; else edit_knowledge_notes is off. */
   knowledgeFolder?: string;

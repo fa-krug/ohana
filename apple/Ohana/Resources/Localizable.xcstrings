@@ -1975,6 +1975,16 @@
         }
       }
     },
+    "AI provider": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KI-Anbieter"
+          }
+        }
+      }
+    },
     "API URL": {
       "localizations": {
         "de": {
@@ -2885,6 +2895,16 @@
         }
       }
     },
+    "Agree": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zustimmen"
+          }
+        }
+      }
+    },
     "Airplane": {
       "localizations": {
         "de": {
@@ -3105,6 +3125,16 @@
         }
       }
     },
+    "Allow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlauben"
+          }
+        }
+      }
+    },
     "Allow Access to Reminders": {
       "localizations": {
         "de": {
@@ -3131,6 +3161,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Änderungen erlauben"
+          }
+        }
+      }
+    },
+    "Allowed by": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt von"
+          }
+        }
+      }
+    },
+    "Allowed for the whole family, also for documents added later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt für die ganze Familie, auch für später hinzugefügte Dokumente."
+          }
+        }
+      }
+    },
+    "Allowed on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt am"
           }
         }
       }
@@ -3221,6 +3281,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Adresse hat keine Leerzeichen, z. B. ohana.example.com."
+          }
+        }
+      }
+    },
+    "An editor has to allow the documents to go to the AI first (Settings → Knowledge).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuerst muss ein Bearbeiter erlauben, dass die Dokumente an die KI gehen (Einstellungen → Wissen)."
           }
         }
       }
@@ -5641,6 +5711,16 @@
         }
       }
     },
+    "Confirm with your password. The app then shows the demo family again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätige mit deinem Passwort. Danach zeigt die App wieder die Demo-Familie."
+          }
+        }
+      }
+    },
     "Conflict": {
       "localizations": {
         "de": {
@@ -5757,6 +5837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kontext: %@ von %@ Tokens (%lld %%)"
+          }
+        }
+      }
+    },
+    "Continue with a Passkey": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Passkey fortfahren"
           }
         }
       }
@@ -6581,6 +6671,16 @@
         }
       }
     },
+    "Delete Account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto löschen"
+          }
+        }
+      }
+    },
     "Delete All Events": {
       "localizations": {
         "de": {
@@ -6971,6 +7071,16 @@
         }
       }
     },
+    "Deleted with everything in it, its documents too: you are its only member.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird mit allem darin gelöscht, auch den Dokumenten: Du bist das einzige Mitglied."
+          }
+        }
+      }
+    },
     "Deleted “%@”": {
       "localizations": {
         "de": {
@@ -6987,6 +7097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Löscht alle Buchungen, Konten, Kategorien und gespeicherten Bankformate dieser Familie und setzt die Währung zurück. Der Kalender bleibt unverändert."
+          }
+        }
+      }
+    },
+    "Deletes your account on the server for good, on all your devices.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löscht dein Konto auf dem Server endgültig, für alle deine Geräte."
           }
         }
       }
@@ -7217,6 +7337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dokumente"
+          }
+        }
+      }
+    },
+    "Documents and the AI": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokumente und die KI"
           }
         }
       }
@@ -8417,6 +8547,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jede Untersuchung und Impfung, deren Zeitraum vorbei ist, wird ohne Datum als erledigt eingetragen."
+          }
+        }
+      }
+    },
+    "Every document’s text, and every page of PDFs and pictures as an image, go to this provider by themselves: for summaries, search words and reading scans. The assistant then finds what is in them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text jedes Dokuments und jede Seite von PDFs und Bildern gehen von selbst an diesen Anbieter: für Zusammenfassungen, Suchwörter und das Lesen von Scans. Der Assistent findet dann, was darin steht."
           }
         }
       }
@@ -9867,6 +10007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Symbol (ein Emoji)"
+          }
+        }
+      }
+    },
+    "If on, your events from a week back to three months ahead, or your open reminders, go with every message, so the assistant can answer about them. The calendar sync and the shopping list work without it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingeschaltet gehen deine Termine von der letzten Woche bis in drei Monaten oder deine offenen Erinnerungen mit jeder Nachricht mit, damit der Assistent darüber Auskunft geben kann. Der Kalenderabgleich und die Einkaufsliste funktionieren auch ohne."
           }
         }
       }
@@ -11501,6 +11651,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lange drücken + ziehen"
+          }
+        }
+      }
+    },
+    "Look for Dates and Tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Terminen und Aufgaben suchen"
           }
         }
       }
@@ -13665,6 +13825,16 @@
         }
       }
     },
+    "Not allowed: none of the documents go there. An editor of the family can allow it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht erlaubt: Kein Dokument geht dorthin. Ein Bearbeiter der Familie kann es erlauben."
+          }
+        }
+      }
+    },
     "Not always paid": {
       "localizations": {
         "de": {
@@ -13945,6 +14115,36 @@
         }
       }
     },
+    "Nothing goes there until an editor allows it. Searching the documents works without it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts geht dorthin, bis ein Bearbeiter es erlaubt. Die Dokumente lassen sich auch ohne durchsuchen."
+          }
+        }
+      }
+    },
+    "Nothing more is sent from this device. What was sent before stays with the provider and in your chats.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von diesem Gerät wird nichts mehr gesendet. Was schon gesendet wurde, bleibt beim Anbieter und in deinen Chats."
+          }
+        }
+      }
+    },
+    "Nothing more is sent, and the assistant no longer finds what is in the documents. Summaries written so far stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wird mehr gesendet, und der Assistent findet nicht mehr, was in den Dokumenten steht. Schon geschriebene Zusammenfassungen bleiben."
+          }
+        }
+      }
+    },
     "Nothing new: ^[%lld transaction](inflect: true) already there": {
       "localizations": {
         "de": {
@@ -13963,6 +14163,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Nothing of yours goes to the AI provider from this device until you agree.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solange du nicht zustimmst, geht von diesem Gerät nichts von dir an den KI-Anbieter."
           }
         }
       }
@@ -14053,6 +14263,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts zum Rückgängigmachen"
+          }
+        }
+      }
+    },
+    "Nothing was sent: you haven’t agreed to the AI provider.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wurde gesendet: Du hast dem KI-Anbieter nicht zugestimmt."
           }
         }
       }
@@ -15037,6 +15257,16 @@
         }
       }
     },
+    "Opens the settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet die Einstellungen"
+          }
+        }
+      }
+    },
     "Opens the shopping list’s settings": {
       "localizations": {
         "de": {
@@ -15229,6 +15459,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seitenscans gleichzeitig"
+          }
+        }
+      }
+    },
+    "Pages of a vaccination booklet you scan, with the name and birthday of whose it is": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten eines Impfpasses, den du scannst, mit Name und Geburtstag der Person, der er gehört"
           }
         }
       }
@@ -16049,6 +16289,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriges Jahr (Bild ↑)"
+          }
+        }
+      }
+    },
+    "Privacy Policy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutzerklärung"
           }
         }
       }
@@ -17443,6 +17693,16 @@
         }
       }
     },
+    "Review and Agree": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansehen und zustimmen"
+          }
+        }
+      }
+    },
     "Review as Letter": {
       "localizations": {
         "de": {
@@ -18823,6 +19083,26 @@
         }
       }
     },
+    "Share my calendars": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Kalender teilen"
+          }
+        }
+      }
+    },
+    "Share my reminders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Erinnerungen teilen"
+          }
+        }
+      }
+    },
     "Share the Others": {
       "localizations": {
         "de": {
@@ -19947,6 +20227,16 @@
         }
       }
     },
+    "Stays for its other members, with what you entered for the family.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bleibt für die anderen Mitglieder, mit dem, was du für die Familie eingetragen hast."
+          }
+        }
+      }
+    },
     "Steaming": {
       "localizations": {
         "de": {
@@ -20027,6 +20317,16 @@
         }
       }
     },
+    "Stop Allowing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr erlauben"
+          }
+        }
+      }
+    },
     "Stop Highlighting": {
       "localizations": {
         "de": {
@@ -20083,6 +20383,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diesen Ordner auf diesem Gerät nicht mehr lesen?"
+          }
+        }
+      }
+    },
+    "Stop sending documents to the AI?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Dokumente mehr an die KI senden?"
           }
         }
       }
@@ -20283,6 +20593,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zusammenfassungen gleichzeitig"
+          }
+        }
+      }
+    },
+    "Summaries need an editor’s consent to the AI provider.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Zusammenfassungen muss ein Bearbeiter dem KI-Anbieter zustimmen."
           }
         }
       }
@@ -21127,6 +21447,16 @@
         }
       }
     },
+    "The demo’s documents have no original files. Connect your Ohana server to open your family’s.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dokumente der Demo haben keine Originaldateien. Verbinde deinen Ohana-Server, um die deiner Familie zu öffnen."
+          }
+        }
+      }
+    },
     "The device couldn’t register for notifications. Try again later.": {
       "localizations": {
         "de": {
@@ -21223,6 +21553,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Familie beginnt ohne Mitglieder: Füge sie danach hinzu."
+          }
+        }
+      }
+    },
+    "The family uses another AI provider now. Check it and allow it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Familie nutzt jetzt einen anderen KI-Anbieter. Sieh ihn dir an und erlaube es erneut."
           }
         }
       }
@@ -21543,6 +21883,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Brief konnte nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "The letter stayed on this device: you haven’t agreed to the family’s AI provider.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Brief blieb auf diesem Gerät: Du hast dem KI-Anbieter der Familie nicht zugestimmt."
           }
         }
       }
@@ -21997,6 +22347,16 @@
         }
       }
     },
+    "The text of letters you scan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text von Briefen, die du scannst"
+          }
+        }
+      }
+    },
     "The time isn’t valid.": {
       "localizations": {
         "de": {
@@ -22173,6 +22533,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Erinnerungsliste lässt sich nicht ändern."
+          }
+        }
+      }
+    },
+    "This account can’t be deleted right now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Konto lässt sich gerade nicht löschen."
           }
         }
       }
@@ -22957,6 +23327,16 @@
         }
       }
     },
+    "Transactions to sort into categories": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buchungen, die in Kategorien sortiert werden"
+          }
+        }
+      }
+    },
     "Transfer": {
       "localizations": {
         "de": {
@@ -23477,6 +23857,16 @@
         }
       }
     },
+    "Use the AI?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KI nutzen?"
+          }
+        }
+      }
+    },
     "Use the home address": {
       "localizations": {
         "de": {
@@ -23877,12 +24267,42 @@
         }
       }
     },
+    "What Is Deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was gelöscht wird"
+          }
+        }
+      }
+    },
+    "What Is Sent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was gesendet wird"
+          }
+        }
+      }
+    },
     "What Ohana tells you": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Worüber Ohana dich informiert"
+          }
+        }
+      }
+    },
+    "What Stays": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was bleibt"
           }
         }
       }
@@ -23933,6 +24353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was soll auf die Einkaufsliste?"
+          }
+        }
+      }
+    },
+    "What the assistant reads to answer you: the family’s names, ages and home address, calendar, chores, meals, finances, appointments, health records and, if an editor allowed it, documents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was der Assistent liest, um dir zu antworten: Namen, Alter und Wohnadresse der Familie, Kalender, Aufgaben, Essen, Finanzen, Termine, Gesundheitsdaten und, wenn ein Bearbeiter es erlaubt hat, Dokumente"
           }
         }
       }
@@ -24267,6 +24697,26 @@
         }
       }
     },
+    "Withdraw Consent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zustimmung widerrufen"
+          }
+        }
+      }
+    },
+    "Withdraw your consent?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zustimmung widerrufen?"
+          }
+        }
+      }
+    },
     "Within (days)": {
       "localizations": {
         "de": {
@@ -24313,6 +24763,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ohne Konto"
+          }
+        }
+      }
+    },
+    "Without it Ohana works on, without the AI. You can change your mind in Settings → Assistant.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch ohne Zustimmung funktioniert Ohana, nur ohne die KI. Unter Einstellungen → Assistent kannst du es dir anders überlegen."
           }
         }
       }
@@ -24487,6 +24947,16 @@
         }
       }
     },
+    "You agreed that what you send to the assistant, and what it reads to answer, goes to this provider.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast zugestimmt, dass das, was du dem Assistenten schickst, und das, was er für die Antwort liest, an diesen Anbieter geht."
+          }
+        }
+      }
+    },
     "You are a member of this family already.": {
       "localizations": {
         "de": {
@@ -24523,6 +24993,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du wirst sofort abgemeldet und verbindest die App erneut, um zurückzukommen."
+          }
+        }
+      }
+    },
+    "You are the server’s last administrator. Make someone else an administrator first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Außer dir verwaltet niemand den Server. Gib zuerst jemand anderem Administratorrechte."
           }
         }
       }
@@ -24627,6 +25107,16 @@
         }
       }
     },
+    "Your Consent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Zustimmung"
+          }
+        }
+      }
+    },
     "Your Ohana address": {
       "localizations": {
         "de": {
@@ -24687,6 +25177,16 @@
         }
       }
     },
+    "Your account on this server with its passkeys, sign-ins, access tokens and chats with the assistant. This can’t be undone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Konto auf diesem Server mit seinen Passkeys, Anmeldungen, Zugangsschlüsseln und Chats mit dem Assistenten. Das lässt sich nicht rückgängig machen."
+          }
+        }
+      }
+    },
     "Your families and their data are on the way.": {
       "localizations": {
         "de": {
@@ -24717,6 +25217,26 @@
         }
       }
     },
+    "Your family uses an AI provider for the assistant. If you agree, what is listed here goes there through your family’s server, whenever you use these features.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Familie nutzt für den Assistenten einen KI-Anbieter. Wenn du zustimmst, geht das hier Genannte über den Server deiner Familie dorthin, sobald du diese Funktionen nutzt."
+          }
+        }
+      }
+    },
+    "Your messages and what you attach to them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Nachrichten und was du anhängst"
+          }
+        }
+      }
+    },
     "Your name": {
       "localizations": {
         "de": {
@@ -24743,6 +25263,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Server braucht ein Update"
+          }
+        }
+      }
+    },
+    "Your server’s page opens, where you confirm with your passkey.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite deines Servers öffnet sich, dort bestätigst du mit deinem Passkey."
           }
         }
       }

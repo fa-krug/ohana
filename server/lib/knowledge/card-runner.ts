@@ -1,6 +1,6 @@
 // The worker's KnowledgeCardRunner: makes the card (card.ts) of every ready document whose card
 // is pending, after the KnowledgeRunner chunked it. Only for families whose AI is set up (and
-// with the assistant on) and whose folder has `kb_folders.ai_scans` (always on since migration 0048):
+// with the assistant on) and may get the documents (consent.ts), and whose folder has `kb_folders.ai_scans` (always on since migration 0048):
 // the others' documents wait, pending, until they do. The document stays
 // searchable whatever happens to its card.
 //
@@ -24,15 +24,16 @@
 // earlier summary, POST /knowledge/cards): a family with a new document waiting goes first, and in
 // a family its new documents do.
 
-import { and, asc, eq, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { HttpError, randomToken } from "@/lib/api/http";
-import { type AiEnv, familyModel } from "@/lib/assistant/routes";
+import { type AiEnv, documentsModel } from "@/lib/assistant/routes";
 import type { Db } from "@/lib/db";
-import { aiSettings, kbChunks, kbDocuments, kbFolders, kbPageScans } from "@/lib/db/schema";
+import { kbChunks, kbDocuments, kbFolders, kbPageScans } from "@/lib/db/schema";
 import { familyNames } from "@/lib/families/people";
 import { familyLocale } from "@/lib/notifications/locale";
 import { moduleEnabled } from "@/lib/server-info";
 import { CARD_TIMEOUT_MS, type Card, type CardInput, TemporaryCardError, makeCard } from "./card";
+import { familiesAllowed } from "./consent";
 import { parseJsonArray } from "./documents";
 import { REASON } from "./reasons";
 import { JobRunner } from "@/lib/settle";
@@ -78,9 +79,10 @@ interface Running {
   familyId: string;
 }
 
-/** The family's model makes the card; null when the family's AI isn't set up (any more). */
+/** The family's model makes the card; null when the family's AI isn't set up or may not get the
+ *  documents (any more). */
 async function defaultMaker(env: AiEnv, familyId: string, input: CardInput, signal: AbortSignal): Promise<Card | null> {
-  const model = await familyModel(env, familyId);
+  const model = await documentsModel(env, familyId);
   if (!model) return null;
   return makeCard(model.provider, input, env.modelNet, signal);
 }
@@ -151,6 +153,8 @@ export class KnowledgeCardRunner extends JobRunner<Running> {
       }
       const free = this.maxConcurrent - this.running.size;
       if (free <= 0) return 0;
+      const allowed = familiesAllowed(this.db);
+      if (!allowed.length) return 0;
       const waiting = and(
         eq(kbDocuments.cardStatus, "pending"),
         eq(kbDocuments.status, "ready"),
@@ -166,14 +170,12 @@ export class KnowledgeCardRunner extends JobRunner<Running> {
       const families = this.db
         .select({ familyId: kbDocuments.familyId })
         .from(kbDocuments)
-        .innerJoin(aiSettings, eq(aiSettings.familyId, kbDocuments.familyId))
         .innerJoin(kbFolders, eq(kbFolders.id, kbDocuments.folderId))
         .where(
           and(
             waiting,
+            inArray(kbDocuments.familyId, allowed),
             eq(kbFolders.aiScans, true),
-            ne(aiSettings.baseUrl, ""),
-            ne(aiSettings.model, ""),
             busy.length ? notInArray(kbDocuments.familyId, busy) : undefined,
           ),
         )

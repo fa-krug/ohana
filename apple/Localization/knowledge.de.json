@@ -312,5 +312,21 @@
   "Blue": "Blau",
   "Yellow": "Gelb",
   "Red": "Rot",
-  "Orange": "Orange"
+  "Orange": "Orange",
+  "The demo’s documents have no original files. Connect your Ohana server to open your family’s.": "Die Dokumente der Demo haben keine Originaldateien. Verbinde deinen Ohana-Server, um die deiner Familie zu öffnen.",
+  "Every document’s text, and every page of PDFs and pictures as an image, go to this provider by themselves: for summaries, search words and reading scans. The assistant then finds what is in them.": "Der Text jedes Dokuments und jede Seite von PDFs und Bildern gehen von selbst an diesen Anbieter: für Zusammenfassungen, Suchwörter und das Lesen von Scans. Der Assistent findet dann, was darin steht.",
+  "Allowed by": "Erlaubt von",
+  "Allowed on": "Erlaubt am",
+  "Stop Allowing": "Nicht mehr erlauben",
+  "Allow": "Erlauben",
+  "Documents and the AI": "Dokumente und die KI",
+  "Allowed for the whole family, also for documents added later.": "Erlaubt für die ganze Familie, auch für später hinzugefügte Dokumente.",
+  "Nothing goes there until an editor allows it. Searching the documents works without it.": "Nichts geht dorthin, bis ein Bearbeiter es erlaubt. Die Dokumente lassen sich auch ohne durchsuchen.",
+  "Not allowed: none of the documents go there. An editor of the family can allow it.": "Nicht erlaubt: Kein Dokument geht dorthin. Ein Bearbeiter der Familie kann es erlauben.",
+  "Stop sending documents to the AI?": "Keine Dokumente mehr an die KI senden?",
+  "Nothing more is sent, and the assistant no longer finds what is in the documents. Summaries written so far stay.": "Nichts wird mehr gesendet, und der Assistent findet nicht mehr, was in den Dokumenten steht. Schon geschriebene Zusammenfassungen bleiben.",
+  "Summaries need an editor’s consent to the AI provider.": "Für Zusammenfassungen muss ein Bearbeiter dem KI-Anbieter zustimmen.",
+  "Opens the settings": "Öffnet die Einstellungen",
+  "An editor has to allow the documents to go to the AI first (Settings → Knowledge).": "Zuerst muss ein Bearbeiter erlauben, dass die Dokumente an die KI gehen (Einstellungen → Wissen).",
+  "The family uses another AI provider now. Check it and allow it again.": "Die Familie nutzt jetzt einen anderen KI-Anbieter. Sieh ihn dir an und erlaube es erneut."
 }

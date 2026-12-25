@@ -23,8 +23,8 @@ info:
       the token list). They work only for `GET /api/health`, `GET /api/v1/server` and
       `/api/v1/families/{familyId}[/…]` of their family, with the user's role there, except
       that they can't change members, people, invites, notification channels, the
-      assistant's settings or the assistant's memory (`/household/members|people|invites|notifications…`,
-      `/ai/settings|models|test|memories`), read page scans with the AI or rewrite all the
+      assistant's settings, the consent for the documents or the assistant's memory (`/household/members|people|invites|notifications…`,
+      `/ai/settings|documents|models|test|memories`), read page scans with the AI or rewrite all the
       knowledge base's cards (`PATCH /knowledge/folder`, `PUT …/pages/{page}/scan`,
       `POST /knowledge/cards`), change the family's files (anything but GET under
       `/knowledge/files`; a chat's turn asked for with such a token has no tools for it either) or delete the family (403); every other route (the account, the administration, invites, other families, new families,
@@ -305,7 +305,7 @@ paths:
     get:
       tags: [Account]
       operationId: getAccount
-      summary: User, passkeys, API tokens and the number of signed-in browsers
+      summary: User, passkeys, API tokens, the number of signed-in browsers and what deleting the account takes along
       security: [{bearerAuth: []}]
       x-ohana-role: token
       responses:
@@ -316,6 +316,36 @@ paths:
               schema: {$ref: "#/components/schemas/AccountOverview"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
+    delete:
+      tags: [Account]
+      operationId: deleteAccount
+      summary: Delete one's own account (needs the current password)
+      description: >-
+        For good: the account with its tokens (the calling one too), passkeys, chats, photos and
+        check-ups. Its families stay, one left without an editor gets its longest-standing member
+        as editor; one nobody else is in is deleted with its data and files (`deletion` of `GET
+        /me/account` says which). 400 for a wrong password (it counts as a failed sign-in, 429 after
+        too many) and for an account without one: that is deleted on the server's account page
+        (`/account`) with a passkey. 409 for the last administrator (another one who hasn't
+        signed in yet doesn't count).
+      security: [{bearerAuth: []}]
+      x-ohana-role: token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword]
+              properties:
+                currentPassword: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
   /api/v1/me/profile:
     patch:
       tags: [Account]
@@ -3227,7 +3257,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [folder, counts, chunks, cards, cardCounts, scans, aiScans, working, files, backup]
+                required: [folder, counts, chunks, cards, cardCounts, scans, aiScans, aiConsent, working, files, backup]
                 properties:
                   folder:
                     oneOf:
@@ -3247,7 +3277,8 @@ paths:
                     type: boolean
                     description: >-
                       Whether the worker makes cards: the family's AI is set up, the server has
-                      the assistant on (as `scans`) and the family has a folder (`aiScans`, always on).
+                      the assistant on, an editor allowed the documents to go to the provider
+                      (`aiConsent`; all as `scans`) and the family has a folder (`aiScans`, always on).
                       Without, documents wait with `cardStatus` pending.
                   cardCounts: {$ref: "#/components/schemas/KnowledgeCardCounts"}
                   scans:
@@ -3255,7 +3286,15 @@ paths:
                     description: >-
                       Whether page scans can be read by the family's AI at all (as `cards`). With
                       it the app sends every page of PDFs and images on its own.
-                  aiScans: {type: boolean, description: "The folder's `aiScans`: true once the family has a folder (always on), false without one. Kept for older apps."}
+                  aiScans: {type: boolean, description: "The folder's `aiScans`: true once the family has a folder (always on), false without one. Kept for older apps, and no consent."}
+                  aiConsent:
+                    type: object
+                    description: "Whether the family's documents may go to its AI provider (`PUT …/ai/documents`)."
+                    required: [needed, allowed, host]
+                    properties:
+                      needed: {type: boolean, description: "The AI is set up and the assistant on, but no editor allowed this provider: cards wait, scans are refused, the assistant has no knowledge tools."}
+                      allowed: {type: boolean}
+                      host: {type: [string, "null"], description: "The AI provider's host; null without an AI.", example: api.openai.com}
                   working:
                     type: integer
                     description: >-
@@ -3288,7 +3327,7 @@ paths:
         keywords or values (`cardCounts.outdated`) and the failed ones, or with `all` every one, wait for
         the worker again (one AI request each). A card keeps its summary, facts, values and keywords until
         the new one is written; the worker writes new documents' cards first. 409 while no cards
-        are made (status `cards` false: the family's AI not set up). An agent token can't (403).
+        are made (status `cards` false: the family's AI not set up, or not allowed to get the documents). An agent token can't (403).
       x-ohana-role: editor
       requestBody:
         content:
@@ -3451,7 +3490,7 @@ paths:
                       description: "The user asked for the file to be read again: text that differs from the stored one replaces it (default false). With the very same text of a ready document, its card is written again (keeping the earlier one until then) while cards are made, unless `scansChecked` (its pages follow as images, whose transcriptions reset it)."
                     scansChecked:
                       type: boolean
-                      description: "The device judged the pages with the family's AI scans on (default false): stored with new text, kept once given for the same file. Without it, the manifest asks once more for a PDF / image (`reader` ≥ 2) while the scans are on and can run."
+                      description: "The device judged the pages with the family's AI scans on (default false): stored with new text, kept once given for the same file. Without it, the manifest asks once more for a PDF / image (`reader` ≥ 2) while the scans are on and can run. Ignored while they can't (`scans` of the status)."
                     pages:
                       type: array
                       maxItems: 2000
@@ -3540,7 +3579,7 @@ paths:
         text as it was (the scan `failed`). The picture is deleted once read, failed, when the
         document's text is replaced, and after 7 days at most. A scan of the same page replaces the
         earlier one. 409 when `hash` isn't the document's current hash, the document is excluded or
-        its file missing, or the family's AI can't read scans (`scans` of the status); 413 when 20 other pages of the document still wait.
+        its file missing, or the family's AI can't read scans or may not (`scans`, `aiConsent` of the status); 413 when 20 other pages of the document still wait.
         An agent token can't send pages (403).
       x-ohana-role: editor
       parameters:
@@ -4010,7 +4049,7 @@ paths:
                   description: The text by page (none or empty ones when there is none to read).
                   items: {type: string}
                 reread: {type: boolean, default: false}
-                scansChecked: {type: boolean, default: false}
+                scansChecked: {type: boolean, default: false, description: "Ignored while page scans can't be read (`scans` of the status)."}
                 byName:
                   type: boolean
                   default: false
@@ -6667,7 +6706,9 @@ paths:
       tags: [AI settings]
       operationId: getAiSettings
       summary: The family's AI settings (keys never returned)
-      description: Viewers see only whether the assistant is set up and the model.
+      description: >-
+        Viewers see only whether the assistant is set up and the model; everyone sees who the
+        provider is and whether the family's documents may go there.
       x-ohana-role: viewer
       responses:
         "200": {$ref: "#/components/responses/AiSettings"}
@@ -6680,7 +6721,9 @@ paths:
       description: >-
         `baseUrl` is an OpenAI-compatible API (private addresses only when the server allows
         them). Keys are stored encrypted; `apiKey: ""` removes the key, and so does another
-        `baseUrl` without an `apiKey` (the key belongs to its endpoint). Saving makes the
+        `baseUrl` without an `apiKey` (the key belongs to its endpoint). A `baseUrl` at another
+        host is another provider: `documents.allowed` is false until an editor allows it (`PUT
+        …/ai/documents`), and what waited for the earlier one stops. Saving makes the
         knowledge base's failed cards wait for the worker again.
       x-ohana-role: editor
       requestBody:
@@ -6694,6 +6737,39 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/ai/documents:
+    parameters:
+      - $ref: "#/components/parameters/FamilyId"
+    put:
+      tags: [AI settings]
+      operationId: putAiDocuments
+      summary: Allow (or no longer allow) the family's documents to go to its AI provider
+      description: >-
+        Until an editor allows it, naming the provider they were shown, nothing of the knowledge
+        base goes to the AI: no summaries are written, page scans are refused, the assistant has
+        none of the knowledge tools, and what an earlier chat read is left out of its requests. It
+        counts only while `host` is the provider. `allowed: false` withdraws it: open page scans
+        and their pictures are deleted, waiting work stops; summaries already written stay. 409
+        when `allowed` and `host` isn't the current provider (or there is none). An agent token
+        can't (403).
+      x-ohana-role: editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allowed]
+              properties:
+                allowed: {type: boolean}
+                host: {type: string, description: "`providerHost` of the settings as the user saw it; needed with `allowed: true`."}
+      responses:
+        "200": {$ref: "#/components/responses/AiSettings"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
   /api/v1/families/{familyId}/ai/models:
     post:
       tags: [AI settings]
@@ -6767,7 +6843,7 @@ paths:
         search the web). With `finance` memories (`…/ai/memories`, the family's standing
         instructions) every row goes to the model, which follows them first, then the row's
         usual category; only rows it leaves open are sorted like similar ones (`matched`).
-        Without AI settings only the first step runs (`ai: false`).
+        Without AI settings, or with `similarOnly`, only the first step runs (`ai: false`).
         `inverse` are ops for `POST …/finance/transactions` that undo it. Under `/ai`, so it
         answers 404 when the server turned the `assistant` module off (even the similarity step).
       x-ohana-role: editor
@@ -6787,6 +6863,7 @@ paths:
                 to: {type: string, format: date}
                 skip: {type: integer, minimum: 0, default: 0}
                 lang: {type: string, enum: [en, de], default: en}
+                similarOnly: {type: boolean, default: false, description: "Only like similar transactions: nothing goes to the AI."}
       responses:
         "200":
           description: What was sorted.
@@ -7426,7 +7503,8 @@ paths:
         client rendered it from the family's knowledge folder on the device, an upright JPEG of
         at most 4 MB (the app: at most 1600 px). Sent again, it replaces the one before. The
         server keeps it as a file with the chat (deleted with the chat) and never serves it. 409
-        when no `pages` item with the id `call` waits; 400 for a page it didn't ask for.
+        when no `pages` item with the id `call` waits, or the documents may no longer go to the AI
+        provider (`PUT …/ai/documents`); 400 for a page it didn't ask for.
       x-ohana-role: viewer
       parameters:
         - $ref: "#/components/parameters/FamilyId"
@@ -8338,7 +8416,7 @@ components:
             account's.
     AccountOverview:
       type: object
-      required: [user, passkeys, tokens, sessions]
+      required: [user, passkeys, tokens, sessions, deletion]
       properties:
         user: {$ref: "#/components/schemas/User"}
         passkeys:
@@ -8348,6 +8426,26 @@ components:
           type: array
           items: {$ref: "#/components/schemas/ApiToken"}
         sessions: {type: integer, description: "Signed-in browsers."}
+        deletion:
+          type: object
+          description: What `DELETE /me/account` does.
+          required: [confirm, blocked, families]
+          properties:
+            confirm: {type: string, enum: [password, passkey], description: "`passkey`: the account has no password, it is deleted on the server's account page."}
+            blocked:
+              description: Why the account can't be deleted now (null, it can).
+              oneOf:
+                - {type: string, enum: [last_admin]}
+                - {type: "null"}
+            families:
+              type: array
+              items:
+                type: object
+                required: [id, name, deleted]
+                properties:
+                  id: {type: string}
+                  name: {type: string}
+                  deleted: {type: boolean, description: "The account is its only member, so it is deleted with its data and files."}
     AdminUser:
       type: object
       required: [id, email, name, isAdmin, hasPassword, passkeyCount, familyCount, onboardingStep, createdAt]
@@ -10296,7 +10394,7 @@ components:
         matched: {type: integer, description: "Sorted like similar earlier transactions."}
         considered: {type: integer}
         remaining: {type: integer, description: "Uncategorized rows in the range not looked at yet."}
-        ai: {type: boolean, description: "The model was asked (the AI is set up)."}
+        ai: {type: boolean, description: "The model may have been asked (the AI is set up, without `similarOnly`)."}
         inverse:
           type: array
           items: {$ref: "#/components/schemas/TransactionOp"}
@@ -10925,7 +11023,7 @@ components:
     AiSettingsEditor:
       type: object
       description: The settings as editors see them.
-      required: [configured, canEdit, baseUrl, model, hasKey, keyHint, searchProvider, hasSearchKey, searchKeyHint, allowWrites, contextWindow, imageModel, serverReady]
+      required: [configured, canEdit, baseUrl, model, hasKey, keyHint, searchProvider, hasSearchKey, searchKeyHint, allowWrites, contextWindow, imageModel, serverReady, providerHost, documents]
       properties:
         configured: {type: boolean, description: "`baseUrl` and `model` are set."}
         canEdit: {type: boolean, const: true}
@@ -10941,10 +11039,12 @@ components:
         imageModel: {type: string, description: '"" = no recipe photos.'}
         chatLimit: {type: integer, description: "How many of their newest chats each member keeps (default 50)."}
         serverReady: {type: boolean}
+        providerHost: {$ref: "#/components/schemas/AiProviderHost"}
+        documents: {$ref: "#/components/schemas/AiDocuments"}
     AiSettingsViewer:
       type: object
       description: The settings as viewers see them.
-      required: [configured, canEdit, model, allowWrites, serverReady]
+      required: [configured, canEdit, model, allowWrites, serverReady, providerHost, documents]
       properties:
         configured: {type: boolean}
         canEdit: {type: boolean, const: false}
@@ -10952,6 +11052,20 @@ components:
         allowWrites: {type: boolean, const: false}
         chatLimit: {type: integer, description: "How many of their newest chats each member keeps."}
         serverReady: {type: boolean}
+        providerHost: {$ref: "#/components/schemas/AiProviderHost"}
+        documents: {$ref: "#/components/schemas/AiDocuments"}
+    AiProviderHost:
+      type: [string, "null"]
+      description: "Who gets what is sent to the AI: `baseUrl`'s host (with its port, unless the usual one); null without one."
+      example: api.openai.com
+    AiDocuments:
+      type: object
+      description: "Whether the knowledge base's documents may go to that provider (`PUT …/ai/documents`)."
+      required: [allowed, at, by]
+      properties:
+        allowed: {type: boolean}
+        at: {type: [string, "null"], format: date-time, description: "When an editor allowed it; null while not allowed."}
+        by: {type: [string, "null"], description: "That member's name; null while not allowed, or once they left."}
     AiSettingsInput:
       type: object
       properties:

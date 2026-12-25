@@ -111,7 +111,7 @@ struct AssistantUserBubble: View {
                 } else {
                     UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 6,
                                            topTrailingRadius: 18)
-                        .fill(ModuleTint.assistant.gradient)
+                        .fill(ModuleTint.assistantFill)
                 }
             }
         }
@@ -444,7 +444,7 @@ struct AssistantRemindersCard: View {
                   ? "Reminders aren’t allowed on this device."
                   : "Ohana has no access to your reminders.",
                   systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
             if reminders.access != .restricted, let url = RemindersStore.settingsURL {
                 Link(destination: url) {
                     Label("Open Settings", systemImage: "gear")
@@ -539,7 +539,7 @@ struct AssistantCalendarCard: View {
                   ? "Calendars aren’t allowed on this device."
                   : "Ohana has no access to your calendars.",
                   systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
             if calendars.access != .restricted, let url = DeviceCalendarStore.settingsURL {
                 Link(destination: url) {
                     Label("Open Settings", systemImage: "gear")
@@ -551,7 +551,7 @@ struct AssistantCalendarCard: View {
 
     private func apply() {
         // Applied right away (the answer then goes out like a message).
-        refused = store.applyCalendar(edit.id) == .noAccess
+        Task { refused = await store.applyCalendar(edit.id) == .noAccess }
     }
 }
 
@@ -654,8 +654,8 @@ struct AssistantNotePreview: View {
                 Text(verbatim: text)
                     .lineLimit(expanded ? nil : AssistantNoteOpLine.Preview.collapsedLines)
             case let .added(text):
-                Text(verbatim: text)
-                    .foregroundStyle(.green)
+                Label { Text(verbatim: text) } icon: { Image(systemName: "plus") }
+                    .labelStyle(.status(.green))
                     .lineLimit(expanded ? nil : AssistantNoteOpLine.Preview.collapsedLines)
                     .accessibilityLabel(Text("Added: \(text)"))
             case let .replacements(list):
@@ -667,7 +667,6 @@ struct AssistantNotePreview: View {
                             .accessibilityLabel(Text("Replaced: \(replacement.find)"))
                         if !replacement.with.isEmpty {
                             Text(verbatim: replacement.with)
-                                .foregroundStyle(.green)
                                 .accessibilityLabel(Text("With: \(replacement.with)"))
                         }
                     }
@@ -827,7 +826,7 @@ struct AssistantSuggestionsCard: View {
                   ? "Reminders aren’t allowed on this device."
                   : "Ohana has no access to your reminders.",
                   systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.orange))
             if reminders.access != .restricted, let url = RemindersStore.settingsURL {
                 Link(destination: url) {
                     Label("Open Settings", systemImage: "gear")
@@ -905,7 +904,6 @@ struct AssistantSuggestionRow: View {
                 if let result, result.failed {
                     Text(verbatim: result.error ?? "")
                         .font(.caption)
-                        .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

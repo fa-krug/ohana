@@ -18,7 +18,7 @@ import type { KnowledgeValue } from "@/lib/knowledge/documents";
 import { ensureFolder } from "@/lib/knowledge/folders";
 import { familyNames } from "@/lib/families/people";
 import { type CitedChunk, EXCERPT_MAX, excerptOf } from "@/lib/knowledge/sources";
-import { type AssistantTest, assistantTest, configure, net } from "@/lib/test/assistant";
+import { allowDocuments, type AssistantTest, assistantTest, configureDocuments, net } from "@/lib/test/assistant";
 import { NOW, makeFamily, makeUser } from "@/lib/test/factories";
 import { overrideSettings } from "@/lib/settings/current";
 import { resetSettings } from "@/lib/settings/store";
@@ -114,6 +114,7 @@ const toolNames = () => (net.aiBody?.tools ?? []).map((x: { function: { name: st
 const lastAnswer = (items: any[]): { text: string; sources?: unknown[] } => items.findLast((it) => it.kind === "assistant");
 
 function toolCtx(t: AssistantTest, familyId = t.familyId): ToolContext {
+  allowDocuments(t.db, familyId, t.editor.id);
   return {
     lang: "en",
     calendar: new DrizzleCalendarStore(t.db),
@@ -136,7 +137,7 @@ describe("knowledge tools: who gets them", () => {
   it("every member, with the module on and a folder; read-only, so with changes off too", async () => {
     const t = assistantTest();
     current.push(t);
-    await configure(t, { allowWrites: false });
+    await configureDocuments(t, { allowWrites: false });
     await chatWith(t, "hello");
     expect(toolNames()).not.toContain("search_knowledge"); // no folder yet
     expect(net.aiBody.messages[0].content).not.toContain("## Knowledge base");
@@ -367,7 +368,7 @@ describe("knowledge tools", () => {
 describe("the source check", () => {
   it("keeps a returned ref with its source, removes an invented one", async () => {
     const { t, policy } = setup();
-    await configure(t);
+    await configureDocuments(t);
     const id = await chatWith(t, "knowledge invent selbstbeteiligung");
     const items = await idle(t, id);
     const tool = items.find((it) => it.kind === "tool");
@@ -396,7 +397,7 @@ describe("the source check", () => {
 
   it("keeps a ref of an earlier turn; removes one never returned, another family's and a deleted chunk", async () => {
     const { t, policy } = setup();
-    await configure(t);
+    await configureDocuments(t);
     const other = makeFamily(t.db, makeUser(t.db, { email: "other@test" }).id).id;
     const theirs = addDocument(t.db, other, "Geheim.pdf", ["Fremder Text"]);
     const id = await chatWith(t, "knowledge kündigung");
@@ -420,14 +421,14 @@ describe("the source check", () => {
 
   it("an answer citing a chunk no tool returned keeps no marker (a viewer's too)", async () => {
     const { t, policy } = setup();
-    await configure(t);
+    await configureDocuments(t);
     const id = await chatWith(t, `cite k:${policy.chunks[0]}`, t.view);
     expect(lastAnswer(await idle(t, id, t.view))).toEqual({ kind: "assistant", text: "Said here." });
   });
 
   it("an imported chat's history returns no refs, and its items lose their markers", async () => {
     const { t, policy } = setup();
-    await configure(t);
+    await configureDocuments(t);
     const ref = `k:${policy.chunks[0]}`;
     const res = await t.call("POST", `${t.ai}/chats/import`, {
       title: "Old",
@@ -448,7 +449,7 @@ describe("the source check", () => {
 
   it("strips the app's placeholder characters from answers", async () => {
     const { t } = setup();
-    await configure(t);
+    await configureDocuments(t);
     const id = await chatWith(t, "hello \uE000x\uE001 there");
     expect(lastAnswer(await idle(t, id)).text).toBe("Mock reply: hello x there");
   });

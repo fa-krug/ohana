@@ -1,8 +1,9 @@
 // The pages for a signed-in browser: the start page (Ohana itself runs in the app), the account
-// page the app opens for what needs the server's own site (passkeys, an email change confirmed
-// with a passkey, a new password after a setup link), and the page links into a family open.
+// page the app opens for what needs the server's own site (passkeys, an email change or deleting the
+// account confirmed with a passkey, a new password after a setup link), and the page links into a family open.
 
 import type { FC } from "hono/jsx";
+import type { AccountDeletion } from "@/lib/auth/account-deletion";
 import type { PasskeyDto } from "@/lib/auth/passkey-management";
 import { Card, ErrorText, Field, PasskeyIcon, type T } from "./layout";
 
@@ -50,9 +51,11 @@ export const AccountPage: FC<{
   hasPassword: boolean;
   canReset: boolean;
   passkeys: PasskeyDto[];
+  /** What goes with the account, and how deleting it is confirmed. */
+  deletion: AccountDeletion;
   /** The app's state when it opened the page: changes go back to the app. */
   state: string | null;
-}> = ({ t, locale, email, name, hasPassword, canReset, passkeys, state }) => (
+}> = ({ t, locale, email, name, hasPassword, canReset, passkeys, deletion, state }) => (
   <Card wide title={t("pages.account.title")} description={t("pages.home.signedInAs", { name: name || email })}>
     <div data-account data-state={state ?? ""}>
       <section class="part">
@@ -107,6 +110,43 @@ export const AccountPage: FC<{
           <ErrorText />
           <button type="submit">{hasPassword ? t("pages.account.changePassword") : t("pages.account.setPassword")}</button>
         </form>
+      </section>
+
+      <section class="part">
+        <h2>{t("pages.account.delete")}</h2>
+        {deletion.blocked ? (
+          <p class="hint">{t("pages.account.deleteLastAdmin")}</p>
+        ) : (
+          <>
+            <p class="hint">{t("pages.account.deleteInfo")}</p>
+            {deletion.families.length > 0 && (
+              <ul class="list">
+                {deletion.families.map((f) => (
+                  <li>
+                    <span>{f.name}</span>
+                    <span class="hint">{t(f.deleted ? "pages.account.familyDeleted" : "pages.account.familyStays")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form data-form="delete-account" data-confirm={deletion.confirm}>
+              {deletion.confirm === "password" && (
+                <Field label={t("pages.account.currentPassword")} name="currentPassword" type="password" autocomplete="current-password" required />
+              )}
+              <ErrorText />
+              <button type="submit" class="danger">
+                {deletion.confirm === "password" ? (
+                  t("pages.account.delete")
+                ) : (
+                  <>
+                    <PasskeyIcon />
+                    {t("pages.account.deleteWithPasskey")}
+                  </>
+                )}
+              </button>
+            </form>
+          </>
+        )}
       </section>
 
       <p class="notice" data-notice role="status" hidden></p>

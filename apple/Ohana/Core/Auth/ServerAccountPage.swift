@@ -1,17 +1,19 @@
 import Foundation
 
 /// The server's account page (`{server}/account`), for what needs the server's own domain:
-/// adding a passkey (a passkey belongs to the server's address) and changing the email of an
-/// account without a password (confirmed with a passkey). Like pairing (`DevicePairing`), the app
+/// adding a passkey (a passkey belongs to the server's address), changing the email of an account
+/// without a password and deleting it (both confirmed with a passkey). Like pairing (`DevicePairing`), the app
 /// opens it in a browser sheet with a `state` it made up; the page calls back
-/// `ohana://account-callback?state=…&changed=passkey|email`, or without `changed` when the user
+/// `ohana://account-callback?state=…&changed=passkey|email|password|deleted`, or without `changed` when the user
 /// went back to the app without a change.
 enum ServerAccountPage {
     static let callbackHost = "account-callback"
 
     /// What the page changed.
     enum Change: String, Equatable {
-        case passkey, email
+        case passkey, email, password
+        /// The account is gone, and the app's token with it.
+        case deleted
     }
 
     enum Outcome: Equatable {

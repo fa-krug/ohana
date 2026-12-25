@@ -127,7 +127,7 @@ struct CalendarTypeIcon: View {
             .font(.system(size: size * 0.5, weight: .semibold))
             .foregroundStyle(look.ink)
             .frame(width: size, height: size)
-            .background(look.fill.gradient, in: .circle)
+            .background(BadgeFill(look.fill), in: .circle)
             .accessibilityHidden(true)
     }
 }

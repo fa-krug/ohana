@@ -79,16 +79,18 @@ struct AssistantCalendarContext: Encodable, Equatable {
 
     private static func nonEmpty(_ text: String) -> String? { text.isEmpty ? nil : text }
 
-    /// The device's calendars now, for the family of `api`; nil in the demo and without full
-    /// access (then the server offers no Apple Calendar tools). The access is never asked for here.
+    /// The device's calendars now, for the family of `api`; nil in the demo, unless the person shares
+    /// them (`AIConsent.Sharing`) and without full access (then the server offers no Apple Calendar
+    /// tools). The access is never asked for here.
     static func current(for api: FamilyAPI, store: DeviceCalendarStore = .shared, today: Day = .today) async -> Self? {
-        guard !api.client.isDemo else { return nil }
-        store.refreshAccess()
-        guard store.hasAccess else { return nil }
-        let from = today.adding(days: -daysBack)
-        let to = today.adding(days: daysAhead)
-        return build(calendars: store.calendars(), events: store.events(from: from, to: to), from: from, to: to,
-                     ohanaCalendarID: AppleCalendarSync.shared.state(for: api)?.calendarID)
+        await AIConsent(api: api).shared(.calendars) {
+            store.refreshAccess()
+            guard store.hasAccess else { return nil }
+            let from = today.adding(days: -daysBack)
+            let end = today.adding(days: daysAhead)
+            return build(calendars: store.calendars(), events: store.events(from: from, to: end), from: from, to: end,
+                         ohanaCalendarID: AppleCalendarSync.shared.state(for: api)?.calendarID)
+        }
     }
 }
 

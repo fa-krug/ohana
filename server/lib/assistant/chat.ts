@@ -19,6 +19,8 @@ import {
 } from "./context";
 import { ageOn } from "@/lib/families/birthdays";
 import { moduleEnabled } from "@/lib/server-info";
+import { documentsAllowed } from "@/lib/knowledge/consent";
+import { LEFT_OUT, withoutDocuments } from "./documents";
 import type { NetOptions } from "./net";
 import {
   type ChatMessage,
@@ -212,6 +214,14 @@ changes are off).
 `
 }`;
 
+/** The system prompt's part about a knowledge base the assistant may not read (yet). */
+const KNOWLEDGE_NOT_ALLOWED = `
+## Knowledge base
+The family keeps its documents (contracts, letters, medical reports …) in Ohana, but you can't read
+or change them: no editor has allowed them to be sent to the AI provider. When the user asks about
+a document, say so, and that an editor can allow it in the app under Settings > Knowledge.
+`;
+
 /** The system prompt's part about check-ups and vaccinations (with the module on). */
 const HEALTH_TEXT = `
 ## Check-ups and vaccinations
@@ -348,6 +358,9 @@ export function systemPrompt(input: {
   appleCalendar?: boolean;
   /** The knowledge tools are there (the user is a member, the module on, a folder). */
   knowledge?: boolean;
+  /** There is a knowledge base the user may use, but no editor allowed its documents to go to
+   *  the AI provider (lib/knowledge/consent.ts): no knowledge tools. */
+  knowledgeNotAllowed?: boolean;
   /** edit_knowledge_notes is there (the knowledge folder is linked on the device, changes on). */
   knowledgeNotes?: boolean;
   /** view_knowledge_pages is there (the knowledge folder is linked on the device). */
@@ -460,7 +473,7 @@ for one member or nobody, at a time or in a part of the day (morning, day, eveni
 starts is the family's: get_chores' dayParts, changed with set_day_parts). They live in Ohana, not
 in Reminders. set_chore_done ticks off a single chore, or one day of a repeating one
 (day). Whoever subscribed to a chore gets a notification when it is due (the one who adds it).
-${moduleEnabled("health") ? HEALTH_TEXT : ""}${input.knowledge ? knowledgeText(!!input.knowledgeNotes, !!input.knowledgePages, input.readOnly === "viewer", input.filesOnServer ? (input.writes && !input.agent ? "write" : "read") : null) : ""}${memoryText(input.memories ?? [], input.writes)}
+${moduleEnabled("health") ? HEALTH_TEXT : ""}${input.knowledge ? knowledgeText(!!input.knowledgeNotes, !!input.knowledgePages, input.readOnly === "viewer", input.filesOnServer ? (input.writes && !input.agent ? "write" : "read") : null) : input.knowledgeNotAllowed ? KNOWLEDGE_NOT_ALLOWED : ""}${memoryText(input.memories ?? [], input.writes)}
 ## Reminders
 ${
     input.reminders
@@ -695,6 +708,8 @@ export async function runChat(opts: {
   window?: number;
   /** The summary the history starts with (it is the first message). */
   summary?: SummaryMark | null;
+  /** The chat read the family's documents before: the summary may tell what is in them. */
+  readDocuments?: boolean;
 }) {
   const { provider, ctx, emit, signal } = opts;
   // The model's endpoint may be allowed where pages aren't (a model on the home network).
@@ -732,6 +747,7 @@ export async function runChat(opts: {
   let window = opts.window;
   let summary: SummaryMark | Pick<SummaryMark, "content" | "request"> | null = opts.summary ??
     null;
+  let readDocuments = !!opts.readDocuments;
   // Estimates of the tokens are scaled by what the endpoint reported for the last request.
   let scale = 1;
   const measure = (list: ChatMessage[]) => Math.round(scale * estimateTokens(list, tools));
@@ -746,6 +762,14 @@ export async function runChat(opts: {
 
   try {
     for (let step = 0;; step++) {
+      // What was read of the documents isn't sent (again) while they may not go to this provider.
+      if (!documentsAllowed(ctx.db, ctx.familyId, ctx.aiHost)) {
+        messages.splice(0, messages.length, ...withoutDocuments(messages));
+        if (summary && readDocuments) {
+          summary = { ...summary, content: `(${LEFT_OUT})` };
+          messages[1] = summaryMessage(summary);
+        }
+      }
       // Every request takes at least one step, then hands off before time runs out (not while
       // asking for an answer: the history may end with the user's message then).
       if (step > 0 && !nudges && Date.now() - started >= handOffMs) return handOff();
@@ -929,6 +953,7 @@ export async function runChat(opts: {
           : text;
         // The knowledge base's chunks the model got to see (a cut-off result: those still in it).
         const refs = res.ok ? (res.refs ?? []).filter((id) => content.includes(`"k:${id}"`)) : [];
+        if (refs.length) readDocuments = true;
         emit("tool_result", {
           id: call.id,
           name: call.function.name,

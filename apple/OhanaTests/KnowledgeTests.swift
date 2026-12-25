@@ -385,14 +385,17 @@ struct KnowledgeSettingsTests {
         let scans = try APIClient.decoder.decode(KnowledgeStatusInfo.self, from: Data(#"""
         {"folder": {"id": "k1", "createdAt": "2026-11-01T00:00:00.000Z", "aiScans": true},
          "counts": {"pending": 0, "ready": 1, "failed": 0, "missing": 0, "excluded": 0}, "chunks": 3,
-         "cards": true, "scans": true, "aiScans": true}
+         "cards": true, "scans": true, "aiScans": true,
+         "aiConsent": {"needed": false, "allowed": true, "host": "ai.example"}}
         """#.utf8))
+        #expect(scans.aiConsent == KnowledgeAIConsent(needed: false, allowed: true, host: "ai.example"))
         #expect(scans.readsScans && scans.folder?.aiScans == true)
         let off = try APIClient.decoder.decode(KnowledgeStatusInfo.self, from: Data(#"""
         {"folder": null, "counts": {"pending": 0, "ready": 0, "failed": 0, "missing": 0, "excluded": 0}, "chunks": 0,
          "scans": true, "aiScans": false}
         """#.utf8))
-        #expect(off.readsScans)
+        // A server from before the consent: nothing goes to its AI.
+        #expect(!off.readsScans && off.aiConsent == nil)
     }
 
     @Test func documentsSayWhatTheAssistantRead() throws {
@@ -996,6 +999,9 @@ struct KnowledgeIndexerTests {
         #expect(KnowledgeStubProtocol.requests.last == "PUT /api/v1/families/f1/knowledge/documents")
     }
 
+    /// The family's AI may read the documents.
+    private static let allowed =
+        #"{"scans": true, "aiConsent": {"needed": false, "allowed": true, "host": "ai.example"}}"#
     private static let statusPath = "GET /api/v1/families/f1/knowledge/status"
 
     /// A PDF without a text layer: a letter, turned a quarter clockwise as phones photograph it,
@@ -1134,10 +1140,9 @@ struct KnowledgeIndexerTests {
         let s = try setup()
         defer { try? FileManager.default.removeItem(at: s.root); try? FileManager.default.removeItem(at: s.data) }
         try scannedPDF(twoPages: false).write(to: s.root.appending(path: "Brief.pdf"))
-        // An older server's setting off: turned on, and the request sends the pages anyway.
-        KnowledgeStubProtocol.set { $0.status = #"{"scans": true, "aiScans": false}"# }
+        KnowledgeStubProtocol.set { $0.status = Self.allowed }
         #expect(try await s.indexer.reread(path: "Brief.pdf", assistant: true) == .sent)
-        #expect(KnowledgeStubProtocol.requests == [Self.statusPath, Self.folderPatch, Self.putPath,
+        #expect(KnowledgeStubProtocol.requests == [Self.statusPath, Self.putPath,
                                                    "PUT /api/v1/families/f1/knowledge/documents/d1/pages/1/scan"])
         let put = try #require(KnowledgeStubProtocol.bodies("PUT").first)
         #expect(put["reread"] as? Bool == true && put["reader"] as? Int == 2)
@@ -1155,13 +1160,13 @@ struct KnowledgeIndexerTests {
         #expect(try #require(KnowledgeStubProtocol.bodies("PUT").first)["scansChecked"] == nil)
     }
 
-    @Test func everyPageGoesToTheAssistantWhileTheSettingIsOn() async throws {
+    @Test func everyPageGoesToTheAssistantOnceAllowed() async throws {
         let s = try setup()
         defer { try? FileManager.default.removeItem(at: s.root); try? FileManager.default.removeItem(at: s.data) }
         try scannedPDF(twoPages: true).write(to: s.root.appending(path: "Brief.pdf"))
         KnowledgeStubProtocol.set {
             $0.upload = ["Brief.pdf"]
-            $0.status = #"{"scans": true, "aiScans": true}"#
+            $0.status = Self.allowed
         }
         await s.indexer.run()
         #expect(try manifestFiles()["Brief.pdf"]?["reader"] as? Int == 2)
@@ -1174,7 +1179,7 @@ struct KnowledgeIndexerTests {
         #expect(s.indexer.waiting == 0)
     }
 
-    @Test func anOlderServersSwitchIsTurnedOnAndRefusedPagesAreDropped() async throws {
+    @Test func anOlderServerGetsNoPagesAndRefusedOnesAreDropped() async throws {
         let first = try setup()
         defer {
             try? FileManager.default.removeItem(at: first.root)
@@ -1183,16 +1188,23 @@ struct KnowledgeIndexerTests {
         try scannedPDF(twoPages: true).write(to: first.root.appending(path: "Brief.pdf"))
         KnowledgeStubProtocol.set {
             $0.upload = ["Brief.pdf"]
-            $0.status = #"{"scans": true, "aiScans": false}"#
-            $0.folder = #"{"id": "k1", "createdAt": "2026-11-01T00:00:00.000Z", "aiScans": true}"#
+            $0.status = #"{"scans": true, "aiScans": true}"#
         }
         await first.indexer.run()
-        // Every page goes to the family's AI: the switch of an older server is turned on first.
-        #expect(KnowledgeStubProtocol.requests.prefix(4)
-            == [Self.manifestPath, Self.statusPath, Self.folderPatch, Self.putPath])
+        // It can't say whether the family allowed it: the text only, its switch left alone.
+        #expect(KnowledgeStubProtocol.requests == [Self.manifestPath, Self.statusPath, Self.putPath])
+        #expect(KnowledgeStubProtocol.scans.isEmpty)
+        // It asks for the pages again: the file isn't read again for nothing.
+        await first.indexer.run()
+        #expect(KnowledgeStubProtocol.requests.filter { $0 == Self.putPath }.count == 1 && first.indexer.waiting == 0)
+        // The server learned of the consent, and an editor gave it: now they go.
+        KnowledgeStubProtocol.set { $0.status = Self.allowed }
+        first.indexer.forgetScanStatus()
+        await first.indexer.run()
         #expect(KnowledgeStubProtocol.scans.count == 2)
+        KnowledgeStubProtocol.reset()
 
-        // The server refuses the page (an older server): dropped quietly.
+        // The server refuses the page: dropped quietly.
         let again = try setup()
         defer {
             try? FileManager.default.removeItem(at: again.root)
@@ -1200,7 +1212,7 @@ struct KnowledgeIndexerTests {
         }
         try scannedPDF(twoPages: true).write(to: again.root.appending(path: "Brief.pdf"))
         KnowledgeStubProtocol.set {
-            $0.status = #"{"scans": true, "aiScans": true}"#
+            $0.status = Self.allowed
             $0.scan = 404
         }
         #expect(try await again.indexer.reread(path: "Brief.pdf", assistant: false) == .sent)
@@ -1230,7 +1242,7 @@ struct KnowledgeIndexerTests {
         defer { try? FileManager.default.removeItem(at: s.root); try? FileManager.default.removeItem(at: s.data) }
         try scannedPDF(twoPages: false).write(to: s.root.appending(path: "Brief.pdf"))
         KnowledgeStubProtocol.set {
-            $0.status = #"{"scans": true}"#
+            $0.status = Self.allowed
             $0.scan = 503
         }
         #expect(try await s.indexer.reread(path: "Brief.pdf", assistant: true) == .waiting)
@@ -1351,7 +1363,6 @@ struct KnowledgeIndexerTests {
     }
 
     private static let putPath = "PUT /api/v1/families/f1/knowledge/documents"
-    private static let folderPatch = "PATCH /api/v1/families/f1/knowledge/folder"
 
     @Test func aRunKeepsAScansTextWhenTheServerAsksForIt() async throws {
         let s = try setup()

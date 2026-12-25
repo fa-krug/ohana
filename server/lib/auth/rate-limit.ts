@@ -33,6 +33,21 @@ export function recordFailure(db: Db, key: string, now: Date): void {
     .run();
 }
 
+export const WRONG_PASSWORD = "Current password is incorrect.";
+
+/** Runs a check of a signed-in account's current password, counting a wrong one (WRONG_PASSWORD) as
+ *  a failed sign-in, so a stolen token or session can't guess it. */
+export async function withPasswordCheck<T>(db: Db, user: { email: string }, now: Date, fn: () => Promise<T>): Promise<T> {
+  const key = `login:${user.email}`;
+  assertNotLimited(db, key, now);
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof AuthError && e.message === WRONG_PASSWORD) recordFailure(db, key, now);
+    throw e;
+  }
+}
+
 export function deleteOldRateLimits(db: Db, now: Date): number {
   return db.delete(rateLimits).where(lt(rateLimits.windowStart, windowStart(now))).run().changes;
 }

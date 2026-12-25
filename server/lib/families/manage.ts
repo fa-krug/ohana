@@ -11,7 +11,7 @@ import { pickMemberColor } from "./colors";
 import { deleteFamilyPhotos } from "./photos";
 import { FILES_DIR, deleteFamilyFiles } from "@/lib/knowledge/files/blobs";
 import { SCAN_DIR, deleteFamilyScanFiles } from "@/lib/knowledge/scan-files";
-import { deleteVariants, resolveMediaPath } from "@/lib/meals/images/storage";
+import { deleteImageFile, resolveMediaPath } from "@/lib/meals/images/storage";
 import { type Actor, type Role, isRole, requireRole } from "./roles";
 
 export type Family = typeof families.$inferSelect;
@@ -70,7 +70,7 @@ export function getFamily(db: Db, familyId: string): Family {
   return family;
 }
 
-export function listFamiliesOf(db: Db, userId: string): FamilyDto[] {
+export function listFamiliesOf(db: Pick<Db, "select">, userId: string): FamilyDto[] {
   const counts = db
     .select({ familyId: familyMembers.familyId, n: sql<number>`count(*)`.as("n") })
     .from(familyMembers)
@@ -118,16 +118,25 @@ export function deleteFamily(db: Db, actor: Actor, familyId: string): void {
       throw new AuthError(400, "Remove the other members first, or ask an administrator.");
     }
   }
-  const images = db.select({ image: recipes.image }).from(recipes).where(eq(recipes.familyId, familyId)).all();
-  db.transaction(
-    (tx) => {
-      tx.delete(families).where(eq(families.id, familyId)).run(); // cascades members, people, invites
-      tx.insert(deletedFamilies).values({ familyId, deletedAt: new Date() }).onConflictDoNothing().run();
-    },
-    { behavior: "immediate" },
-  );
-  deleteFamilyFolders(db, familyId);
-  for (const { image } of images) deleteVariants(image);
+  db.transaction((tx) => dropFamily(tx, familyId), { behavior: "immediate" })(db);
+}
+
+/** Deletes a family's rows in the transaction `tx`; the function it gives deletes its files, to
+ *  call once that is through (the worker finishes what it doesn't get to). */
+export function dropFamily(tx: Pick<Db, "select" | "insert" | "delete">, familyId: string): (db: Db) => void {
+  const images = tx.select({ image: recipes.image }).from(recipes).where(eq(recipes.familyId, familyId)).all();
+  tx.delete(families).where(eq(families.id, familyId)).run(); // cascades members, people, invites
+  tx.insert(deletedFamilies).values({ familyId, deletedAt: new Date() }).onConflictDoNothing().run();
+  return (db) => {
+    deleteFamilyFolders(db, familyId);
+    for (const { image } of images) {
+      try {
+        deleteImageFile(image);
+      } catch (e) {
+        console.warn(`[families] could not delete the recipe photo ${image}:`, e);
+      }
+    }
+  };
 }
 
 /** Deletes a deleted family's files under MEDIA_ROOT, and its mark once they are gone. */

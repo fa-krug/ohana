@@ -107,6 +107,29 @@ struct FilesReaderTests {
         #expect(await reader.run { false }.isOutage)
     }
 
+    @Test func anOlderServerAskingForPagesIsLeftAloneUntilTheFamilyAllowsThem() async throws {
+        let device = try ImportDevice()
+        defer { device.clean() }
+        let jpeg = try #require(KnowledgeOCR.jpeg(LetterFilingTests.image(), quality: 0.8))
+        device.server.addByName("Bild.jpg", jpeg, pages: [])
+        device.server.always("/knowledge/status", #"{"scans":true,"aiScans":true}"#)
+        // As an older server does while the pages' pictures are missing.
+        device.server.always("/knowledge/files/unread", """
+        {"items":[{"id":"n1","parentId":"r0","kind":"file","name":"Bild.jpg","path":"Bild.jpg",
+          "hash":"\(ImportServer.sha(jpeg))","size":\(jpeg.count),"mtime":1,"tags":[],"trashed":false,"isNew":false,
+          "canEdit":true,"version":"1"}]}
+        """)
+        _ = await (try reader(device)).run { false }
+        _ = await (try reader(device)).run { false }
+        #expect(device.server.requests(Self.textLine).count == 1)
+        #expect(device.server.lines("PUT /knowledge/documents").isEmpty && device.server.lines("PATCH").isEmpty)
+        // The server knows of the consent, and it was given: read again, with the pictures.
+        device.server.always("/knowledge/status",
+                             #"{"scans":true,"aiConsent":{"needed":false,"allowed":true,"host":"ai.example"}}"#)
+        _ = await (try reader(device)).run { false }
+        #expect(device.server.requests(Self.textLine).count > 1)
+    }
+
     @Test func pagePicturesFollowAndAreOnlyThenChecked() async throws {
         let device = try ImportDevice()
         defer { device.clean() }

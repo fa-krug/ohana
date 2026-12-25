@@ -81,9 +81,9 @@ final class AppModel {
 
     /// Whether the server has `module` on (all of them while that isn't known yet).
     func isEnabled(_ module: Module) -> Bool {
-        // The knowledge base: every member of the selected family, not the demo (`FamilyContext.knowledgeAvailable`).
+        // The knowledge base: every member of the selected family (`FamilyContext.knowledgeAvailable`).
         if module == .knowledge {
-            return !isDemo && selectedFamily != nil && serverInfo?.hasKnowledge == true
+            return selectedFamily != nil && serverInfo?.hasKnowledge == true
         }
         return serverInfo?.isEnabled(module) ?? true
     }
@@ -148,9 +148,12 @@ final class AppModel {
     }
 
     /// For previews and tests: a model with fixed data, not touching the Keychain.
-    init(preview server: URL, me: UserAccount, families: [FamilySummary]) {
+    init(preview server: URL,
+         me: UserAccount, // swiftlint:disable:this identifier_name - the property's name
+         families: [FamilySummary], client: APIClient? = nil) {
         serverURL = server
-        client = APIClient(baseURL: server, token: nil)
+        self.client = client ?? APIClient(baseURL: server, token: nil)
+        self.client?.account = me.id
         self.me = me
         self.families = families
         selectedFamilyID = families.first?.id
@@ -197,7 +200,7 @@ final class AppModel {
         serverURL = server
         let client = APIClient(baseURL: server, token: token, cache: ResponseCache(server: server))
         client.onUnauthorized = { [weak self] in
-            Task { @MainActor in await self?.useDemo(signingOut: false) }
+            Task { @MainActor in await self?.useDemo(.refused) }
         }
         self.client = client
         // The demo's family isn't remembered: back to the server's.
@@ -222,6 +225,7 @@ final class AppModel {
     private func take(_ response: MeResponse) {
         // The server's answer is mostly the copy already shown: only what differs is assigned, else
         // the shell with all its pages is worked out again.
+        client?.account = response.user.id
         if me != response.user { me = response.user }
         if families != response.families { families = response.families }
         // A family the account left: its inbox isn't imported any more.
@@ -294,7 +298,7 @@ final class AppModel {
             AppleCalendarSync.shared.syncAllSoon()
         } catch is CancellationError {
         } catch APIError.unauthorized {
-            await useDemo(signingOut: false)
+            await useDemo(.refused)
         } catch {
             if me == nil { phase = .failed(error.localizedDescription) }
         }
@@ -369,41 +373,105 @@ final class AppModel {
     /// Signs the device out: the server forgets its token, the app forgets the server and shows
     /// the demo again. Stays signed in when the user would lose changes to files and says no.
     func signOut() async {
-        await useDemo(signingOut: true)
+        await useDemo(.signOut)
     }
 
-    /// Back to the demo, behind the loading screen; `signingOut` deletes the token on the server
-    /// first (not after a 401: the server doesn't know it anymore).
-    private func useDemo(signingOut: Bool) async {
+    // MARK: Deleting the account
+
+    /// Deletes the signed-in person's account (confirmed with their password), then ends as signed out.
+    func deleteAccount(password: String) async throws {
+        guard let client, !client.isDemo else { return }
+        var failure: (any Error)?
+        await whileAccountMayGo {
+            do {
+                let _: JSONValue = try await client.send(.delete, "/api/v1/me/account",
+                                                         body: AccountDeleteInput(currentPassword: password))
+                return true
+            } catch {
+                failure = error
+                return false
+            }
+        }
+        if let failure { throw failure }
+    }
+
+    /// Runs `work`, which may delete the account (it says whether it did): the app is signed out then. A
+    /// request refused meanwhile (its token goes with the account) waits for what `work` says.
+    @discardableResult
+    func whileAccountMayGo(_ work: () async -> Bool) async -> Bool {
+        accountMayGo = true
+        refusedMeanwhile = false
+        let deleted = await work()
+        if deleted { await leave(.accountDeleted) }
+        accountMayGo = false
+        if !deleted, refusedMeanwhile { await useDemo(.refused) }
+        return deleted
+    }
+
+    /// The account may be deleted right now (`whileAccountMayGo`), and the server refused the token since.
+    @ObservationIgnored private var accountMayGo = false
+    @ObservationIgnored private var refusedMeanwhile = false
+
+    /// Why the app goes back to the demo.
+    enum Leaving {
+        /// The user signs out: the server forgets the token.
+        case signOut
+        /// A 401: the server doesn't know the token any more.
+        case refused
+        /// The account is deleted, and the token with it: the server isn't asked for anything.
+        case accountDeleted
+    }
+
+    /// Back to the demo, behind the loading screen.
+    private func useDemo(_ reason: Leaving) async {
+        if accountMayGo {
+            refusedMeanwhile = true
+            return
+        }
+        await leave(reason)
+    }
+
+    private func leave(_ reason: Leaving) async {
         guard let client, !client.isDemo else { return }
         await whileSwitching(.demo) {
-            // While the token still works; the user may rather stay than lose changes. After a 401 the
-            // places stay and wait.
-            if signingOut {
+            switch reason {
+            case .signOut:
+                // While the token still works; the user may rather stay than lose changes.
                 for context in contexts.values { await context.finishScans() }
                 guard await FilesDomains.shared.signOut() else { return }
-            } else {
+            case .refused:
+                // The places stay and wait.
                 FilesDomains.shared.disconnected()
+            case .accountDeleted:
+                await FilesDomains.shared.accountDeleted()
             }
-            Keychain.delete(Keys.token)
-            client.cache?.clear()
-            ShoppingReminders.forget(server: client.baseURL)
-            CalendarStore.removeQueues(server: client.baseURL)
-            ChoresStore.removeQueues(server: client.baseURL)
-            forgetKnowledge(of: client.baseURL)
-            AppleCalendarSync.shared.removeAll(server: client.baseURL)
-            // After the writes still waiting, so none of them brings the server back.
-            Self.sharedWrites.sync { SharedConnection.forget() }
-            if syncsWidgets { WidgetSync.reload() }
-            // The server drops the device's push with its token.
-            PushNotifications.shared.forget()
-            AppBadge.clear()
+            forgetSession(client)
             connectDemo()
-            if signingOut {
+            if reason == .signOut {
                 _ = try? await client.send(.delete, "/api/v1/me", as: JSONValue.self)
             }
             await refresh()
         }
+    }
+
+    /// What the device kept of the account goes: the token, the copies, the queues, the consent to the
+    /// AI, the widgets' and the share extensions' connection. (Tests replace it: it's the whole app's.)
+    @ObservationIgnored lazy var forgetSession: (APIClient) -> Void = { [weak self] client in
+        guard let self else { return }
+        Keychain.delete(Keys.token)
+        client.cache?.clear()
+        AIConsent.forget(server: client.baseURL)
+        ShoppingReminders.forget(server: client.baseURL)
+        CalendarStore.removeQueues(server: client.baseURL)
+        ChoresStore.removeQueues(server: client.baseURL)
+        forgetKnowledge(of: client.baseURL)
+        AppleCalendarSync.shared.removeAll(server: client.baseURL)
+        // After the writes still waiting, so none of them brings the server back.
+        Self.sharedWrites.sync { SharedConnection.forget() }
+        if syncsWidgets { WidgetSync.reload() }
+        // The server drops the device's push with its token.
+        PushNotifications.shared.forget()
+        AppBadge.clear()
     }
 
     /// The knowledge folders, inboxes and what was kept of the files; what still runs stops first.
@@ -519,7 +587,7 @@ final class FamilyContext {
 
     /// Whether the server has `module` on (all of them while that isn't known yet). Screens hide
     /// what belongs to a module that is off. The knowledge base only where it's available
-    /// (`knowledgeAvailable`: not the demo).
+    /// (`knowledgeAvailable`).
     func isEnabled(_ module: Module) -> Bool {
         if module == .knowledge { return knowledgeAvailable }
         return serverInfo?.isEnabled(module) ?? true
@@ -605,12 +673,13 @@ final class FamilyContext {
         return indexer
     }
 
-    /// The knowledge base is shown: the server has it on and it isn't the demo. Viewers read it
-    /// (the documents, the search's hits, the originals from a folder linked here); what changes it
-    /// is `knowledgeEditable`.
-    var knowledgeAvailable: Bool {
-        !api.client.isDemo && serverInfo?.hasKnowledge == true
-    }
+    /// The knowledge base is shown: the server has it on. Viewers read it (the documents, the
+    /// search's hits, the originals from a folder linked here); what changes it is `knowledgeEditable`.
+    var knowledgeAvailable: Bool { serverInfo?.hasKnowledge == true }
+
+    /// This device has a part in it (a linked folder, the settings, the index in Spotlight): not in the
+    /// demo, whose documents are only there to read.
+    var knowledgeOnDevice: Bool { knowledgeAvailable && !api.client.isDemo }
 
     /// The family's files on the server; nil where the server keeps none (an older one, the module
     /// off) and in the demo.
@@ -655,6 +724,7 @@ final class FamilyContext {
 
     /// Where a document's original is: on the server, else in the knowledge folder linked here.
     func original(of document: KnowledgeDocumentSummary) -> KnowledgeOriginalSource {
+        if api.client.isDemo { return .demo }
         guard let files, let node = document.nodeId else { return .folder(knowledge.folder, path: document.path) }
         return .server(files, id: node, hash: document.hash)
     }
@@ -662,7 +732,7 @@ final class FamilyContext {
     /// The knowledge base is this device's to change: an editor's. Choosing the family's folder (a
     /// viewer only links the one an editor chose), reading it in, scans filed into it, leaving
     /// documents out, reading them again, the family's switch.
-    var knowledgeEditable: Bool { knowledgeAvailable && canEdit }
+    var knowledgeEditable: Bool { knowledgeOnDevice && canEdit }
 
     /// Where the family's scans go on this device (`ScanFiling`): the knowledge folder while the
     /// knowledge base is the account's to change and its folder is linked here; nil: the scan folder.
@@ -686,7 +756,7 @@ final class FamilyContext {
     /// (`AssistantChatStore.knowledgeNotes`): while the knowledge base is available; nil otherwise
     /// (its notes and pages tools are off then; the server offers viewers no notes tool).
     var assistantNotes: AssistantKnowledgeNotes? {
-        guard knowledgeAvailable else { return nil }
+        guard knowledgeOnDevice else { return nil }
         let location = KnowledgeLocation(server: api.client.baseURL, familyID: api.familyID)
         let folder = KnowledgeFolder(location: location)
         // A folder that moved to the server is no place for notes any more.

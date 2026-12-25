@@ -65,6 +65,7 @@ import {
   withMessage,
 } from "./chats";
 import type { StoredMessage } from "./context";
+import { DOCUMENTS_NOT_ALLOWED, documentsAllowed } from "@/lib/knowledge/consent";
 import { MAX_PATH_LENGTH } from "@/lib/knowledge/input";
 import { withoutMarkers } from "./sources";
 import { deleteChatFiles, PAGES_HEAD, pageFileExists, pageFilePath, pagePart, writePageFile } from "./page-images";
@@ -494,6 +495,7 @@ class ChatRoutes {
     );
     if (!q || q.id !== call) throw new HttpError(409, "These pages aren't asked for any more");
     if (!q.pages.includes(page)) throw new HttpError(400, "This page wasn't asked for");
+    if (!documentsAllowed(this.ctx.db, family.id)) throw new HttpError(409, DOCUMENTS_NOT_ALLOWED);
     const jpeg = await readJpeg(this.ctx.req);
     writePageFile(family.id, id, call, page, jpeg);
     return json({ ok: true });
@@ -508,10 +510,12 @@ class ChatRoutes {
     return this.goOn(id, async ({ familyId, chat, token, shown, messages }) => {
       const q = openPages(shown, messages);
       if (!q || q.id !== body.id) throw new HttpError(409, "These pages aren't asked for any more");
-      const error = str(body.error, 500).trim();
+      // The consent may be gone since they were asked for: then none go to the model.
+      const allowed = documentsAllowed(this.ctx.db, familyId);
+      const error = allowed ? str(body.error, 500).trim() : DOCUMENTS_NOT_ALLOWED;
       const asked = Array.isArray(body.sent) ? body.sent : [];
       const sent = q.pages.filter(
-        (p) => asked.includes(p) && pageFileExists(pageFilePath(familyId, id, q.id, p)),
+        (p) => allowed && asked.includes(p) && pageFileExists(pageFilePath(familyId, id, q.id, p)),
       );
       let answer: PagesAnswer;
       let result: Record<string, unknown>;

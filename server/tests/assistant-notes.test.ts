@@ -22,7 +22,7 @@ import type { Db } from "@/lib/db";
 import { kbDocuments } from "@/lib/db/schema";
 import { DrizzleFinanceStore } from "@/lib/finance/store";
 import { ensureFolder, replaceFolder } from "@/lib/knowledge/folders";
-import { type AssistantTest, assistantTest, configure, net } from "@/lib/test/assistant";
+import { allowDocuments, type AssistantTest, assistantTest, configureDocuments, net } from "@/lib/test/assistant";
 import { NOW } from "@/lib/test/factories";
 import { overrideSettings } from "@/lib/settings/current";
 import { resetSettings } from "@/lib/settings/store";
@@ -285,6 +285,7 @@ function addNote(db: Db, familyId: string, path: string, text: string, extra: Pa
 }
 
 function toolCtx(t: AssistantTest, knowledgeFolder?: string): ToolContext {
+  allowDocuments(t.db, t.familyId, t.editor.id);
   return {
     lang: "en",
     calendar: new DrizzleCalendarStore(t.db),
@@ -326,7 +327,7 @@ describe("edit_knowledge_notes: who gets it", () => {
   it("a chat gets it only for the family's folder, editors and changes on", async () => {
     const t = assistantTest();
     current.push(t);
-    await configure(t);
+    await configureDocuments(t);
     const { folderId } = addNote(t.db, t.familyId, "Notes/Car.md", CAR);
     const toolNames = () => (net.aiBody?.tools ?? []).map((x: { function: { name: string } }) => x.function.name);
     const system = () => String(net.aiBody.messages[0].content);
@@ -353,7 +354,7 @@ describe("edit_knowledge_notes: who gets it", () => {
     expect(toolNames()).not.toContain("edit_knowledge_notes");
     expect(system()).not.toContain("Notes can't be written");
 
-    await configure(t, { allowWrites: false });
+    await configureDocuments(t, { allowWrites: false });
     await chat({ knowledgeFolder: folderId });
     expect(toolNames()).toContain("search_knowledge");
     expect(toolNames()).not.toContain("edit_knowledge_notes");
@@ -413,7 +414,7 @@ describe("a notes edit in a chat", () => {
   async function setup() {
     const t = assistantTest();
     current.push(t);
-    await configure(t);
+    await configureDocuments(t);
     const car = addNote(t.db, t.familyId, "Notes/Car.md", CAR);
     return { t, car, context: { ...CONTEXT, knowledgeFolder: car.folderId } };
   }

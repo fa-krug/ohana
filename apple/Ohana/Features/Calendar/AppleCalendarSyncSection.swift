@@ -83,13 +83,13 @@ struct AppleCalendarSyncSection: View {
             }
         }
         if let error {
-            Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            CalendarProblemLabel(error)
         }
         let held = sync.heldBack(family.api)
         if held > 0 {
-            Label("\(held) events are missing in Apple Calendar at once. To be safe they weren’t deleted in Ohana.",
-                  systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
+            CalendarProblemLabel(String(localized: """
+                \(held) events are missing in Apple Calendar at once. To be safe they weren’t deleted in Ohana.
+                """))
         }
         Button("Sync now", systemImage: "arrow.clockwise") { Task { await sync.sync(family) } }
             .disabled(running)

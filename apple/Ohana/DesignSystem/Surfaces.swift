@@ -40,6 +40,37 @@ extension View {
         self
         #endif
     }
+
+    /// An icon-only button's label that stands by itself: 44×44 pt to hit on iPhone and iPad, 20×20 on
+    /// the Mac (`rowHitTarget` leaves the Mac's as small as the icon).
+    func iconHitTarget() -> some View {
+        #if os(iOS)
+        rowHitTarget()
+        #else
+        frame(minWidth: 20, minHeight: 20).contentShape(.rect)
+        #endif
+    }
+}
+
+/// A status in a line: only the symbol has the color. Text in the system's orange or green doesn't read
+/// on a light background (about 2:1).
+struct StatusLabelStyle: LabelStyle {
+    let tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        Label { configuration.title } icon: { configuration.icon.foregroundStyle(tint) }
+    }
+}
+
+extension LabelStyle where Self == StatusLabelStyle {
+    static func status(_ tint: Color) -> StatusLabelStyle { StatusLabelStyle(tint: tint) }
+}
+
+extension AnyTransition {
+    /// Slides in from an edge while fading; only fades with Reduce Motion on.
+    static func slides(from edge: Edge, reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
+    }
 }
 
 extension Color {
@@ -130,7 +161,7 @@ struct TintedIcon: View {
             .font(.system(size: size * 0.45, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(tint.gradient, in: .circle)
+            .background(BadgeFill(tint), in: .circle)
             .accessibilityHidden(true)
     }
 }
