@@ -8,7 +8,7 @@ struct KnowledgeTrashView: View {
     @State private var deleting: FilesItem?
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { page in
+        LoadStateView(state: state, retry: load, keepsContent: true) { page in
             if page.items.isEmpty {
                 ContentUnavailableView("Nothing deleted", systemImage: "trash")
             } else {
@@ -94,7 +94,7 @@ struct KnowledgeTrashView: View {
 
     private func load() async {
         guard let files = family.files else { return }
-        await LoadState.run($state) { try await files.trashed() }
+        await LoadState.run($state.animatingReloads()) { try await files.trashed() }
     }
 
     private func loadMore(_ cursor: String) async {

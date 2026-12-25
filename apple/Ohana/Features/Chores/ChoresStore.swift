@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// One change to the chores, made on the device at once and sent when the server can be reached.
 enum ChoreChange: Codable, Equatable {
@@ -39,10 +40,12 @@ struct ChoresSnapshot: Equatable {
         }
     }
 
-    /// The open single chores whose day passed, oldest first.
-    func overdue(today: Day) -> [ChoreItem] {
-        page.chores.filter { !$0.isRepeating && !$0.done && $0.day < today }
+    /// The open single chores whose day passed, oldest first; `keeping`: the done ones among these
+    /// items too (`ChoresStore.justDone`).
+    func overdue(today: Day, keeping: Set<String> = []) -> [ChoreItem] {
+        page.chores.filter { !$0.isRepeating && $0.day < today }
             .map { ChoreItem($0, on: $0.day) }
+            .filter { !$0.done || keeping.contains($0.id) }
             .sorted { a, b in
                 if a.day != b.day { return a.day < b.day }
                 let (pa, pb) = (ChorePart.allCases.firstIndex(of: a.part)!, ChorePart.allCases.firstIndex(of: b.part)!)
@@ -206,6 +209,11 @@ final class ChoresStore {
     private(set) var phase: Phase = .loading
     /// What shows: the server's chores with the queued changes on top; nil before any are known.
     private(set) var shown: ChoresSnapshot?
+    /// The items ticked off here a moment ago: where only open chores show (the overdue ones, the
+    /// overview's card) they stay for `lingers`, so the tick is seen before the row goes.
+    private(set) var justDone: Set<String> = []
+    static let lingers = Duration.milliseconds(700)
+    @ObservationIgnored private var lingering: [String: Task<Void, Never>] = [:]
 
     /// The server's state as far as it's known (its last answers, the changes it took since).
     @ObservationIgnored private var base: ChoresSnapshot?
@@ -278,7 +286,7 @@ final class ChoresStore {
 
     func items(on day: Day) -> [ChoreItem] { shown?.items(on: day) ?? [] }
 
-    func overdue(today: Day = .today) -> [ChoreItem] { shown?.overdue(today: today) ?? [] }
+    func overdue(today: Day = .today) -> [ChoreItem] { shown?.overdue(today: today, keeping: justDone) ?? [] }
 
     /// Editors tick off any chore, the member it's for theirs.
     func canTick(_ item: ChoreItem) -> Bool {
@@ -349,7 +357,8 @@ final class ChoresStore {
             // The other windows may be out of date: asked again when they show.
             windowsLoaded = [window.from]
             phase = .loaded
-            rebuild()
+            // What others changed meanwhile takes its place, the first answer just shows.
+            withAnimation(shown == nil ? nil : Motion.change) { rebuild() }
         } catch {
             if base == nil, !(error is CancellationError) { phase = .failed(error.localizedDescription) }
         }
@@ -426,7 +435,21 @@ final class ChoresStore {
     /// Ticks `item` off, or opens it again (a repeating chore's occurrence).
     func toggleDone(_ item: ChoreItem) {
         guard canTick(item) else { return }
+        linger(item.id, ticked: !item.done)
         enqueue(.done(id: item.choreId, body: ChoreDoneBody(toggling: item)))
+    }
+
+    /// Keeps a ticked item where it was for a moment, or stops that (opened again meanwhile).
+    private func linger(_ id: String, ticked: Bool) {
+        lingering.removeValue(forKey: id)?.cancel()
+        guard ticked else { justDone.remove(id); return }
+        justDone.insert(id)
+        lingering[id] = Task { [weak self] in
+            try? await Task.sleep(for: Self.lingers)
+            guard !Task.isCancelled, let self else { return }
+            lingering[id] = nil
+            withAnimation(Motion.change) { _ = self.justDone.remove(id) }
+        }
     }
 
     /// The signed-in account notified when it's due, or not.

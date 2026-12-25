@@ -140,6 +140,7 @@ struct CalendarSelectionBar: View {
                 }
             }
             CalendarTypeChips(store: store)
+                .calendarYearHold(store)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -150,7 +151,7 @@ struct CalendarSelectionBar: View {
         .frame(maxWidth: 760)
         .padding(.horizontal, 10)
         .padding(.bottom, 6)
-        .animation(.snappy, value: days.isEmpty)
+        .animation(Motion.change, value: days.isEmpty)
         .onChange(of: days.isEmpty) { _, empty in
             if !empty && selections < Self.hintedSelections { selections += 1 }
         }
@@ -188,7 +189,7 @@ struct CalendarSelectionBar: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                     .contentTransition(.numericText())
-                    .animation(.snappy, value: days)
+                    .animation(Motion.change, value: days)
             }
         } else if !store.readOnly && selections < Self.hintedSelections {
             Text(calendarTouchInput ? LocalizedStringKey("Tap a day to select it – long-press and drag for a range.")
@@ -215,7 +216,7 @@ struct CalendarSelectionBar: View {
         }
         // Days added or taken away: the count rolls.
         .contentTransition(.numericText())
-        .animation(.snappy, value: days)
+        .animation(Motion.change, value: days)
     }
 
     /// One day: its note (the icon in the theme color), holidays, events and birthdays in a line

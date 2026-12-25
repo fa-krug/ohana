@@ -29,6 +29,8 @@ struct MealsRecipeDetailView: View {
     @State private var pickingPhoto = false
     @State private var importingPhoto = false
     @State private var photoBusy = false
+    /// The cook view opens out of "Let’s cook!".
+    @Namespace private var cookZoom
 
     var body: some View {
         LoadStateView(state: state, retry: load, keepsContent: true) { recipe in
@@ -52,7 +54,7 @@ struct MealsRecipeDetailView: View {
                 RecipeExportSheet(recipe: recipe, portions: servings ?? recipe.detail.defaultServings)
             }
         }
-        .cookPresentation($cooking)
+        .cookPresentation($cooking, from: cookZoom)
         #if os(iOS)
         .photosPicker(isPresented: $pickingPhoto, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
@@ -74,8 +76,10 @@ struct MealsRecipeDetailView: View {
         .alert("Delete recipe?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
                 if let recipe = state.value?.detail {
-                    MealsPendingDeletes.shared.schedule(recipe.id, kind: .recipe, title: recipe.title, family: family,
-                                                        undoManager: undoManager)
+                    withAnimation(Motion.change) {
+                        MealsPendingDeletes.shared.schedule(recipe.id, kind: .recipe, title: recipe.title,
+                                                            family: family, undoManager: undoManager)
+                    }
                     dismiss()
                 }
             }
@@ -167,6 +171,8 @@ struct MealsRecipeDetailView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(recipe.detail.manualSteps.isEmpty && recipe.detail.machineSteps.isEmpty)
+            // More than half its height: the capsule it is.
+            .zoomSource(id: recipeID, in: cookZoom, cornerRadius: 40)
             Button {
                 sharing = true
             } label: {
@@ -185,7 +191,7 @@ struct MealsRecipeDetailView: View {
                 .font(.headline)
             Spacer()
             if portions != detail.defaultServings {
-                Button("Reset") { withAnimation { servings = nil } }
+                Button("Reset") { withAnimation(Motion.change) { servings = nil } }
                     .buttonStyle(.borderless)
                     .font(.callout)
             }
@@ -197,7 +203,7 @@ struct MealsRecipeDetailView: View {
             .fixedSize()
         }
         .contentCard(cornerRadius: 22, padding: 14)
-        .animation(.snappy, value: portions)
+        .animation(Motion.change, value: portions)
     }
 
     @ViewBuilder

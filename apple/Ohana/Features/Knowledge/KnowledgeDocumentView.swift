@@ -35,7 +35,7 @@ struct KnowledgeDocumentView: View {
     @State private var fileActions = KnowledgeFileActions()
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { detail in
+        LoadStateView(state: state, retry: load, keepsContent: true) { detail in
             content(detail)
         }
         .ohanaBackground(ModuleTint.knowledge)
@@ -126,7 +126,7 @@ struct KnowledgeDocumentView: View {
                 // A route's page: its text in view.
                 guard let page = target.page else { return }
                 try? await Task.sleep(for: .milliseconds(250))
-                withAnimation { proxy.scrollTo(page, anchor: .top) }
+                withAnimation(Motion.scroll) { proxy.scrollTo(page, anchor: .top) }
             }
         }
     }

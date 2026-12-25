@@ -197,7 +197,7 @@ struct FinanceTransactionsView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
         // Only the dimming: `.animation(_:value:)` also animated every row that came with it.
-        .animation(.default) { $0.opacity(store.loadingList ? 0.6 : 1) }
+        .animation(Motion.fade) { $0.opacity(store.loadingList ? 0.6 : 1) }
     }
 
     @ViewBuilder

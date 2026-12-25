@@ -26,7 +26,7 @@ struct DemoBanner: View {
                 #endif
                 .help("Connect your Ohana server")
             Button("Hide the demo notice", systemImage: "xmark") {
-                withAnimation { hidden = true }
+                withAnimation(Motion.change) { hidden = true }
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
@@ -73,7 +73,7 @@ private struct DemoBannerInset: ViewModifier {
         content.safeAreaInset(edge: .top, spacing: 0) {
             if app.isDemo, !hidden {
                 DemoBanner(hidden: $hidden)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(.banner(edge: .top))
             }
         }
     }

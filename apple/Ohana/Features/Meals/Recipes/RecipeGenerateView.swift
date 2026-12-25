@@ -177,7 +177,7 @@ struct RecipeGenerateView: View {
     private func apply(_ event: RecipeGenerateEvent) {
         switch event {
         case let .recipe(index, data):
-            withAnimation { results[index] = Result(data: data) }
+            withAnimation(Motion.change) { results[index] = Result(data: data) }
         case let .image(index, base64):
             results[index]?.imageBase64 = base64
         case let .imageError(message):

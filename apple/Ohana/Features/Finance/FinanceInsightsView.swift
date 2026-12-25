@@ -177,7 +177,7 @@ struct FinanceWorthALookCard: View {
         }
         if insights.issues.count > Self.shown {
             Button(showsAll ? String(localized: "Show fewer") : String(localized: "Show all \(insights.issues.count)")) {
-                withAnimation { showsAll.toggle() }
+                withAnimation(Motion.change) { showsAll.toggle() }
             }
             .buttonStyle(.borderless)
             .font(.callout)
@@ -421,7 +421,7 @@ struct FinanceRecurringCard: View {
                 ForEach(items) { r in row(r) }
                 if insights.recurring.count > Self.shown {
                     Button(showsAll ? String(localized: "Show fewer") : String(localized: "Show all \(insights.recurring.count)")) {
-                        withAnimation { showsAll.toggle() }
+                        withAnimation(Motion.change) { showsAll.toggle() }
                     }
                     .buttonStyle(.borderless)
                     .font(.callout)

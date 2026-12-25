@@ -31,7 +31,7 @@ struct AppointmentSlotView: View {
     private var canEdit: Bool { family.canEdit && !state.isSaved }
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { detail in
+        LoadStateView(state: state, retry: load, keepsContent: true) { detail in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     header(detail)

@@ -287,7 +287,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`revisionChanged`, a task of its own: the launch goes through the tabs, and a cancelled load was never asked again). Keeping the page
   quiet: an answer equal to the one shown isn't assigned (`FinanceStore.show(_:_:)`), the copies' states aren't
   observed (`showsStaleCopy`, `couldNotUpdate` are), an `.animation(_:value:)` never wraps the list or the page (it
-  animates every row that changes with it), and the overview's cards are placed by `FinanceTwoColumns`, never by a
+  animates every row that changes with it; the overview's cards are the exception: they move together, and the
+  insights of the period before stay dimmed, `insightsOutdated`, until this one's are there), and the overview's cards are placed by `FinanceTwoColumns`, never by a
   `ViewThatFits` of two arrangements (it builds every chart twice). The demo answers
   `/finance/payees` and `?payee=`, not the insights.
   **Bank sync** (`lib/finance/bank/`): an account can be linked to a bank (`fin_bank_links`,
@@ -1102,7 +1103,13 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   whose field then takes the keyboard, `searchHandoff`): every toolbar ends the page's items, then
   search; a page's own filter is `.pageSearchable` (on the Mac a field among its items: the
   system's `.searchable` field always goes last)),
-  `DesignSystem/` (solid content cards — Liquid Glass only on bars and floating controls —, `.readableWidth()` on every page's list or grouped form (a 760 pt column on wide windows; scroll pages cap their stack with `.frame(maxWidth:)` instead), error banner, `CancelButton`/`discardGuard`; asking before an action is a centered `.alert` with its own Cancel button, never `.confirmationDialog` (iOS 26 draws that as a popover pointing at its button); the module sets `newItem`/`moduleMenu` focused values for File ▸ New and its menu; the Mac draws those menus in the menu bar, where views have no `AppModel` / `FamilyContext` in their environment: pass values in, never `@Environment` them there), `Features/<Module>/` (plus `Account/`, `Admin/`).
+  `DesignSystem/` (animations: only the shared timings and transitions of `Motion.swift` (`Motion.change`, `.step`,
+  `.quick`, `.scroll`, `.banner`, `.fade`; `.banner(edge:)`, `.step(forward:)`), which heed Reduce Motion, never a
+  literal `.snappy` or a bare `withAnimation {`; an `.animation(_:value:)` inside an `if` or on a `Group` around it
+  never animates that coming or going: a `ZStack` around the `if`, the animation on that, and a banner's on the
+  banner, not the page; `LoadStateView` fades content in for its spinner, `$state.animatingReloads()` moves changed
+  rows on a reload, `RemoteImage` shows another size of the photo from memory meanwhile and fades in what it loads;
+  solid content cards — Liquid Glass only on bars and floating controls —, `.readableWidth()` on every page's list or grouped form (a 760 pt column on wide windows; scroll pages cap their stack with `.frame(maxWidth:)` instead), error banner, `CancelButton`/`discardGuard`; asking before an action is a centered `.alert` with its own Cancel button, never `.confirmationDialog` (iOS 26 draws that as a popover pointing at its button); the module sets `newItem`/`moduleMenu` focused values for File ▸ New and its menu; the Mac draws those menus in the menu bar, where views have no `AppModel` / `FamilyContext` in their environment: pass values in, never `@Environment` them there), `Features/<Module>/` (plus `Account/`, `Admin/`).
   On iPhone a page's toolbar stays small (the main action, perhaps a filter, one More menu in
   sections; the assistant is the round button at the bottom): what doesn't fit iOS moves into an overflow menu of its own, with the page's
   More as a submenu, so a full page leaves something out instead (no page's own search field
@@ -1121,6 +1128,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   Chores (`Features/Chores/`): `ChoresView` shows one day (a day bar under the navigation bar:
   back / forward, date picker, Today) in Morning / Day / Evening sections, Overdue on top on today,
   from `GET /chores` + `GET /chores/agenda` (62-day windows from today − 30, `ChoreAgenda.window`;
+  an item ticked off here stays 0.7 s where only open ones show, `ChoresStore.justDone`, so the tick is seen;
   closed (left, or the app away) for 15 min, it comes back on today: `ChoresView.backToToday`); rows tick an occurrence off (`POST …/done`, `day` for repeating ones) and show a bell while the
   caller is subscribed (`…/subscribe`: context menu, leading swipe, editor). Local-first, without sync indicators: `ChoresStore` (one per
   family, `FamilyContext.chores`, shared by the pages and the editor) shows the `ResponseCache`

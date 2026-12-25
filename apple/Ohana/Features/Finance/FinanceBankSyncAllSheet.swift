@@ -34,7 +34,7 @@ struct FinanceBankSyncAllSheet: View {
     var body: some View {
         NavigationStack {
             Form { content }
-                .animation(.snappy, value: asking?.id)
+                .animation(Motion.change, value: asking?.id)
                 .formStyle(.grouped)
                 .readableWidth()
                 .navigationTitle("Sync All Accounts")

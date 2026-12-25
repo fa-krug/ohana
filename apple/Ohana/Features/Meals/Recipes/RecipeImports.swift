@@ -37,7 +37,8 @@ final class RecipeImports {
     func reload(_ family: FamilyContext) async {
         guard let answer: Answer = try? await family.api.get("/meals/recipes/imports") else { return }
         let finished = Self.finished(before: items, after: answer.imports)
-        items = answer.imports
+        // The cards below make room for a new import, or close up.
+        withAnimation(Motion.change) { items = answer.imports }
         if finished { family.didChange(.recipes, .meals) }
     }
 
@@ -66,7 +67,7 @@ final class RecipeImports {
     func remove(_ job: RecipeImportJob, _ family: FamilyContext) async {
         do {
             try await family.api.perform(.delete, "/meals/recipes/imports/\(job.id)")
-            items.removeAll { $0.id == job.id }
+            withAnimation(Motion.change) { items.removeAll { $0.id == job.id } }
         } catch {
             ErrorBanner.shared.show(error)
         }

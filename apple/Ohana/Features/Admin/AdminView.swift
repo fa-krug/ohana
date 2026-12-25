@@ -102,7 +102,7 @@ struct AdminUsersView: View {
     private var calls: AdminUserCalls { AdminUserCalls(app: app, users: $state) }
 
     var body: some View {
-        LoadStateView(state: state, retry: calls.load) { users in
+        LoadStateView(state: state, retry: calls.load, keepsContent: true) { users in
             Form {
                 Section {
                     let shown = AdminRules.filter(users, query)

@@ -15,7 +15,7 @@ struct RecipeTagsView: View {
     private var canEdit: Bool { family.canEdit && !state.isSaved }
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { tags in
+        LoadStateView(state: state, retry: load, keepsContent: true) { tags in
             list(tags)
         }
         .ohanaBackground(ModuleTint.meals)
@@ -53,7 +53,8 @@ struct RecipeTagsView: View {
     }
 
     private func load() async {
-        await LoadState.run($state, Self.request(family.api)) { $0.tags }
+        // Tags added, renamed or deleted move into place.
+        await LoadState.run($state.animatingReloads(), Self.request(family.api)) { $0.tags }
     }
 
     /// The tags' GET, for this page, the recipe list's filter and the editor (the prefetch asks

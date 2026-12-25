@@ -730,7 +730,7 @@ struct AssistantEditOpRow: View {
                     .accessibilityLabel(result.ok ? Text("Done") : Text("Failed"))
             }
         }
-        .animation(.snappy, value: result?.ok)
+        .animation(Motion.change, value: result?.ok)
         .font(.callout)
         .opacity(declined || result?.isDeclined == true ? 0.6 : 1)
         .accessibilityElement(children: .combine)
@@ -861,7 +861,7 @@ struct AssistantSuggestionRow: View {
     var body: some View {
         Group {
             if open {
-                Button { withAnimation(.snappy) { toggle() } } label: { content }
+                Button { withAnimation(Motion.change) { toggle() } } label: { content }
                     .buttonStyle(.plain)
                     .disabled(!enabled)
                     .accessibilityAddTraits(picked ? .isSelected : [])
@@ -871,7 +871,7 @@ struct AssistantSuggestionRow: View {
             }
         }
         // Answered: the tick gives way to how it went.
-        .animation(.snappy, value: open)
+        .animation(Motion.change, value: open)
     }
 
     private var faded: Bool { declined || result?.isDeclined == true }
@@ -957,7 +957,7 @@ struct AssistantEditOutcome: View {
                     .transition(.symbolEffect(.appear))
             }
         }
-        .animation(.snappy, value: answer?.applied)
+        .animation(Motion.change, value: answer?.applied)
         .font(.caption)
         .foregroundStyle(.secondary)
     }

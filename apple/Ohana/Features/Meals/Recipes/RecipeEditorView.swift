@@ -108,7 +108,7 @@ private struct RecipeEditorForm: View {
             if model.steps(.machine).isEmpty {
                 Section {
                     Button {
-                        withAnimation { model.addStep(.machine) }
+                        withAnimation(Motion.change) { model.addStep(.machine) }
                     } label: {
                         Label("Add Machine Steps", systemImage: "gearshape.2")
                     }
@@ -150,12 +150,12 @@ private struct RecipeEditorForm: View {
             ForEach($model.ingredients) { $row in
                 RecipeIngredientRowEditor(row: $row, catalog: catalog,
                                           overAllocated: model.overAllocatedRows.contains(row.id)) {
-                    withAnimation { model.removeIngredient(row.id) }
+                    withAnimation(Motion.change) { model.removeIngredient(row.id) }
                 }
             }
             .onDelete { model.removeIngredients(at: $0) }
             Button {
-                withAnimation { model.addIngredient(defaultUnit: catalog.units.first?.id ?? 1) }
+                withAnimation(Motion.change) { model.addIngredient(defaultUnit: catalog.units.first?.id ?? 1) }
             } label: {
                 Label("Add ingredient", systemImage: "plus.circle.fill")
             }
@@ -182,12 +182,14 @@ private struct RecipeEditorForm: View {
                     RecipeStepEditor(step: binding, number: index + 1, ingredients: model.ingredients, catalog: catalog,
                                      canMoveUp: model.canMoveStep(step.id, by: -1),
                                      canMoveDown: model.canMoveStep(step.id, by: 1),
-                                     move: { delta in withAnimation { model.moveStep(step.id, by: delta) } },
-                                     remove: { withAnimation { model.removeStep(step.id) } })
+                                     move: { delta in
+                                         withAnimation(Motion.change) { model.moveStep(step.id, by: delta) }
+                                     },
+                                     remove: { withAnimation(Motion.change) { model.removeStep(step.id) } })
                 }
             }
             Button {
-                withAnimation { model.addStep(method) }
+                withAnimation(Motion.change) { model.addStep(method) }
             } label: {
                 Label("Add step", systemImage: "plus.circle.fill")
             }

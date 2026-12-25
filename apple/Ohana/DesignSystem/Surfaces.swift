@@ -66,13 +66,6 @@ extension LabelStyle where Self == StatusLabelStyle {
     static func status(_ tint: Color) -> StatusLabelStyle { StatusLabelStyle(tint: tint) }
 }
 
-extension AnyTransition {
-    /// Slides in from an edge while fading; only fades with Reduce Motion on.
-    static func slides(from edge: Edge, reduceMotion: Bool) -> AnyTransition {
-        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
-    }
-}
-
 extension Color {
     /// A card on the page's background: the grouped list's cell color. On the Mac in dark mode
     /// the control background is the window's own gray, so the card is a step lighter there.

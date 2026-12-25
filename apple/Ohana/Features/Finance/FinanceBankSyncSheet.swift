@@ -70,7 +70,7 @@ struct FinanceBankSyncSheet: View {
         NavigationStack {
             Form { content }
                 // One step gives way to the next (the bank asks, then done) without a jump.
-                .animation(.snappy, value: screen)
+                .animation(Motion.change, value: screen)
                 .formStyle(.grouped)
                 .readableWidth()
                 .navigationTitle(full ? String(localized: "Import All Transactions") : account.label)
@@ -154,7 +154,7 @@ struct FinanceBankSyncSheet: View {
                     Text(step)
                         .foregroundStyle(.secondary)
                         .contentTransition(.opacity)
-                        .animation(.snappy, value: step)
+                        .animation(Motion.change, value: step)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)

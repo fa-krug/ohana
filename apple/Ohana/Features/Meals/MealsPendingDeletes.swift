@@ -48,6 +48,9 @@ final class MealsPendingDeletes {
 
     /// Deletes waiting, the newest last (the banner shows it).
     private(set) var pending: [Pending] = []
+    /// Deleted on the server: the lists leave them out until they have loaded again, or the recipe
+    /// came back for that moment.
+    private(set) var deleted: Set<String> = []
     private var tasks: [String: Task<Void, Never>] = [:]
     /// Per waiting delete: the undo manager it was registered with and the target of its action.
     private var registrations: [String: (manager: UndoManager, target: UndoTarget)] = [:]
@@ -84,7 +87,7 @@ final class MealsPendingDeletes {
             registrations[id] = (undoManager, target)
             undoManager.registerUndo(withTarget: target) { [weak self] _ in
                 self?.registrations[id] = nil
-                withAnimation { self?.undo(id) }
+                withAnimation(Motion.change) { self?.undo(id) }
             }
             undoManager.setActionName(kind.actionName)
         }
@@ -94,10 +97,12 @@ final class MealsPendingDeletes {
             guard !Task.isCancelled else { return }
             do {
                 try await send()
+                self?.deleted.insert(id)
             } catch {
                 ErrorBanner.shared.show(error)
             }
-            self?.finish(id)
+            // One that couldn't be deleted takes its place in the list again.
+            withAnimation(Motion.change) { self?.finish(id) }
             done()
         }
     }
@@ -120,35 +125,39 @@ final class MealsPendingDeletes {
     }
 }
 
-/// "Recipe deleted. Undo" (or an item) at the bottom of the meals pages while a delete waits.
+/// "Recipe deleted. Undo" (or an item) at the bottom of the meals pages while a delete waits. The
+/// animation is the banner's own: around the page it animated whatever changed there meanwhile.
 struct MealsUndoBanner: View {
     @State private var deletes = MealsPendingDeletes.shared
 
     var body: some View {
-        if let latest = deletes.latest {
-            HStack(spacing: 12) {
-                Image(systemName: "trash")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(latest.kind.message).font(.callout.weight(.semibold))
-                    Text(verbatim: latest.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        ZStack(alignment: .bottom) {
+            if let latest = deletes.latest {
+                HStack(spacing: 12) {
+                    Image(systemName: "trash")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(latest.kind.message).font(.callout.weight(.semibold))
+                        Text(verbatim: latest.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 8)
+                    Button("Undo") { withAnimation(Motion.change) { deletes.undo(latest.id) } }
+                        .buttonStyle(.glassProminent)
+                        .tint(ModuleTint.meals)
                 }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 8)
-                Button("Undo") { withAnimation { deletes.undo(latest.id) } }
-                    .buttonStyle(.glassProminent)
-                    .tint(ModuleTint.meals)
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .padding(.vertical, 8)
+                .glassEffect(.regular, in: .capsule)
+                .frame(maxWidth: 440)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                .liftsAssistantButton()
+                .transition(.banner(edge: .bottom))
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 8)
-            .padding(.vertical, 8)
-            .glassEffect(.regular, in: .capsule)
-            .frame(maxWidth: 440)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
-            .liftsAssistantButton()
-            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+        .animation(Motion.banner, value: deletes.latest)
     }
 }

@@ -46,7 +46,6 @@ struct CalendarPlannerView: View {
     @Environment(FamilyContext.self) private var family
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.undoManager) private var undoManager
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// False while the iPhone's family page covers the page (`shellPageVisible`).
     @Environment(\.shellPageVisible) private var pageVisible
     @Bindable var store: CalendarStore
@@ -56,9 +55,14 @@ struct CalendarPlannerView: View {
     @AppStorage(CalendarWeekdayAlignment.key) private var alignWeekdays = false
     @State private var month = Day.today.month
     @State private var reveal: CalendarReveal?
-    /// The list of months has scrolled to the month it opens on: hidden until then, so it
-    /// doesn't show January first and then jump.
-    @State private var listPositioned = false
+    /// The last step went to a later month: the grid slides in from the trailing edge.
+    @State private var steppedForward = true
+    /// The year a step from month to month went over to: that month stays, the year doesn't open
+    /// on its start day.
+    @State private var steppedIntoYear: Int?
+    /// The year whose list of months has scrolled to the month it opens on: hidden until then, so
+    /// it shows neither January first nor the last year's place, and then jumps.
+    @State private var positionedYear: Int?
     /// Which layout the calendar's width allows (nil until measured). Only that, not the width:
     /// a width in the state would draw the whole page again at every step of a resize (the
     /// assistant panel sliding in), its toolbar and menus too.
@@ -88,6 +92,8 @@ struct CalendarPlannerView: View {
 
     /// The selected days' details in a column beside the grid instead of under it.
     private var sideColumn: Bool { pageWidth == .side }
+
+    private var listPositioned: Bool { positionedYear == store.year }
 
     private var reloadKey: [Int] { [family.revision(.calendar), family.revision(.events), family.revision(.family)] }
 
@@ -138,7 +144,7 @@ struct CalendarPlannerView: View {
         .onChange(of: family.pendingRoute, initial: true) {
             if let route = family.takeRoute(for: .calendar) { open(route) }
         }
-        .background { CalendarFocusedMonth(store: store, month: $month) }
+        .background { CalendarFocusedMonth(store: store) { showMonth($0) } }
     }
 
     /// The saved copy shows as loaded.
@@ -157,8 +163,8 @@ struct CalendarPlannerView: View {
     /// `.calendarDay`: the day's year and month, the day selected with its details.
     private func open(_ route: AppRoute) {
         guard case let .calendarDay(day) = route else { return }
+        showMonth(day.month, year: day.year)
         store.show(day)
-        month = day.month
         reveal = CalendarReveal(day)
         if monthList { actions.showDetails() } else { actions.sheet = nil }
     }
@@ -175,9 +181,21 @@ struct CalendarPlannerView: View {
 
     /// Back to today: its year, and its month in view.
     private func showToday() {
-        store.setYear(Day.today.year)
-        month = Day.today.month
+        showMonth(Day.today.month, year: Day.today.year)
         reveal = CalendarReveal(Day.today)
+    }
+
+    /// Shows a month (of another year too: `store.setYear`). On screen in detail it slides in from
+    /// the side it lies on.
+    private func showMonth(_ newMonth: Int, year: Int? = nil, animated: Bool = true) {
+        let year = year ?? store.year
+        guard newMonth != month || year != store.year else { return }
+        // Before the step: the month leaving takes its side from it too.
+        steppedForward = (year, newMonth) > (store.year, month)
+        withAnimation(animated && mode == .month && !monthList ? Motion.step : nil) {
+            store.setYear(year)
+            month = newMonth
+        }
     }
 
     /// The floating bar with the toast above it, at the bottom of the calendar.
@@ -205,7 +223,8 @@ struct CalendarPlannerView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
-                .opacity(listPositioned ? 1 : 0)
+                .calendarYearHold(store)
+                .modifier(CalendarListPositioned(positioned: listPositioned))
                 let list = monthListHit
                 LazyVStack(alignment: .leading, spacing: 6, pinnedViews: .sectionHeaders) {
                     ForEach(1...12, id: \.self) { m in
@@ -230,18 +249,21 @@ struct CalendarPlannerView: View {
                 .frame(maxWidth: .infinity)
                 .coordinateSpace(.named(CalendarMonthList.space))
                 .modifier(keyboard(enabled: !compact))
-                .opacity(listPositioned ? 1 : 0)
+                .calendarYearFade(store)
+                .modifier(CalendarListPositioned(positioned: listPositioned))
             }
             .refreshable { await store.load() }
             .safeAreaInset(edge: .bottom) { bottomBar(showDetails: true) }
             .task(id: store.year) {
                 try? await Task.sleep(for: .milliseconds(80))
+                // Another year meanwhile: its own task shows the list.
+                guard !Task.isCancelled else { return }
                 proxy.scrollTo(Self.monthID(startDay?.month ?? 1), anchor: .top)
-                listPositioned = true
+                positionedYear = store.year
             }
             .onChange(of: reveal) { _, reveal in
                 guard let reveal, reveal.day.year == store.year else { return }
-                withAnimation(reveal.animated && !reduceMotion ? .default : nil) {
+                withAnimation(reveal.animated ? Motion.scroll : nil) {
                     proxy.scrollTo(Self.monthID(reveal.day.month), anchor: reveal.center ? .top : nil)
                 }
             }
@@ -294,15 +316,25 @@ struct CalendarPlannerView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
                             if !side { wideHeader }
-                            VStack(alignment: .leading, spacing: 12) {
-                                if mode == .year {
-                                    CalendarYearGrid(store: store, reveal: reveal, onBegin: { focused = true },
-                                                     onDoubleTap: { _ in actions.editNote() })
-                                } else {
-                                    monthDetail
+                            VStack(alignment: .leading, spacing: 0) {
+                                // The year and the month in detail cross-fade.
+                                ZStack(alignment: .topLeading) {
+                                    if mode == .year {
+                                        CalendarYearGrid(store: store, reveal: reveal, onBegin: { focused = true },
+                                                         onDoubleTap: { _ in actions.editNote() })
+                                            .calendarYearFade(store)
+                                            .transition(.opacity)
+                                    } else {
+                                        monthDetail
+                                            .transition(.opacity)
+                                    }
                                 }
+                                .animation(Motion.fade, value: mode)
                                 // The year's types: what the colors mean, a click highlights a type's days.
                                 CalendarLegend(store: store)
+                                    .padding(.top, 12)
+                                    .calendarYearFade(store)
+                                    .calendarYearHold(store)
                             }
                             .contentCard(cornerRadius: 22, padding: 12)
                             .modifier(keyboard(enabled: true))
@@ -311,21 +343,27 @@ struct CalendarPlannerView: View {
                                                              maxWidth: CalendarLayoutRule.detailsMaxWidth)
                             }
                         }
+                        // The card takes the other view's height, what's under it follows.
+                        .animation(Motion.change, value: mode)
                         .padding(side ? [.horizontal, .bottom] : .all)
                     }
                     .refreshable { await store.load() }
                     .task(id: store.year) {
                         try? await Task.sleep(for: .milliseconds(80))
+                        guard !Task.isCancelled else { return }
+                        let stepped = steppedIntoYear == store.year
+                        steppedIntoYear = nil
+                        if stepped && mode == .month { return }
                         if let day = startDay { reveal = CalendarReveal(day, animated: false) }
                     }
                     .onChange(of: reveal) { _, reveal in
                         guard let reveal, reveal.day.year == store.year else { return }
                         if mode == .year {
-                            withAnimation(reveal.animated && !reduceMotion ? .default : nil) {
+                            withAnimation(reveal.animated ? Motion.scroll : nil) {
                                 proxy.scrollTo(CalendarYearGrid.rowID(reveal.day.month), anchor: reveal.center ? .center : nil)
                             }
                         } else {
-                            month = reveal.day.month
+                            showMonth(reveal.day.month, animated: reveal.animated)
                         }
                     }
                 }
@@ -348,6 +386,7 @@ struct CalendarPlannerView: View {
             Spacer(minLength: 0)
             CalendarCoveragePill(store: store, onJump: { reveal = CalendarReveal($0) })
         }
+        .calendarYearHold(store)
     }
 
     private var monthDetail: some View {
@@ -355,6 +394,7 @@ struct CalendarPlannerView: View {
             HStack {
                 Text(CalendarText.month(year: store.year, month: month))
                     .font(.title2.bold())
+                    .contentTransition(.numericText(countsDown: !steppedForward))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
@@ -372,17 +412,26 @@ struct CalendarPlannerView: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
             CalendarWeekdayHeader()
-            CalendarMonthGrid(store: store, year: store.year, month: month, style: .detail, rowHeight: detailRowHeight,
-                              touch: calendarTouchInput,
-                              onBegin: { focused = true }, onDoubleTap: { _ in actions.editNote() })
+            // Another month slides in from the side it lies on. Each has a coordinate space of its
+            // own (`CalendarMonthGrid.space`), so the two on screen meanwhile don't mix up.
+            ZStack(alignment: .top) {
+                CalendarMonthGrid(store: store, year: store.year, month: month, style: .detail,
+                                  rowHeight: detailRowHeight, touch: calendarTouchInput,
+                                  onBegin: { focused = true }, onDoubleTap: { _ in actions.editNote() })
+                    .id(CalendarMonthGrid.space(year: store.year, month: month))
+                    .transition(.step(forward: steppedForward))
+            }
+            .calendarYearFade(store)
+            // Within the card, with room for the fill handle at the grid's corner.
+            .clipShape(Rectangle().inset(by: -8))
         }
     }
 
     private func stepMonth(_ delta: Int) {
-        var m = month + delta
-        if m < 1 { store.setYear(store.year - 1); m = 12 }
-        if m > 12 { store.setYear(store.year + 1); m = 1 }
-        month = m
+        let next = store.year * 12 + month - 1 + delta
+        let year = next / 12
+        if year != store.year { steppedIntoYear = year }
+        showMonth(next % 12 + 1, year: year)
     }
 
     private var readOnlyNote: some View {
@@ -632,12 +681,54 @@ private struct CalendarDeferred<Content: View>: View {
 /// click and arrow key, and watched by the calendar it would redraw all of it each time.
 private struct CalendarFocusedMonth: View {
     let store: CalendarStore
-    @Binding var month: Int
+    let show: (Int) -> Void
 
     var body: some View {
         Color.clear.onChange(of: store.focus) { _, day in
-            if let day, day.year == store.year { month = day.month }
+            if let day, day.year == store.year { show(day.month) }
         }
+    }
+}
+
+extension View {
+    /// Fades the days as soon as another year is asked for and back in once it's there
+    /// (`CalendarStore.yearLoading`), instead of showing an empty grid in between.
+    func calendarYearFade(_ store: CalendarStore) -> some View { modifier(CalendarYearFade(store: store)) }
+
+    /// Keeps the height while another year's types aren't there yet: what is under it doesn't jump
+    /// up and down again.
+    func calendarYearHold(_ store: CalendarStore) -> some View { modifier(CalendarYearHold(store: store)) }
+}
+
+/// Reads the store itself: the grid it's on isn't built again for the fade.
+private struct CalendarYearFade: ViewModifier {
+    let store: CalendarStore
+
+    func body(content: Content) -> some View {
+        let loading = store.yearLoading
+        content.animation(loading ? nil : Motion.fade) { $0.opacity(loading ? 0.35 : 1) }
+    }
+}
+
+private struct CalendarYearHold: ViewModifier {
+    let store: CalendarStore
+    /// Only used while the year loads, when it's this very height that is measured: no loop.
+    @State private var height: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        // A stack, as without types the content may be nothing at all, which has no frame.
+        ZStack(alignment: .topLeading) { content }
+            .frame(minHeight: store.yearLoading ? height : nil, alignment: .topLeading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    }
+}
+
+/// The list of months: gone at once when it has to scroll to another year's month, faded in there.
+private struct CalendarListPositioned: ViewModifier {
+    let positioned: Bool
+
+    func body(content: Content) -> some View {
+        content.animation(positioned ? Motion.fade : nil) { $0.opacity(positioned ? 1 : 0) }
     }
 }
 

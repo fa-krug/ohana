@@ -71,7 +71,8 @@ Ohana/
                   the shopping list's sync), Files (the families' places in Finder and Files:
                   FilesDomains, FilesPush)
   DesignSystem/   Content surfaces (contentCard, CardSection, chip, TintedIcon), OhanaBackground,
-                  LoadState / LoadStateView, ErrorBanner, CancelButton / discardGuard, RemoteImage,
+                  Motion (the shared animations, heeding Reduce Motion), LoadState / LoadStateView,
+                  ErrorBanner, CancelButton / discardGuard, RemoteImage,
                   Tints (Color.ohana, ModuleTint; shared with the widgets)
   Shell/          RootView, LoadingScreen, ConnectServerView (pairing), DemoBanner, AppShell
                   (sidebar-adaptable TabView, family switcher, the assistant's floating button and panel ⌘J), AccountView

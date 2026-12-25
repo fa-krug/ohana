@@ -110,7 +110,7 @@ struct FinanceScreen: View {
             #endif
             .reloadsWhenReconnected(stale: store.couldNotUpdate) { await store.reloadAll() }
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-            .overlay { if dropping { dropHint } }
+            .overlay { ZStack { if dropping { dropHint } }.animation(Motion.fade, value: dropping) }
             // A bank statement dragged from the Finder or Files opens the import with it.
             .dropDestination(for: FinanceImportFile.self) { files, _ in
                 guard store.canEdit, let file = files.first else { return false }
@@ -294,8 +294,8 @@ struct FinanceScreen: View {
     /// with a toast, every row of them.
     private var bottomBar: some View {
         VStack(spacing: 0) { bottomBarContent }
-            .animation(.spring(duration: 0.3), value: store.toast)
-            .animation(.spring(duration: 0.3), value: store.hasSelection)
+            .animation(Motion.banner, value: store.toast)
+            .animation(Motion.banner, value: store.hasSelection)
     }
 
     @ViewBuilder
@@ -321,12 +321,12 @@ struct FinanceScreen: View {
                 }
                 if let toast = store.toast {
                     FinanceToastView(store: store, toast: toast)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(.banner(edge: .bottom))
                 }
                 #if os(macOS)
                 if showSelection {
                     FinanceSelectionBar(store: store)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(.banner(edge: .bottom))
                 }
                 #endif
             }
@@ -407,7 +407,7 @@ struct FinanceScreen: View {
             }
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Done") { withAnimation { editMode = .inactive } }
+            Button("Done") { withAnimation(Motion.change) { editMode = .inactive } }
         }
         ToolbarItem(placement: .bottomBar) {
             Menu {
@@ -492,7 +492,9 @@ struct FinanceScreen: View {
             #if os(iOS)
             if tab == .transactions {
                 Section {
-                    Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }
+                    Button("Select", systemImage: "checkmark.circle") {
+                        withAnimation(Motion.change) { editMode = .active }
+                    }
                 }
             }
             #endif

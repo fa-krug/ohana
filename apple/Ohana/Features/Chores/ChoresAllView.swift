@@ -26,8 +26,10 @@ struct ChoresAllView: View {
             }
             ToolbarItem {
                 Menu {
-                    Picker("Whose chores", selection: $filter) { ChoreFilterChoices(people: store.page?.people ?? [], me: store.me) }
-                        .pickerStyle(.inline)
+                    Picker("Whose chores", selection: $filter.animation(Motion.change)) {
+                        ChoreFilterChoices(people: store.page?.people ?? [], me: store.me)
+                    }
+                    .pickerStyle(.inline)
                 } label: {
                     Label("Filter", systemImage: filter == .everyone
                           ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
@@ -40,7 +42,7 @@ struct ChoresAllView: View {
         .alert(
             Text("Delete “\(deleting?.title ?? "")”?"), isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting
         ) { chore in
-            Button("Delete", role: .destructive) { store.delete(chore.id) }
+            Button("Delete", role: .destructive) { withAnimation(Motion.change) { store.delete(chore.id) } }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -53,7 +55,7 @@ struct ChoresAllView: View {
                 Label("No chores yet", systemImage: Module.chores.systemImage)
             } actions: {
                 if filter != .everyone {
-                    Button("Show Everyone’s") { filter = .everyone }
+                    Button("Show Everyone’s") { withAnimation(Motion.change) { filter = .everyone } }
                         .buttonStyle(.bordered)
                 } else if canEdit {
                     Button("New Chore", systemImage: "plus") { editing = .new }
@@ -110,8 +112,8 @@ struct ChoresAllView: View {
                         .accessibilityLabel(Text("Notifies you"))
                 }
             }
-            .animation(.snappy, value: chore.done)
-            .animation(.snappy, value: chore.subscribed)
+            .animation(Motion.change, value: chore.done)
+            .animation(Motion.change, value: chore.subscribed)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

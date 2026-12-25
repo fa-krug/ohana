@@ -26,8 +26,10 @@ struct FinanceSummaryView: View {
             .frame(maxWidth: 1200)
             .frame(maxWidth: .infinity)
             // Another period: the numbers roll and the charts grow into the new values.
-            .animation(.snappy, value: store.summary)
-            .animation(.snappy, value: store.comparisons)
+            .animation(Motion.change, value: store.summary)
+            .animation(Motion.change, value: store.comparisons)
+            // Their cards come a moment after: the others make room instead of jumping.
+            .animation(Motion.change, value: store.insights)
         }
         .task { await store.loadSummary() }
         .sheet(item: $detail) { pick in
@@ -51,19 +53,28 @@ struct FinanceSummaryView: View {
             FinanceTwoColumns(minWidth: 860) {
                 VStack(spacing: 16) {
                     tiles(summary)
-                    FinanceWorthALookCard(store: store, actions: cardActions)
-                    FinanceChangesCard(store: store, actions: cardActions)
+                    FinanceWorthALookCard(store: store, actions: cardActions).waitsForInsights(store)
+                    FinanceChangesCard(store: store, actions: cardActions).waitsForInsights(store)
                     FinanceComparisonCard(store: store, actions: cardActions)
                     FinanceBenchmarkCard(store: store, actions: cardActions)
                 }
                 VStack(spacing: 16) {
                     if store.period.mode != .month { FinanceMonthlyChart(store: store, summary: summary, actions: cardActions) }
                     FinanceCategoryBreakdown(store: store, summary: summary, actions: cardActions)
-                    FinanceRecurringCard(store: store, actions: cardActions)
-                    FinanceFrequentCard(store: store, actions: cardActions)
+                    FinanceRecurringCard(store: store, actions: cardActions).waitsForInsights(store)
+                    FinanceFrequentCard(store: store, actions: cardActions).waitsForInsights(store)
                 }
             }
         }
+    }
+}
+
+private extension View {
+    /// A card of the period before while this one's insights load (`insightsOutdated`).
+    func waitsForInsights(_ store: FinanceStore) -> some View {
+        let outdated = store.insightsOutdated
+        return allowsHitTesting(!outdated)
+            .animation(Motion.fade) { $0.opacity(outdated ? 0.45 : 1) }
     }
 }
 

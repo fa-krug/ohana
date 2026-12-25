@@ -474,7 +474,10 @@ struct AssistantChatView: View {
             // At once, before the settings are known: the chat shows and the composer waits.
             conversation
                 .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-                .overlay { if dropping { dropHint } }
+                .overlay {
+                    ZStack { if dropping { dropHint.transition(.opacity) } }
+                        .animation(Motion.fade, value: dropping)
+                }
                 .onDrop(of: AssistantAttachments.dropTypes, isTargeted: $dropping) { providers in
                     guard store.ready else { return false }
                     drop(providers)
@@ -837,7 +840,7 @@ struct AssistantChatView: View {
                     HStack(spacing: 8) {
                         ForEach(attachments) { a in
                             AssistantPendingChip(attachment: a) {
-                                attachments.removeAll { $0.id == a.id }
+                                withAnimation(Motion.change) { attachments.removeAll { $0.id == a.id } }
                             }
                         }
                         ForEach(0..<preparing, id: \.self) { _ in

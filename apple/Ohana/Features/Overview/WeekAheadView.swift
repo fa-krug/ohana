@@ -27,7 +27,7 @@ struct WeekAheadView: View {
     }
 
     private func load() async {
-        await LoadState.run($state, Self.request(family.api))
+        await LoadState.run($state.animatingReloads(), Self.request(family.api))
     }
 
     /// The digest's GET (the prefetch asks the same): filed without `today`, like the overview.
@@ -129,7 +129,7 @@ struct WeekAheadView: View {
     private func setDismissed(_ issue: WeekAheadIssue, _ dismissed: Bool) {
         if case var .loaded(digest) = state, let i = digest.issues.firstIndex(where: { $0.key == issue.key }) {
             digest.issues[i].dismissed = dismissed
-            withAnimation(.snappy) { state = .loaded(digest) }
+            withAnimation(Motion.change) { state = .loaded(digest) }
         }
         perform {
             do {

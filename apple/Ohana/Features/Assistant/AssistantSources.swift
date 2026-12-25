@@ -375,7 +375,7 @@ struct AssistantSourceSheet: View {
                     // goes to the same share of the visible height.
                     guard let start = quote.start else { return }
                     try? await Task.sleep(for: .milliseconds(300))
-                    withAnimation { proxy.scrollTo(Self.quoteID, anchor: UnitPoint(x: 0.5, y: start)) }
+                    withAnimation(Motion.scroll) { proxy.scrollTo(Self.quoteID, anchor: UnitPoint(x: 0.5, y: start)) }
                 }
             }
             .ohanaBackground(ModuleTint.knowledge)

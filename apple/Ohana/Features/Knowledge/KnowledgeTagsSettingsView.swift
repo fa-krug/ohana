@@ -21,7 +21,7 @@ struct KnowledgeTagsSettingsView: View {
     private var canEdit: Bool { family.knowledgeEditable && !state.isSaved }
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { response in
+        LoadStateView(state: state, retry: load, keepsContent: true) { response in
             content(response.tags)
         }
         .ohanaBackground(ModuleTint.knowledge)
@@ -114,7 +114,7 @@ struct KnowledgeTagsSettingsView: View {
     }
 
     private func load() async {
-        await LoadState.run($state, family.api.knowledgeTags())
+        await LoadState.run($state.animatingReloads(), family.api.knowledgeTags())
     }
 
     private func startRenaming(_ tag: KnowledgeTagsResponse.Tag) {
@@ -151,7 +151,7 @@ struct KnowledgeTagsSettingsView: View {
         perform {
             let answer = try await request()
             kept = answer.kept
-            withAnimation { state = .loaded(KnowledgeTagsResponse(tags: answer.tags)) }
+            withAnimation(Motion.change) { state = .loaded(KnowledgeTagsResponse(tags: answer.tags)) }
             family.didChange(.knowledge)
         }
     }

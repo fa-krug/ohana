@@ -31,7 +31,7 @@ final class HealthStore {
 
     func load(_ family: FamilyContext) async {
         let binding = Binding(get: { self.state }, set: { self.state = $0 })
-        await LoadState.run(binding, Self.request(family.api))
+        await LoadState.run(binding.animatingReloads(), Self.request(family.api))
     }
 
     // MARK: Changes
@@ -87,7 +87,7 @@ final class HealthStore {
         if case var .loaded(overview) = state,
            let index = overview.members.firstIndex(where: { $0.id == member.id }) {
             overview.members[index] = member
-            withAnimation(.snappy) { state = .loaded(overview) }
+            withAnimation(Motion.change) { state = .loaded(overview) }
         }
         family.didChange(.health)
     }
