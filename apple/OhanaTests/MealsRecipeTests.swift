@@ -173,6 +173,67 @@ struct MealsRecipeLogicTests {
         #expect(model.payload.steps.first?.stepNumber == 1)
     }
 
+    @Test func offersWhatTheStepsLeave() {
+        let model = RecipeEditorModel(listType: .known)
+        for (name, quantity) in [("Parmesan", "200"), ("Eigelb", "8"), ("Salz", ""), ("", "5")] {
+            model.addIngredient(defaultUnit: 1)
+            model.ingredients[model.ingredients.count - 1].name = name
+            model.ingredients[model.ingredients.count - 1].quantity = quantity
+        }
+        model.addStep(.manual); model.addStep(.manual)
+        let (first, second) = (model.steps[0].id, model.steps[1].id)
+        let (parmesan, salt) = (model.ingredients[0].id, model.ingredients[2].id)
+        #expect(model.available(for: model.steps[0]).map(\.name) == ["Parmesan", "Eigelb", "Salz"])
+
+        model.take(parmesan, amount: 50, in: first)
+        #expect(model.available(for: model.steps[1]).first?.left == 150)
+        model.take(parmesan, amount: 25, in: first) // on top of the step's
+        #expect(model.steps[0].shares.map(\.quantity) == ["75"])
+        model.take(parmesan, amount: 125, in: second)
+        #expect(model.available(for: model.steps[0]).map(\.name) == ["Eigelb", "Salz"])
+        #expect(model.problems.count == 2) // no title, an unnamed ingredient: nothing over
+
+        // Without an amount: once in each step.
+        model.take(salt, amount: nil, in: first)
+        #expect(model.available(for: model.steps[0]).map(\.name) == ["Eigelb"])
+        #expect(model.available(for: model.steps[1]).map(\.name) == ["Eigelb", "Salz"])
+
+        model.steps[1].instruction = "Etwas sa"
+        #expect(model.suggestions(for: model.steps[1], caret: 8).map(\.name) == ["Salz"])
+        #expect(model.suggestions(for: model.steps[1], caret: 5).map(\.name) == ["Eigelb", "Salz"])
+    }
+
+    @Test func completesAnIngredientInTheInstruction() {
+        typealias Completion = RecipeStepCompletion
+        #expect(Completion.caret(from: "al", to: "all") == 3)
+        #expect(Completion.caret(from: "all", to: "al") == 2)
+        #expect(Completion.caret(from: "Pamr", to: "Parmesan") == 8)
+        #expect(Completion.caret(from: "in Wok", to: "Pin Wok") == 1)
+
+        func complete(_ text: String, at caret: Int? = nil, _ name: String) -> String {
+            Completion.completing(text, caret: caret ?? text.count, with: name).text
+        }
+        #expect(complete("", "Eigelb") == "Eigelb")
+        #expect(complete("Den parm", "Parmesan") == "Den Parmesan")
+        #expect(complete("Den parm reiben", at: 8, "Parmesan") == "Den Parmesan reiben")
+        #expect(complete("frische Pet", "Frische Petersilie") == "Frische Petersilie")
+        #expect(complete("Die Pet", "Frische Petersilie") == "Die Frische Petersilie")
+        #expect(complete("creme", "Crème fraîche") == "Crème fraîche")
+        #expect(complete("Mix ", "Pfeffer") == "Mix Pfeffer")
+        #expect(complete("Mix  rein", at: 4, "Pfeffer") == "Mix Pfeffer rein")
+        #expect(complete("Hinzugeben", "Pfeffer") == "Hinzugeben") // another word: only the share
+        #expect(complete("Parmesan reiben ", "Parmesan") == "Parmesan reiben ") // named already
+        #expect(Completion.completing("Den parm reiben", caret: 8, with: "Parmesan").caret == 12)
+        #expect(Completion.typed(of: "Parmesan", in: "Eigelb", caret: 99) == nil)
+    }
+
+    @Test func quantityFieldsAreNeverGrouped() {
+        #expect(RecipeQuantity.parse(RecipeQuantity.input(1000)) == 1000)
+        // From text: a Decimal literal goes through Double.
+        let exact = Decimal(string: "1234567.125")
+        #expect(exact.map(RecipeQuantity.input).flatMap(RecipeQuantity.parse) == exact)
+    }
+
     @Test func showsTheProblemsAtTheirFields() {
         let model = RecipeEditorModel(listType: .known)
         #expect(model.titleProblem != nil)

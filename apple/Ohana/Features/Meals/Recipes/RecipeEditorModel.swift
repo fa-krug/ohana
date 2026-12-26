@@ -85,7 +85,7 @@ final class RecipeEditorModel {
         var rowByRecipeIngredient: [Int: UUID] = [:]
         ingredients = recipe.ingredients.sorted { $0.order < $1.order }.map { ri in
             let row = IngredientRow(ingredientID: ri.ingredientId, name: names[ri.ingredientId] ?? "",
-                                    quantity: RecipeQuantity.parse(ri.quantity).map(RecipeQuantity.display) ?? ri.quantity,
+                                    quantity: RecipeQuantity.parse(ri.quantity).map(Self.field) ?? ri.quantity,
                                     unitID: ri.unitId)
             rowByRecipeIngredient[ri.id] = row.id
             return row
@@ -96,7 +96,8 @@ final class RecipeEditorModel {
                     direction: s.direction, weightGrams: s.weightGrams,
                     shares: s.ingredients.compactMap { si in
                         rowByRecipeIngredient[si.recipeIngredientId].map {
-                            Share(ingredientRowID: $0, quantity: RecipeQuantity.parse(si.quantity).map(RecipeQuantity.display) ?? si.quantity)
+                            Share(ingredientRowID: $0,
+                                  quantity: RecipeQuantity.parse(si.quantity).map(Self.field) ?? si.quantity)
                         }
                     })
         }
@@ -104,6 +105,11 @@ final class RecipeEditorModel {
             + recipe.machineSteps.sorted { $0.stepNumber < $1.stepNumber }.map { row($0, .machine) }
         tagIDs = Set(recipe.tags.map(\.id))
         original = payload
+    }
+
+    /// A stored quantity in its field, to two decimals.
+    private static func field(_ quantity: Decimal) -> String {
+        RecipeQuantity.input(RecipeQuantity.rounded(quantity))
     }
 
     // MARK: Editing
@@ -147,6 +153,58 @@ final class RecipeEditorModel {
         let same = steps(step.method)
         guard let pos = same.firstIndex(where: { $0.id == id }) else { return false }
         return same.indices.contains(pos + delta)
+    }
+
+    // MARK: A step's ingredients
+
+    /// An ingredient a step can still take.
+    struct Available: Identifiable, Equatable {
+        /// Its row.
+        let id: UUID
+        let name: String
+        let unitID: Int
+        /// What the steps leave of it; nil: the recipe gives no amount.
+        let left: Decimal?
+    }
+
+    /// The ingredients the steps haven't used up, in the recipe's order. One without an amount is
+    /// never used up: every step can have it once.
+    func available(for step: StepRow) -> [Available] {
+        var used: [UUID: Decimal] = [:]
+        for share in steps.lazy.flatMap(\.shares) {
+            used[share.ingredientRowID, default: 0] += RecipeQuantity.parse(share.quantity) ?? 0
+        }
+        return ingredients.compactMap { row in
+            let name = row.name.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { return nil }
+            guard let amount = RecipeQuantity.parse(row.quantity), amount > 0 else {
+                if step.shares.contains(where: { $0.ingredientRowID == row.id }) { return nil }
+                return Available(id: row.id, name: name, unitID: row.unitID, left: nil)
+            }
+            let left = amount - (used[row.id] ?? 0)
+            return left > 0 ? Available(id: row.id, name: name, unitID: row.unitID, left: left) : nil
+        }
+    }
+
+    /// What to offer while the instruction is typed: the ingredients the word at the caret begins,
+    /// else all that are available.
+    func suggestions(for step: StepRow, caret: Int) -> [Available] {
+        let all = available(for: step)
+        let typed = all.filter { RecipeStepCompletion.typed(of: $0.name, in: step.instruction, caret: caret) != nil }
+        return typed.isEmpty ? all : typed
+    }
+
+    /// Puts `amount` of an ingredient into a step, on top of what the step has of it.
+    func take(_ ingredientRowID: UUID, amount: Decimal?, in stepID: UUID) {
+        guard let step = steps.firstIndex(where: { $0.id == stepID }) else { return }
+        if let share = steps[step].shares.firstIndex(where: { $0.ingredientRowID == ingredientRowID }) {
+            guard let amount else { return }
+            let before = RecipeQuantity.parse(steps[step].shares[share].quantity) ?? 0
+            steps[step].shares[share].quantity = RecipeQuantity.input(before + amount)
+        } else {
+            steps[step].shares.append(Share(ingredientRowID: ingredientRowID,
+                                            quantity: amount.map(RecipeQuantity.input) ?? ""))
+        }
     }
 
     // MARK: Checks
