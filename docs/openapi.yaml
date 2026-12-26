@@ -6789,7 +6789,7 @@ paths:
               properties:
                 baseUrl: {type: string}
                 apiKey: {type: string}
-                images: {type: boolean, description: "The recipe photos' endpoint (`imageBaseUrl`, `imageKey`) instead of the assistant's."}
+                images: {type: boolean, description: "The image model's endpoint (`imageBaseUrl`, `imageKey`) instead of the assistant's."}
       responses:
         "200":
           description: Model ids, sorted.
@@ -11037,8 +11037,8 @@ components:
         searchKeyHint: {type: string}
         allowWrites: {type: boolean, description: "The assistant may change data (for editors)."}
         contextWindow: {type: integer, description: "Tokens; 0 = ask the endpoint."}
-        imageModel: {type: string, description: '"" = no recipe photos.'}
-        imageBaseUrl: {type: string, description: 'The recipe photos'' own OpenAI-compatible API base URL; "" = `baseUrl` and its key.'}
+        imageModel: {type: string, description: 'Makes pictures (today AI photos of recipes); "" = none.'}
+        imageBaseUrl: {type: string, description: 'The image model''s own OpenAI-compatible API base URL; "" = `baseUrl` and its key.'}
         hasImageKey: {type: boolean, description: "`imageBaseUrl` has a key of its own."}
         imageKeyHint: {type: string, description: "That key's last four characters."}
         chatLimit: {type: integer, description: "How many of their newest chats each member keeps (default 50)."}

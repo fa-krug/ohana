@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// The model for AI photos of recipes as the settings' form has it: the assistant's provider or one
+/// The model that makes images as the settings' form has it: the assistant's provider or one
 /// of its own with a key of its own.
-struct AssistantPhotoModel: Equatable {
+struct AssistantImageModel: Equatable {
     /// "" = the assistant's provider.
     var baseUrl = ""
     /// Typed; "" keeps the saved one.
     var apiKey = ""
-    /// "" = no photos.
+    /// "" = no images.
     var model = ""
 
     init() {}
@@ -17,7 +17,7 @@ struct AssistantPhotoModel: Equatable {
         model = settings.imageModel ?? ""
     }
 
-    /// What saving sends. An older server has no provider of its own for photos: only the model.
+    /// What saving sends. An older server has no provider of its own for images: only the model.
     func fill(_ patch: inout AssistantSettingsPatch, for settings: AssistantSettings) {
         patch.imageModel = model.trimmingCharacters(in: .whitespaces)
         guard settings.imageBaseUrl != nil else { return }
@@ -34,12 +34,12 @@ struct AssistantPhotoModel: Equatable {
     }
 }
 
-/// Settings → Assistant → Recipe photos: the provider (the assistant's unless another is picked), its
+/// Settings → Assistant → Images: the provider (the assistant's unless another is picked), its
 /// key, and the model.
-struct AssistantPhotoSection: View {
+struct AssistantImageSection: View {
     @Environment(FamilyContext.self) private var family
     let settings: AssistantSettings
-    @Binding var photos: AssistantPhotoModel
+    @Binding var images: AssistantImageModel
     /// The assistant's endpoint as typed, for its list of models.
     let assistantUrl: String
     let assistantKey: String
@@ -53,20 +53,20 @@ struct AssistantPhotoSection: View {
     private static let presets = ["OpenAI", "Gemini"]
 
     private var canHaveProvider: Bool { settings.imageBaseUrl != nil }
-    private var url: String { photos.baseUrl.isEmpty ? assistantUrl : photos.baseUrl }
+    private var url: String { images.baseUrl.isEmpty ? assistantUrl : images.baseUrl }
 
     /// The provider picked: "" the assistant's, a preset, or "other".
     private var provider: Binding<String> {
         Binding {
             if isCustom { return AssistantProviders.other }
-            let name = AssistantProviders.provider(for: photos.baseUrl)
+            let name = AssistantProviders.provider(for: images.baseUrl)
             return name.isEmpty || Self.presets.contains(name) ? name : AssistantProviders.other
         } set: { name in
             guard name != provider.wrappedValue else { return }
             isCustom = name == AssistantProviders.other
             // Another provider has other models, and the key typed isn't its.
-            photos = AssistantPhotoModel()
-            photos.baseUrl = AssistantProviders.url(of: name) ?? ""
+            images = AssistantImageModel()
+            images.baseUrl = AssistantProviders.url(of: name) ?? ""
         }
     }
 
@@ -83,16 +83,16 @@ struct AssistantPhotoSection: View {
             }
             modelRow
         } header: {
-            Text("Recipe photos")
+            Text("Images")
         } footer: {
-            Text("Makes AI photos of your recipes. Without a model there are none.")
+            Text("Creates images with AI, such as photos of your recipes. Without a model there are none.")
         }
         .onChange(of: url) { models = nil }
         .onChange(of: settings) { isCustom = false }
     }
 
     private var urlField: some View {
-        TextField("API URL", text: $photos.baseUrl, prompt: Text(verbatim: "https://api.openai.com/v1"))
+        TextField("API URL", text: $images.baseUrl, prompt: Text(verbatim: "https://api.openai.com/v1"))
             .autocorrectionDisabled()
             #if os(iOS)
             .textInputAutocapitalization(.never)
@@ -102,22 +102,22 @@ struct AssistantPhotoSection: View {
 
     private var keyField: some View {
         // The saved key belongs to the saved URL.
-        let isSaved = settings.hasImageKey == true && photos.baseUrl == settings.imageBaseUrl
-        return SecureField("API key", text: $photos.apiKey,
+        let isSaved = settings.hasImageKey == true && images.baseUrl == settings.imageBaseUrl
+        return SecureField("API key", text: $images.apiKey,
                            prompt: Text(verbatim: isSaved ? "••••••••\(settings.imageKeyHint ?? "")" : "sk-…"))
     }
 
     private var modelRow: some View {
         HStack {
             if let models, !models.isEmpty {
-                Picker("Model", selection: $photos.model) {
-                    Text("No photos").tag("")
+                Picker("Model", selection: $images.model) {
+                    Text("No images").tag("")
                     ForEach(choices(models), id: \.self) { name in
                         Text(verbatim: name).tag(name)
                     }
                 }
             } else {
-                TextField("Model", text: $photos.model, prompt: Text(verbatim: "gpt-image-1"))
+                TextField("Model", text: $images.model, prompt: Text(verbatim: "gpt-image-1"))
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
@@ -144,7 +144,7 @@ struct AssistantPhotoSection: View {
 
     /// The models to pick from, with the one saved.
     private func choices(_ models: [String]) -> [String] {
-        photos.model.isEmpty || models.contains(photos.model) ? models : [photos.model] + models
+        images.model.isEmpty || models.contains(images.model) ? models : [images.model] + models
     }
 
     private func loadModels() async {
@@ -156,14 +156,14 @@ struct AssistantPhotoSection: View {
         isLoading = true
         defer { isLoading = false }
         let asked = url
-        let key = photos.baseUrl.isEmpty ? assistantKey : photos.apiKey
+        let key = images.baseUrl.isEmpty ? assistantKey : images.apiKey
         do {
             let result = try await family.api.send(
                 .post, "/ai/models", body: Body(baseUrl: asked, apiKey: key.isEmpty ? nil : key, images: true),
                 as: AssistantModelList.self
             )
             guard asked == url else { return }
-            models = AssistantPhotoModel.imageModels(in: result.models)
+            models = AssistantImageModel.imageModels(in: result.models)
             if result.models.isEmpty { ErrorBanner.shared.show(String(localized: "The API returned no models")) }
         } catch {
             ErrorBanner.shared.show(error)

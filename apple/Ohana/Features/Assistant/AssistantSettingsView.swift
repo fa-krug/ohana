@@ -2,10 +2,10 @@ import SwiftUI
 
 /// Settings → Assistant (web: components/assistant/ai-settings.tsx): the family's OpenAI-compatible
 /// AI (provider, key, model, a test; the URL and context window under Advanced), the model for
-/// recipe photos (`AssistantPhotoSection`), the web search, whether the assistant may change things
-/// and how many chats each member keeps. Editors only; viewers see who can set it up. Everyone's
-/// own: the consent to the AI provider on this device (`AIConsentSettings`). Keys are write-only:
-/// the server only says that one is stored (and its last four characters); a blank field keeps it.
+/// images (`AssistantImageSection`), the web search, whether the assistant may change things and
+/// how many chats each member keeps. Editors only; viewers see who can set it up. Everyone's own:
+/// the consent to the AI provider on this device (`AIConsentSettings`). Keys are write-only: the
+/// server only says that one is stored (and its last four characters); a blank field keeps it.
 struct AssistantSettingsView: View {
     /// Shown as a sheet (from the chat): Cancel asks before unsaved changes are dropped.
     var inSheet = false
@@ -89,7 +89,7 @@ private struct AssistantSettingsForm: View {
     @State private var baseUrl = ""
     @State private var apiKey = ""
     @State private var model = ""
-    @State private var photos = AssistantPhotoModel()
+    @State private var images = AssistantImageModel()
     /// Tokens as typed; "" finds the window out.
     @State private var contextWindow = ""
     @State private var models: [String]?
@@ -110,7 +110,7 @@ private struct AssistantSettingsForm: View {
             || model != settings.model
             || (Int(contextWindow) ?? 0) != (settings.contextWindow ?? 0)
             || !apiKey.isEmpty
-            || photos != AssistantPhotoModel(settings)
+            || images != AssistantImageModel(settings)
             || searchProvider != (settings.searchProvider ?? "none")
             || !searchKey.isEmpty
     }
@@ -139,9 +139,7 @@ private struct AssistantSettingsForm: View {
         Form {
             endpointSection
             advancedSection
-            if family.isEnabled(.meals) {
-                AssistantPhotoSection(settings: settings, photos: $photos, assistantUrl: baseUrl, assistantKey: apiKey)
-            }
+            AssistantImageSection(settings: settings, images: $images, assistantUrl: baseUrl, assistantKey: apiKey)
             searchSection
             Section { AssistantMemoryLink() }
             permissionsSection
@@ -378,7 +376,7 @@ private struct AssistantSettingsForm: View {
         baseUrl = s.baseUrl ?? ""
         customProvider = AssistantProviders.provider(for: baseUrl) == AssistantProviders.other
         model = s.model
-        photos = AssistantPhotoModel(s)
+        images = AssistantImageModel(s)
         contextWindow = (s.contextWindow ?? 0) > 0 ? String(s.contextWindow ?? 0) : ""
         searchProvider = s.searchProvider ?? "none"
         apiKey = ""
@@ -393,7 +391,7 @@ private struct AssistantSettingsForm: View {
             searchProvider: searchProvider,
             contextWindow: Int(contextWindow.trimmingCharacters(in: .whitespaces)) ?? 0
         )
-        photos.fill(&body, for: settings)
+        images.fill(&body, for: settings)
         if !apiKey.isEmpty { body.apiKey = apiKey }
         if !searchKey.isEmpty { body.searchKey = searchKey }
         if let patch {

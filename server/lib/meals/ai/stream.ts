@@ -9,11 +9,12 @@
 // signal). Nothing is saved here: the user picks recipes and saves them (bulkCreateRecipes).
 
 import type { Db } from "@/lib/db";
+import { generateImage } from "@/lib/assistant/images";
 import type { NetOptions } from "@/lib/assistant/net";
 import type { Provider } from "@/lib/assistant/provider";
 import { processToWebp } from "@/lib/meals/images/storage";
 import type { GenerateRecipesInput } from "@/lib/meals/schemas/generate";
-import { generateImage, generateRecipeData } from "./generate";
+import { generateRecipeData } from "./generate";
 import { imagePromptOf, recipePrompt, resolveGenerated } from "./recipes";
 
 export function generationStream(opts: {
@@ -22,7 +23,7 @@ export function generationStream(opts: {
   input: GenerateRecipesInput;
   language: string;
   provider: Provider;
-  /** The recipe photos' model and its endpoint; null: none. */
+  /** The family's image model and its endpoint; null: none. */
   images: { provider: Provider; model: string } | null;
   net: NetOptions;
   signal?: AbortSignal;

@@ -93,8 +93,9 @@ What a server sends to other services depends on what its families set up, for e
   and your open reminders, see *Permissions*; and, once an editor has agreed, your family's
   documents, see *Documents and the assistant*); the app asks first, see *Before anything goes to
   the AI*,
-- the **provider for recipe photos**, if your family sets up AI photos (the assistant's provider or
-  another one your family chooses): it gets the recipe the picture is of, nothing about your family,
+- the **provider for images**, if your family sets one up to create pictures (the assistant's provider
+  or another one your family chooses): it gets the description of the picture. Today these are photos
+  of recipes, so that is the recipe's name and ingredients, nothing about your family,
 - a **web search provider** (Tavily or Brave) for the assistant's searches,
 - **Doctolib** and **jameda** for appointment searches (the specialities, practices and places
   searched),

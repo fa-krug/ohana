@@ -6321,6 +6321,16 @@
         }
       }
     },
+    "Creates images with AI, such as photos of your recipes. Without a model there are none.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellt Bilder mit KI, zum Beispiel Fotos deiner Rezepte. Ohne Modell gibt es keine."
+          }
+        }
+      }
+    },
     "Creating an appointment search": {
       "localizations": {
         "de": {
@@ -10061,6 +10071,16 @@
         }
       }
     },
+    "Images": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder"
+          }
+        }
+      }
+    },
     "Import": {
       "localizations": {
         "de": {
@@ -11825,16 +11845,6 @@
         }
       }
     },
-    "Makes AI photos of your recipes. Without a model there are none.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellt KI-Fotos deiner Rezepte. Ohne Modell gibt es keine."
-          }
-        }
-      }
-    },
     "Making photos …": {
       "localizations": {
         "de": {
@@ -13375,6 +13385,16 @@
         }
       }
     },
+    "No images": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Bilder"
+          }
+        }
+      }
+    },
     "No knowledge folder": {
       "localizations": {
         "de": {
@@ -13451,16 +13471,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Empfänger"
-          }
-        }
-      }
-    },
-    "No photos": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Fotos"
           }
         }
       }
@@ -16959,16 +16969,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rezeptname"
-          }
-        }
-      }
-    },
-    "Recipe photos": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rezeptfotos"
           }
         }
       }

@@ -21,9 +21,9 @@ export const aiSettings = sqliteTable("ai_settings", {
   allowWrites: integer("allow_writes", { mode: "boolean" }).notNull().default(true),
   /** Tokens; 0: from the endpoint's model list (or 128,000). */
   contextWindow: integer("context_window").notNull().default(0),
-  /** The model for recipe photos (meals); "" = none. */
+  /** The model that makes pictures (today the recipes' photos); "" = none. */
   imageModel: text("image_model").notNull().default(""),
-  /** The photos' own OpenAI-compatible endpoint with its key (sealed); "" = `base_url` and its key. */
+  /** Its own OpenAI-compatible endpoint with its key (sealed); "" = `base_url` and its key. */
   imageBaseUrl: text("image_base_url").notNull().default(""),
   imageKeyEnc: text("image_key_enc").notNull().default(""),
   /** How many chats each member keeps in the family: older ones are deleted (with their page

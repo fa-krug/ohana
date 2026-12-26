@@ -30,7 +30,6 @@ import { serverSettings } from "@/lib/settings/current";
 import { buildAgentDoc, buildAgentPrompt } from "./agent";
 import { mealTagNames } from "./tools/meals";
 import type { Lookups } from "./tools/common";
-import { hasImageEndpoint } from "@/lib/meals/ai/status";
 import { matchSimilar, type Search, suggestCategories } from "./categorize";
 import { type ChatContext, systemPrompt } from "./chat";
 import { handleChats } from "./chat-routes";
@@ -43,6 +42,7 @@ import { moduleEnabled } from "@/lib/server-info";
 import { getFolder } from "@/lib/knowledge/folders";
 import { consentDto, documentsAllowed, documentsConsent, providerHost, setDocumentsConsent, stopDocumentsWork } from "@/lib/knowledge/consent";
 import { knowledgeForUser } from "@/lib/knowledge/sources";
+import { canMakeImages } from "./images";
 import { letterInput, readLetter } from "./letter";
 import { handleMemories, listMemories, memoriesForPrompt } from "./memories";
 import { checkUrl, type NetOptions } from "./net";
@@ -243,8 +243,8 @@ async function getSettings({ load }: Ctx, env: AiEnv) {
 }
 
 /** PUT /ai/settings {baseUrl, apiKey ("" removes it), model, searchProvider, searchKey,
- *  allowWrites, contextWindow (tokens, 0: from the endpoint), imageModel ("" = no recipe
- *  photos), imageBaseUrl (the photos' own endpoint, "" = baseUrl) and its imageKey, chatLimit (chats each member keeps; lowering it deletes the older ones at once)}: only the fields given change; another baseUrl without an apiKey removes the key (imageBaseUrl and imageKey likewise). Saving lets the knowledge base's failed cards be made
+ *  allowWrites, contextWindow (tokens, 0: from the endpoint), imageModel (makes pictures, "" =
+ *  none), imageBaseUrl (its own endpoint, "" = baseUrl) and its imageKey, chatLimit (chats each member keeps; lowering it deletes the older ones at once)}: only the fields given change; another baseUrl without an apiKey removes the key (imageBaseUrl and imageKey likewise). Saving lets the knowledge base's failed cards be made
  *  again. A baseUrl at another host ends the consent for the documents (PUT /ai/documents): what
  *  was on its way to the AI stops. */
 async function putSettings({ req, load }: Ctx, env: AiEnv) {
@@ -345,7 +345,7 @@ async function provider(row: AiSettingsRow, env: AiEnv, override: Record<string,
   return { baseUrl, apiKey, model: row.model };
 }
 
-/** The recipe photos' endpoint: their own when one is set, else the assistant's. `override` as in
+/** The image model's endpoint: its own when one is set, else the assistant's. `override` as in
  *  `provider`: a stored key only ever goes to the endpoint it was stored for. */
 async function imageProvider(row: AiSettingsRow, env: AiEnv, override: Record<string, unknown> = {}): Promise<Provider> {
   const baseUrl =
@@ -363,11 +363,12 @@ export async function familyModel(env: AiEnv, familyId: string): Promise<{ provi
   return { provider: await provider(row, env) };
 }
 
-/** The family's model for recipe photos and its endpoint: null without one (`mealsAi` tells the
- *  app). With an endpoint of its own it works without the assistant's. */
+/** The family's model for pictures of any kind (images.ts) and its endpoint: null without one. With
+ *  an endpoint of its own it works without the assistant's. */
 export async function familyImageModel(env: AiEnv, familyId: string): Promise<{ provider: Provider; model: string } | null> {
   const row = await env.store.getAiSettings(familyId);
-  if (!row?.image_model || !hasImageEndpoint(row.image_base_url, row.base_url, row.model)) return null;
+  const set = row && { imageModel: row.image_model, imageBaseUrl: row.image_base_url, baseUrl: row.base_url, model: row.model };
+  if (!row || !set || !canMakeImages(set)) return null;
   return { provider: await imageProvider(row, env), model: row.image_model };
 }
 
@@ -386,7 +387,7 @@ function searchOf(row: AiSettingsRow, env: AiEnv): Search | null {
 }
 
 /** POST /ai/models {baseUrl?, apiKey?, images?}: the endpoint's models (the form can ask before
- *  saving); with `images: true` the recipe photos' endpoint and key are the stored ones. */
+ *  saving); with `images: true` the image model's endpoint and key are the stored ones. */
 async function models({ req, load }: Ctx, env: AiEnv) {
   const { family } = await load("edit");
   const body = await readBody(req);

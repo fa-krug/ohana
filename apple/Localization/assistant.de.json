@@ -323,8 +323,8 @@
   "You agreed that what you send to the assistant, and what it reads to answer, goes to this provider.": "Du hast zugestimmt, dass das, was du dem Assistenten schickst, und das, was er für die Antwort liest, an diesen Anbieter geht.",
   "Nothing of yours goes to the AI provider from this device until you agree.": "Solange du nicht zustimmst, geht von diesem Gerät nichts von dir an den KI-Anbieter.",
   "Nothing was sent: you haven’t agreed to the AI provider.": "Nichts wurde gesendet: Du hast dem KI-Anbieter nicht zugestimmt.",
-  "Recipe photos": "Rezeptfotos",
   "Same as the assistant": "Wie der Assistent",
-  "No photos": "Keine Fotos",
-  "Makes AI photos of your recipes. Without a model there are none.": "Erstellt KI-Fotos deiner Rezepte. Ohne Modell gibt es keine."
+  "Images": "Bilder",
+  "No images": "Keine Bilder",
+  "Creates images with AI, such as photos of your recipes. Without a model there are none.": "Erstellt Bilder mit KI, zum Beispiel Fotos deiner Rezepte. Ohne Modell gibt es keine."
 }

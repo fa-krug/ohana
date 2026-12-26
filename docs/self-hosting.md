@@ -149,8 +149,8 @@ back. The calendar is always on.
 
 AI is set up per family in the app (*Settings → Assistant*): any **OpenAI-compatible** endpoint with
 its key and model (OpenAI, Anthropic's or Google's OpenAI-compatible endpoints, OpenRouter, …),
-optionally an image model for recipe photos (from the same provider or another one with its own key)
-and a web search key (Tavily or Brave). Keys are stored encrypted.
+optionally a model that creates images, e.g. recipe photos (from the same provider or another one
+with its own key), and a web search key (Tavily or Brave). Keys are stored encrypted.
 
 To keep everything at home, run a local model with **Ollama** or LM Studio and allow private AI
 endpoints (*Settings → Administration → Services*), then use e.g. `http://192.168.1.10:11434/v1` as

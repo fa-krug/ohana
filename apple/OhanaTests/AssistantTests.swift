@@ -829,36 +829,36 @@ struct AssistantAgentPromptTests {
         await #expect(throws: (any Error).self) { try await AssistantAgentAccess.request(api) }
     }
 
-    @Test func recipePhotosHaveAProviderOfTheirOwn() throws {
+    @Test func imagesHaveAProviderOfTheirOwn() throws {
         func settings(_ extra: String) throws -> AssistantSettings {
             let base = #"{"configured": true, "canEdit": true, "model": "m", "allowWrites": true, "imageModel": "pic""#
             let json = base + extra + "}"
             return try JSONDecoder().decode(AssistantSettings.self, from: Data(json.utf8))
         }
         let own = try settings(#", "imageBaseUrl": "https://photos.test/v1", "hasImageKey": true"#)
-        var photos = AssistantPhotoModel(own)
+        var images = AssistantImageModel(own)
         var patch = AssistantSettingsPatch()
-        photos.fill(&patch, for: own)
+        images.fill(&patch, for: own)
         #expect(patch.imageBaseUrl == "https://photos.test/v1" && patch.imageModel == "pic")
         #expect(patch.imageKey == nil) // blank: the saved one stays
-        photos.apiKey = "new"
-        photos.fill(&patch, for: own)
+        images.apiKey = "new"
+        images.fill(&patch, for: own)
         #expect(patch.imageKey == "new")
 
         // The assistant's provider: no key of its own.
-        photos.baseUrl = ""
+        images.baseUrl = ""
         patch = AssistantSettingsPatch()
-        photos.fill(&patch, for: own)
+        images.fill(&patch, for: own)
         #expect(patch.imageBaseUrl?.isEmpty == true && patch.imageKey == nil)
 
         // An older server knows only the model.
         let older = try settings("")
         patch = AssistantSettingsPatch()
-        AssistantPhotoModel(older).fill(&patch, for: older)
+        AssistantImageModel(older).fill(&patch, for: older)
         #expect(patch.imageBaseUrl == nil && patch.imageModel == "pic")
 
-        let models = AssistantPhotoModel.imageModels(in: ["gpt-5", "gpt-image-1", "dall-e-3"])
+        let models = AssistantImageModel.imageModels(in: ["gpt-5", "gpt-image-1", "dall-e-3"])
         #expect(models == ["gpt-image-1", "dall-e-3"])
-        #expect(AssistantPhotoModel.imageModels(in: ["a", "b"]) == ["a", "b"])
+        #expect(AssistantImageModel.imageModels(in: ["a", "b"]) == ["a", "b"])
     }
 }

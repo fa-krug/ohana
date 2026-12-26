@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { NetOptions } from "@/lib/assistant/net";
 import { familyImageModel, familyModel } from "@/lib/assistant/routes";
 import { recipes, units } from "@/lib/db/schema";
-import { generateImage, generateRecipeData, isGeminiEndpoint } from "@/lib/meals/ai/generate";
+import { generateImage, isGeminiEndpoint } from "@/lib/assistant/images";
+import { generateRecipeData } from "@/lib/meals/ai/generate";
 import { generateRecipeImage, recipePrompt, resolveGenerated } from "@/lib/meals/ai/recipes";
 import { mealsAi } from "@/lib/meals/ai/status";
 import { generationStream } from "@/lib/meals/ai/stream";
@@ -248,7 +249,7 @@ describe("the meals pages' AI", () => {
     expect((await t.call("PUT", `${t.ai}/settings`, { imageModel: 5 })).status).toBe(400);
   });
 
-  it("makes photos at an endpoint of their own, whose key goes nowhere else", async () => {
+  it("makes pictures at an endpoint of its own, whose key goes nowhere else", async () => {
     const t = family();
     const put = (body: Record<string, unknown>) => t.call("PUT", `${t.ai}/settings`, body);
     const images = async () => (await familyImageModel(t.env, t.familyId))?.provider;
@@ -280,7 +281,7 @@ describe("the meals pages' AI", () => {
     expect((await t.view("GET", `${t.ai}/settings`)).data).not.toHaveProperty("imageBaseUrl");
   });
 
-  it("lists the photo endpoint's models with its key", async () => {
+  it("lists the image endpoint's models with its key", async () => {
     const t = family();
     const PHOTOS = "https://photos.test/v1";
     await configure(t, { imageBaseUrl: PHOTOS, imageKey: "photo-key" });

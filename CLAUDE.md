@@ -946,8 +946,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (ported), `recipes.ts` (prompt context, tag/unit ids, `generateRecipeImage`), `generate.ts`
   (one chat completion through `lib/assistant/provider.ts` with the family's model —
   `familyModel()` in `lib/assistant/routes.ts` —; photos via `POST {base}/images/generations`
-  with `ai_settings.image_model` (`familyImageModel`), at the family's own endpoint for photos when it set
-  one (`image_base_url` / `image_key_enc`, migration `0058`; API `imageBaseUrl`, `imageKey`; "" = the assistant's; works
+  with `ai_settings.image_model` (`lib/assistant/images.ts`, `familyImageModel`: generic, for any
+  module that wants a picture), at an endpoint of its own when the family set one
+  (`image_base_url` / `image_key_enc`, migration `0058`; API `imageBaseUrl`, `imageKey`; "" = the assistant's; works
   without the assistant's model; each stored key only ever goes to its own endpoint), or Gemini's native `generateContent` for a Gemini image model
   on Gemini's endpoint), `verify.ts` (zod check of the answer), `import.ts` (one recipe from a
   web page, `POST …/meals/recipes/import`: the browser's text or the page fetched with `net`

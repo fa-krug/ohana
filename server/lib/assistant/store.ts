@@ -27,7 +27,7 @@ export interface AiSettingsRow {
   context_window: number;
   /** The model for recipe photos (meals); "" = none. */
   image_model: string;
-  /** The recipe photos' own endpoint and its sealed key; "" = the assistant's. */
+  /** The image model's own endpoint and its sealed key; "" = the assistant's. */
   image_base_url: string;
   image_key_enc: string;
   /** Chats each member keeps in the family; the oldest go (lib/assistant/retention.ts). */
