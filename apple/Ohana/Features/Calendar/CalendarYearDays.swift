@@ -371,6 +371,27 @@ private struct CalendarYearCanvas: View, Equatable {
         }
     }
 
+    /// A day whose details are drawn: where, over its types' colors (`filled`) in their ink or not.
+    private struct DrawnDay {
+        let day: Day
+        let info: CalendarDayCell.Info
+        let rect: CGRect
+        let ink: Color
+        let filled: Bool
+        let context: GraphicsContext
+
+        /// A frame of the cell's own coordinates in the drawing.
+        func placed(_ frame: CGRect) -> CGRect { frame.offsetBy(dx: rect.minX, dy: rect.minY) }
+    }
+
+    /// The versions of a day's texts `CalendarYearCellPlan` chooses from (the cake's: `cakeKeys`).
+    private struct DayTexts {
+        let letter: [DrawCache.TextKey]
+        let note: DrawCache.TextKey?
+        let types: [[DrawCache.TextKey]]
+        let count: [DrawCache.TextKey]
+    }
+
     /// The texts of a day, their inks aside: the versions `CalendarYearCellPlan` chooses from.
     private func letterKeys(_ text: String, ink: Color) -> [DrawCache.TextKey] {
         CalendarTextSize.tries(textSize).map { DrawCache.TextKey(text: text, size: $0, weight: .medium, ink: ink) }
@@ -443,7 +464,7 @@ private struct CalendarYearCanvas: View, Equatable {
             }
             if weekend { cell.fill(Path(rect), with: .color(CalendarDayLook.weekendShade)) }
         }
-        drawInfo(day, info, in: rect, ink: ink, filled: filled, cell, cache: &cache)
+        drawInfo(DrawnDay(day: day, info: info, rect: rect, ink: ink, filled: filled, context: cell), cache: &cache)
 
         if info.gap {
             faded.stroke(cache.border.offsetBy(dx: origin.x, dy: origin.y), with: .color(.red),
@@ -454,91 +475,127 @@ private struct CalendarYearCanvas: View, Equatable {
         }
         // The selection, the fill's preview, drops and the focus: `CalendarYearMarks`, on top.
     }
+}
 
+// MARK: A day's details
+
+extension CalendarYearCanvas {
     /// The weekday letter (top left; with the weekdays aligned the day's number), the types' marks and
     /// the note's icon (in the middle, aside when the letter is there), a comment (a triangle top
     /// right), events (a dot bottom left; from two on their count in a capsule), a birthday (a cake
     /// bottom right): what has room.
-    private func drawInfo( // swiftlint:disable:this cyclomatic_complexity function_body_length function_parameter_count
-        _ day: Day, _ info: CalendarDayCell.Info, in rect: CGRect, ink: Color, filled: Bool,
-        _ context: GraphicsContext, cache: inout DrawCache
-    ) {
-        let types = info.types
-        // Aligned, the header has the weekdays: the cell says which day of the month it is.
-        let letter: String? = layout.aligned ? String(day.day) : !showWeekday ? nil
-            : CalendarText.weekdayLetters[(CalendarMath.weekday(day) - (Calendar.current.firstWeekday - 1) + 7) % 7]
+    private func drawInfo(_ drawn: DrawnDay, cache: inout DrawCache) {
+        let info = drawn.info
+        if let note = info.note, !note.comment.isEmpty { drawComment(drawn) }
+        let letter = letter(drawn.day)
         let note = info.note.flatMap { CalendarSymbol.drawable($0.icon) }
-        let marks = types.map { typeMarks[$0.id] }
-        if let note = info.note, !note.comment.isEmpty {
-            var triangle = Path()
-            triangle.move(to: CGPoint(x: rect.maxX - cornerSize, y: rect.minY))
-            triangle.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-            triangle.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + cornerSize))
-            triangle.closeSubpath()
-            context.fill(triangle, with: .color(filled ? ink.opacity(0.85) : .accentColor))
-        }
+        let marks = info.types.map { typeMarks[$0.id] }
         let marked = marks.contains { $0 != nil }
-        guard letter != nil || note != nil || marked || !info.events.isEmpty || !info.birthdays.isEmpty else { return }
-
-        let letterKeys = letter.map { self.letterKeys($0, ink: filled ? ink : .primary.opacity(0.65)) } ?? []
-        // The theme color; on a type's color the cell's ink, which reads on it.
-        let noteKey = note.map {
-            DrawCache.TextKey(icon: $0, size: iconSize, weight: .semibold, ink: filled ? ink : .accentColor, height: 1)
-        }
-        let typeKeys = marked ? zip(types, marks).map { type, mark in
-            mark.map { markKeys($0, ink: cache.color(type.color).ink, types: types.count) } ?? []
-        } : []
-        let countKeys = info.events.count > 1 ? self.countKeys(info.events.count) : []
-
-        let key = DrawCache.PlanKey(letter: letter, note: note, types: marked ? types.map(\.id) : [],
+        let key = DrawCache.PlanKey(letter: letter, note: note, types: marked ? info.types.map(\.id) : [],
                                     events: min(info.events.count, 10), birthday: !info.birthdays.isEmpty)
-        let plan: CalendarYearCellPlan
-        if let kept = cache.plans[key] {
-            plan = kept
-        } else {
-            var content = CalendarYearCellPlan.Content(events: !info.events.isEmpty, dot: dotSize * markZoom)
-            content.letter = letterKeys.map { cache.glyphs($0, in: context).size }
-            content.note = noteKey.map { cache.glyphs($0, in: context).size }
-            content.types = typeKeys.map { $0.map { cache.glyphs($0, in: context).size } }
-            content.count = countKeys.map { capsule(cache.glyphs($0, in: context).size) }
-            content.cake = info.birthdays.isEmpty ? [] : cakeKeys.map { cache.glyphs($0, in: context).size }
-            plan = CalendarYearCellPlan(size: cache.size, content: content)
-            cache.plans[key] = plan
-        }
+        guard letter != nil || note != nil || marked || key.events > 0 || key.birthday else { return }
 
-        func draw(_ key: DrawCache.TextKey, in frame: CGRect) {
-            context.draw(cache.glyphs(key, in: context).text, at: CGPoint(x: frame.midX, y: frame.midY))
+        let texts = texts(drawn, letter: letter, note: note, marks: marked ? marks : [], cache: &cache)
+        let plan = plan(key, texts, drawn.context, cache: &cache)
+        drawMarks(plan, texts.types, drawn, cache: &cache)
+        if let frame = plan.note, let note = texts.note {
+            draw(note, in: drawn.placed(frame), drawn.context, cache: &cache)
         }
-        func placed(_ frame: CGRect) -> CGRect { frame.offsetBy(dx: rect.minX, dy: rect.minY) }
+        if let letter = plan.letter {
+            draw(texts.letter[letter.version], in: drawn.placed(letter.frame), drawn.context, cache: &cache)
+        }
+        drawEvents(plan, texts.count, drawn, cache: &cache)
+        if let cake = plan.cake {
+            draw(cakeKeys[cake.version], in: drawn.placed(cake.frame), drawn.context, cache: &cache)
+        }
+    }
 
+    /// The weekday's letter, or aligned, where the header has the weekdays, which day of the month it is.
+    private func letter(_ day: Day) -> String? {
+        if layout.aligned { return String(day.day) }
+        guard showWeekday else { return nil }
+        return CalendarText.weekdayLetters[(CalendarMath.weekday(day) - (Calendar.current.firstWeekday - 1) + 7) % 7]
+    }
+
+    private func drawComment(_ drawn: DrawnDay) {
+        let rect = drawn.rect
+        var triangle = Path()
+        triangle.move(to: CGPoint(x: rect.maxX - cornerSize, y: rect.minY))
+        triangle.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        triangle.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + cornerSize))
+        triangle.closeSubpath()
+        drawn.context.fill(triangle, with: .color(drawn.filled ? drawn.ink.opacity(0.85) : .accentColor))
+    }
+
+    /// `marks`: the types', empty without any.
+    private func texts(_ drawn: DrawnDay, letter: String?, note: String?, marks: [CalendarTypeMark?],
+                       cache: inout DrawCache) -> DayTexts {
+        let types = drawn.info.types, events = drawn.info.events.count
+        // The theme color; on a type's color the cell's ink, which reads on it.
+        let noteInk: Color = drawn.filled ? drawn.ink : .accentColor
+        return DayTexts(
+            letter: letter.map { letterKeys($0, ink: drawn.filled ? drawn.ink : .primary.opacity(0.65)) } ?? [],
+            note: note.map {
+                DrawCache.TextKey(icon: $0, size: iconSize, weight: .semibold, ink: noteInk, height: 1)
+            },
+            types: zip(types, marks).map { type, mark in
+                mark.map { markKeys($0, ink: cache.color(type.color).ink, types: types.count) } ?? []
+            },
+            count: events > 1 ? countKeys(events) : []
+        )
+    }
+
+    /// Where the details go: days that show the same share it.
+    private func plan(_ key: DrawCache.PlanKey, _ texts: DayTexts, _ context: GraphicsContext,
+                      cache: inout DrawCache) -> CalendarYearCellPlan {
+        if let kept = cache.plans[key] { return kept }
+        var content = CalendarYearCellPlan.Content(events: key.events > 0, dot: dotSize * markZoom)
+        content.letter = texts.letter.map { cache.glyphs($0, in: context).size }
+        content.note = texts.note.map { cache.glyphs($0, in: context).size }
+        content.types = texts.types.map { $0.map { cache.glyphs($0, in: context).size } }
+        content.count = texts.count.map { capsule(cache.glyphs($0, in: context).size) }
+        content.cake = key.birthday ? cakeKeys.map { cache.glyphs($0, in: context).size } : []
+        let plan = CalendarYearCellPlan(size: cache.size, content: content)
+        cache.plans[key] = plan
+        return plan
+    }
+
+    private func draw(_ key: DrawCache.TextKey, in frame: CGRect, _ context: GraphicsContext, cache: inout DrawCache) {
+        context.draw(cache.glyphs(key, in: context).text, at: CGPoint(x: frame.midX, y: frame.midY))
+    }
+
+    private func drawMarks(_ plan: CalendarYearCellPlan, _ keys: [[DrawCache.TextKey]], _ drawn: DrawnDay,
+                           cache: inout DrawCache) {
         for (index, mark) in plan.types.enumerated() {
-            guard let mark, index < typeKeys.count else { continue }
-            let frame = placed(mark.frame)
+            guard let mark, index < keys.count else { continue }
+            let frame = drawn.placed(mark.frame)
             if plan.typesInRow {
                 // Over the bands: each on its own color, a hairline of the card's color around it.
                 let tile = frame.insetBy(dx: -1, dy: -1)
-                context.fill(Path(roundedRect: tile.insetBy(dx: -1, dy: -1), cornerRadius: 4),
-                             with: .color(.cardBackground))
-                context.fill(Path(roundedRect: tile, cornerRadius: 3),
-                             with: .color(cache.color(types[index].color).fill))
+                drawn.context.fill(Path(roundedRect: tile.insetBy(dx: -1, dy: -1), cornerRadius: 4),
+                                   with: .color(.cardBackground))
+                drawn.context.fill(Path(roundedRect: tile, cornerRadius: 3),
+                                   with: .color(cache.color(drawn.info.types[index].color).fill))
             }
-            draw(typeKeys[index][mark.version], in: frame)
+            draw(keys[index][mark.version], in: frame, drawn.context, cache: &cache)
         }
-        if let frame = plan.note, let noteKey { draw(noteKey, in: placed(frame)) }
-        if let letter = plan.letter { draw(letterKeys[letter.version], in: placed(letter.frame)) }
-        // The accent color with a hairline of the card's color around it, apart from the bands.
+    }
+
+    /// The accent color with a hairline of the card's color around it, apart from the bands.
+    private func drawEvents(_ plan: CalendarYearCellPlan, _ keys: [DrawCache.TextKey], _ drawn: DrawnDay,
+                            cache: inout DrawCache) {
+        let context = drawn.context
         if let count = plan.count {
-            let frame = placed(count.frame)
+            let frame = drawn.placed(count.frame)
             let radius = frame.height / 2
             context.fill(Path(roundedRect: frame.insetBy(dx: -1, dy: -1), cornerRadius: radius + 1),
                          with: .color(.cardBackground))
             context.fill(Path(roundedRect: frame, cornerRadius: radius), with: .color(.accentColor))
-            draw(countKeys[count.version], in: frame)
-        } else if let dot = plan.dot.map(placed) {
+            draw(keys[count.version], in: frame, context, cache: &cache)
+        } else if let dot = plan.dot.map(drawn.placed) {
             context.fill(Path(ellipseIn: dot.insetBy(dx: -1, dy: -1)), with: .color(.cardBackground))
             context.fill(Path(ellipseIn: dot), with: .color(.accentColor))
         }
-        if let cake = plan.cake { draw(cakeKeys[cake.version], in: placed(cake.frame)) }
     }
 }
 

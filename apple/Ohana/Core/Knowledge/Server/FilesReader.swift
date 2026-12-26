@@ -125,37 +125,63 @@ final class FilesReader {
         guard KnowledgeText.canRead(URL(filePath: "/" + item.name)) else {
             return try await byName(item, hash: hash, failed: nil, reason: .format, marks: marks)
         }
-        let known = kept.failed[item.id].flatMap { $0.hash == hash && $0.reader >= reader ? $0 : nil }
-        if known?.beforeConsent == true {
-            if await scans.wantsWithoutConsent() { return nil }
-        } else if let failed = known {
-            if failed.sent == true { return nil }
+        switch await afterEarlierTry(item, hash: hash, reader: reader) {
+        case .leave: return nil
+        case let .name(failed):
             return try await byName(item, hash: hash, failed: failed, reason: .failed, marks: marks)
+        case .read: break
         }
-        if let left = budget {
-            guard item.size <= left else { return nil }
-            budget = left - item.size
-        }
-        var failed = Kept.Failed(hash: hash, reader: reader)
+        guard takeFromBudget(item.size) else { return nil }
         do {
-            let capture = await scans.capture(for: item.name)
-            guard let text = try await text(of: item.id, name: item.name, hash: hash, capture: capture) else {
-                return try await byName(item, hash: hash, failed: failed, reason: .failed, marks: marks)
-            }
-            let complete = try await sender.send(text, for: item.id, hash: hash)
-            readSomething = true
-            failed.sent = true
-            if reader > 1, capture == .none, await scans.wantsWithoutConsent() { failed.beforeConsent = true }
-            // The pictures weren't taken as the family no longer allows them: offered again once it does.
-            let disallowed = complete ? false : await scans.capture(for: item.name, forced: true) == .none
-            // Pictures it doesn't want or won't get: it would ask for the same file again and again.
-            await remember((complete || disallowed) && failed.beforeConsent == nil ? nil : failed, for: item.id)
-            return nil
+            return try await readNow(item, hash: hash, reader: reader, marks: marks)
         } catch {
             // Deleted, trashed or changed meanwhile: not this file any more.
             if Self.endsRun(error) { throw error }
             return nil
         }
+    }
+
+    /// What an earlier try at the same file leaves to do.
+    private enum AfterEarlierTry {
+        case read
+        /// Nothing for now: its text or name is with the server.
+        case leave
+        /// It couldn't be read, and its name isn't with the server yet.
+        case name(Kept.Failed)
+    }
+
+    /// One read before the family allowed the pictures is read again once it does.
+    private func afterEarlierTry(_ item: FilesItem, hash: String, reader: Int) async -> AfterEarlierTry {
+        guard let failed = kept.failed[item.id], failed.hash == hash, failed.reader >= reader else { return .read }
+        if failed.beforeConsent == true { return await scans.wantsWithoutConsent() ? .leave : .read }
+        return failed.sent == true ? .leave : .name(failed)
+    }
+
+    /// False when the file is larger than what may still be downloaded.
+    private func takeFromBudget(_ size: Int64) -> Bool {
+        guard let left = budget else { return true }
+        guard size <= left else { return false }
+        budget = left - size
+        return true
+    }
+
+    /// Downloads and reads the file and sends its text, or its name when none comes out.
+    private func readNow(_ item: FilesItem, hash: String, reader: Int,
+                         marks: Bool) async throws -> KnowledgeIndexer.Unreadable? {
+        var failed = Kept.Failed(hash: hash, reader: reader)
+        let capture = await scans.capture(for: item.name)
+        guard let text = try await text(of: item.id, name: item.name, hash: hash, capture: capture) else {
+            return try await byName(item, hash: hash, failed: failed, reason: .failed, marks: marks)
+        }
+        let complete = try await sender.send(text, for: item.id, hash: hash)
+        readSomething = true
+        failed.sent = true
+        if reader > 1, capture == .none, await scans.wantsWithoutConsent() { failed.beforeConsent = true }
+        // The pictures weren't taken as the family no longer allows them: offered again once it does.
+        let disallowed = complete ? false : await scans.capture(for: item.name, forced: true) == .none
+        // Pictures it doesn't want or won't get: it would ask for the same file again and again.
+        await remember((complete || disallowed) && failed.beforeConsent == nil ? nil : failed, for: item.id)
+        return nil
     }
 
     /// A file this device can't read: not tried again while it is the same (`failed`), and its name,

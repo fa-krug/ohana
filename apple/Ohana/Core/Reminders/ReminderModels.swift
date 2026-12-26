@@ -19,6 +19,8 @@ enum RemindersAccess: Equatable {
     case restricted
 
     var isGranted: Bool { self == .granted }
+    /// Asked for, and not (fully) given.
+    var isRefused: Bool { self == .denied || self == .restricted || self == .writeOnly }
 }
 
 /// A Reminders list (an `EKCalendar` for reminders).

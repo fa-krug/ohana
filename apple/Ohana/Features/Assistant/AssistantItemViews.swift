@@ -395,9 +395,8 @@ struct AssistantRemindersCard: View {
             }
             .padding(.vertical, 2)
             if open || posting {
-                if open, refused || reminders.access == .denied || reminders.access == .restricted
-                    || reminders.access == .writeOnly {
-                    noAccess
+                if open, refused || reminders.access.isRefused {
+                    AssistantNoAccess(reminders: reminders).font(.caption)
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
@@ -433,25 +432,7 @@ struct AssistantRemindersCard: View {
         let currentList = open && op.op == "update" && reminders.access.isGranted
             ? op.id.flatMap { reminders.reminder($0)?.listID } : nil
         let line = AssistantReminderOpLine.make(op, currentListID: currentList)
-        return AssistantEditOpRow(icon: line.icon, text: line.text, detail: line.detail, destructive: line.destructive,
-                                  result: edit.answer?.results.flatMap { index < $0.count ? $0[index] : nil },
-                                  declined: edit.answer?.applied == false || edit.skipped)
-    }
-
-    private var noAccess: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(reminders.access == .restricted
-                  ? "Reminders aren’t allowed on this device."
-                  : "Ohana has no access to your reminders.",
-                  systemImage: "exclamationmark.triangle")
-                .labelStyle(.status(.orange))
-            if reminders.access != .restricted, let url = RemindersStore.settingsURL {
-                Link(destination: url) {
-                    Label("Open Settings", systemImage: "gear")
-                }
-            }
-        }
-        .font(.caption)
+        return AssistantEditOpRow(line, index: index, answer: edit.answer, skipped: edit.skipped)
     }
 
     private func apply() {
@@ -498,7 +479,7 @@ struct AssistantCalendarCard: View {
             .padding(.vertical, 2)
             if open {
                 if refused || !calendars.hasAccess {
-                    noAccess
+                    AssistantNoAccess(calendars: calendars).font(.caption)
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
@@ -528,25 +509,7 @@ struct AssistantCalendarCard: View {
         let currentCalendar = open && op.op == "update" && calendars.hasAccess
             ? op.id.flatMap { calendars.calendarID(of: DeviceEventRef($0)) } : nil
         let line = AssistantCalendarOpLine.make(op, currentCalendarID: currentCalendar)
-        return AssistantEditOpRow(icon: line.icon, text: line.text, detail: line.detail, destructive: line.destructive,
-                                  result: edit.answer?.results.flatMap { index < $0.count ? $0[index] : nil },
-                                  declined: edit.answer?.applied == false || edit.skipped)
-    }
-
-    private var noAccess: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(calendars.access == .restricted
-                  ? "Calendars aren’t allowed on this device."
-                  : "Ohana has no access to your calendars.",
-                  systemImage: "exclamationmark.triangle")
-                .labelStyle(.status(.orange))
-            if calendars.access != .restricted, let url = DeviceCalendarStore.settingsURL {
-                Link(destination: url) {
-                    Label("Open Settings", systemImage: "gear")
-                }
-            }
-        }
-        .font(.caption)
+        return AssistantEditOpRow(line, index: index, answer: edit.answer, skipped: edit.skipped)
     }
 
     private func apply() {
@@ -589,8 +552,7 @@ struct AssistantNotesCard: View {
                     let line = AssistantNoteOpLine.make(op)
                     VStack(alignment: .leading, spacing: 4) {
                         AssistantEditOpRow(icon: line.icon, text: line.text, detail: line.detail, destructive: false,
-                                           result: edit.answer?.results.flatMap { index < $0.count ? $0[index] : nil },
-                                           declined: declined)
+                                           index: index, answer: edit.answer, skipped: edit.skipped)
                         if let preview = line.preview {
                             AssistantNotePreview(preview: preview, expanded: expanded.contains(index)) {
                                 if expanded.remove(index) == nil { expanded.insert(index) }
@@ -688,6 +650,40 @@ struct AssistantNotePreview: View {
     }
 }
 
+/// Why a card can't change the device's Reminders or calendars: Ohana has no access, with the way to
+/// the Settings, or the device doesn't allow it at all.
+struct AssistantNoAccess: View {
+    let text: LocalizedStringKey
+    /// nil: nothing to change there.
+    let settings: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(text, systemImage: "exclamationmark.triangle")
+                .labelStyle(.status(.orange))
+            if let settings {
+                Link(destination: settings) {
+                    Label("Open Settings", systemImage: "gear")
+                }
+            }
+        }
+    }
+}
+
+extension AssistantNoAccess {
+    init(reminders: RemindersStore) {
+        let restricted = reminders.access == .restricted
+        text = restricted ? "Reminders aren’t allowed on this device." : "Ohana has no access to your reminders."
+        settings = restricted ? nil : RemindersStore.settingsURL
+    }
+
+    init(calendars: DeviceCalendarStore) {
+        let restricted = calendars.access == .restricted
+        text = restricted ? "Calendars aren’t allowed on this device." : "Ohana has no access to your calendars."
+        settings = restricted ? nil : DeviceCalendarStore.settingsURL
+    }
+}
+
 /// One op of a Reminders or calendar edit: its icon, what it does and a fainter detail, and once
 /// answered how it went (the error below it when it failed); faded when the edit wasn't applied.
 struct AssistantEditOpRow: View {
@@ -695,8 +691,13 @@ struct AssistantEditOpRow: View {
     let text: String
     let detail: String?
     let destructive: Bool
-    let result: AssistantReminderResult?
-    let declined: Bool
+    /// Which of the edit's ops it is, and the edit's answer.
+    let index: Int
+    let answer: AssistantRemindersEdit.Answer?
+    let skipped: Bool
+
+    private var result: AssistantReminderResult? { answer?.result(of: index) }
+    private var declined: Bool { answer?.applied == false || skipped }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -734,6 +735,24 @@ struct AssistantEditOpRow: View {
         .font(.callout)
         .opacity(declined || result?.isDeclined == true ? 0.6 : 1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// What the row of a Reminders or calendar edit's op says.
+protocol AssistantEditOpLine {
+    var icon: String { get }
+    var text: String { get }
+    var detail: String? { get }
+    var destructive: Bool { get }
+}
+
+extension AssistantReminderOpLine: AssistantEditOpLine {}
+extension AssistantCalendarOpLine: AssistantEditOpLine {}
+
+extension AssistantEditOpRow {
+    init(_ line: some AssistantEditOpLine, index: Int, answer: AssistantRemindersEdit.Answer?, skipped: Bool) {
+        self.init(icon: line.icon, text: line.text, detail: line.detail, destructive: line.destructive,
+                  index: index, answer: answer, skipped: skipped)
     }
 }
 
@@ -777,7 +796,7 @@ struct AssistantSuggestionsCard: View {
                 ForEach(Array(edit.ops.enumerated()), id: \.offset) { index, op in
                     AssistantSuggestionRow(
                         line: AssistantSuggestionLine.make(op), picked: picks.contains(index), open: open || posting,
-                        enabled: active, result: edit.answer?.results.flatMap { index < $0.count ? $0[index] : nil },
+                        enabled: active, result: edit.answer?.result(of: index),
                         declined: edit.answer?.applied == false || edit.skipped
                     ) {
                         store.togglePick(edit, index)
@@ -785,9 +804,8 @@ struct AssistantSuggestionsCard: View {
                 }
             }
             if open || posting {
-                if open, edit.needsReminders(picks), refused || reminders.access == .denied
-                    || reminders.access == .restricted || reminders.access == .writeOnly {
-                    noAccess
+                if open, edit.needsReminders(picks), refused || reminders.access.isRefused {
+                    AssistantNoAccess(reminders: reminders).font(.caption)
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
@@ -818,22 +836,6 @@ struct AssistantSuggestionsCard: View {
         .contentCard(cornerRadius: 18, padding: 12)
         .task(id: reminders.revision) { reminders.refreshAccess() }
         .onChange(of: picks) { refused = false }
-    }
-
-    private var noAccess: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(reminders.access == .restricted
-                  ? "Reminders aren’t allowed on this device."
-                  : "Ohana has no access to your reminders.",
-                  systemImage: "exclamationmark.triangle")
-                .labelStyle(.status(.orange))
-            if reminders.access != .restricted, let url = RemindersStore.settingsURL {
-                Link(destination: url) {
-                    Label("Open Settings", systemImage: "gear")
-                }
-            }
-        }
-        .font(.caption)
     }
 
     private func add(_ picks: Set<Int>) {
@@ -901,29 +903,11 @@ struct AssistantSuggestionRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
                 }
-                if let result, result.failed {
-                    Text(verbatim: result.error ?? "")
-                        .font(.caption)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                AssistantPickError(result: result)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let result {
-                if result.ok {
-                    Image(systemName: "checkmark")
-                        .font(.caption.bold())
-                        .foregroundStyle(.green)
-                        .accessibilityLabel(Text("Added"))
-                } else if result.failed {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.caption.bold())
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel(Text("Failed"))
-                } else {
-                    Text("Not added")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                AssistantPickResult(result: result, done: "Added", leftOut: "Not added")
             }
         }
         .font(.callout)
@@ -933,6 +917,45 @@ struct AssistantSuggestionRow: View {
         .contentShape(.rect)
         .opacity(faded ? 0.6 : 1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Why an op the user picked failed, under its text.
+struct AssistantPickError: View {
+    let result: AssistantReminderResult?
+
+    var body: some View {
+        if let result, result.failed {
+            Text(verbatim: result.error ?? "")
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// How an op the user could pick went, at the end of its row: done, failed, or left out (nothing
+/// without a text for it).
+struct AssistantPickResult: View {
+    let result: AssistantReminderResult
+    let done: LocalizedStringKey
+    var leftOut: LocalizedStringKey?
+
+    var body: some View {
+        if result.ok {
+            Image(systemName: "checkmark")
+                .font(.caption.bold())
+                .foregroundStyle(.green)
+                .accessibilityLabel(Text(done))
+        } else if result.failed {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.caption.bold())
+                .foregroundStyle(.orange)
+                .accessibilityLabel(Text("Failed"))
+        } else if let leftOut {
+            Text(leftOut)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

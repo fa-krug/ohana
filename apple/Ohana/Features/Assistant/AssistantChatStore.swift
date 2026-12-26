@@ -772,18 +772,7 @@ final class AssistantChatStore {
         var answered = open.edit
         answered.answer = answer
         current?.items[open.index] = .reminders(answered)
-        let here = context()
-        let page = current?.page ?? here.page
-        Task {
-            // After the change: what the assistant reads next is how the Reminders are now.
-            let reminders = await remindersContext()
-            let calendar = await calendarContext()
-            post(chatID, "reminders", body: Self.remindersAnswer(
-                id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
-                today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
-                knowledgeFolder: knowledgeFolder()
-            ), agreement: agreement)
-        }
+        postEditAnswer(chatID, "reminders", id: open.edit.id, answer: answer, agreement: agreement)
     }
 
     /// The body of POST /ai/chats/{id}/reminders.
@@ -830,17 +819,12 @@ final class AssistantChatStore {
         var answered = open.edit
         answered.answer = answer
         current?.items[open.index] = .calendar(answered)
-        let here = context()
-        let page = current?.page ?? here.page
-        Task {
-            // After the change: what the assistant reads next is how the calendars are now.
-            let reminders = await remindersContext()
-            let calendar = await calendarContext()
-            post(chatID, "calendar", body: Self.calendarAnswer(
-                id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
-                today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
-                knowledgeFolder: knowledgeFolder()
-            ), agreement: agreement)
+        postAnswer(chatID, "calendar", agreement: agreement) { sent in
+            Self.calendarAnswer(
+                id: open.edit.id, answer: answer, page: sent.page, year: sent.year, lang: sent.lang,
+                today: sent.today, reminders: sent.reminders, appleCalendar: sent.appleCalendar,
+                knowledgeFolder: sent.knowledgeFolder
+            )
         }
     }
 
@@ -900,17 +884,7 @@ final class AssistantChatStore {
             answered.answer = answer
             current?.items[open.index] = .notes(answered)
         }
-        let here = context()
-        let page = current?.page ?? here.page
-        Task {
-            let reminders = await remindersContext()
-            let calendar = await calendarContext()
-            post(chatID, "notes", body: Self.remindersAnswer(
-                id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
-                today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
-                knowledgeFolder: knowledgeFolder()
-            ), agreement: agreement)
-        }
+        postEditAnswer(chatID, "notes", id: open.edit.id, answer: answer, agreement: agreement)
     }
 
     // MARK: Pages
@@ -1007,14 +981,10 @@ final class AssistantChatStore {
             answered.answer = answer
             current?.items[open.index] = .pages(answered)
         }
-        let here = context()
-        let page = current?.page ?? here.page
-        Task {
-            let reminders = await remindersContext()
-            let calendar = await calendarContext()
+        postAnswer(chatID, "pages", agreement: agreement) { sent in
             var body = AssistantPagesAnswerInput(
-                id: open.request.id, page: page, year: here.year, lang: language, today: AssistantDates.day(),
-                reminders: reminders, appleCalendar: calendar, knowledgeFolder: knowledgeFolder()
+                id: open.request.id, page: sent.page, year: sent.year, lang: sent.lang, today: sent.today,
+                reminders: sent.reminders, appleCalendar: sent.appleCalendar, knowledgeFolder: sent.knowledgeFolder
             )
             switch answer {
             case let .sent(pages):
@@ -1025,7 +995,7 @@ final class AssistantChatStore {
             case let .failed(message):
                 body.error = message
             }
-            post(chatID, "pages", body: body, agreement: agreement)
+            return body
         }
     }
 
@@ -1118,18 +1088,7 @@ final class AssistantChatStore {
             current?.items[open.index] = .suggestions(answered)
         }
         suggestionPicks[open.edit.id] = nil
-        let here = context()
-        let page = current?.page ?? here.page
-        Task {
-            // After the change: what the assistant reads next is how the Reminders are now.
-            let reminders = await remindersContext()
-            let calendar = await calendarContext()
-            post(chatID, "suggestions", body: Self.remindersAnswer(
-                id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
-                today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
-                knowledgeFolder: knowledgeFolder()
-            ), agreement: agreement)
-        }
+        postEditAnswer(chatID, "suggestions", id: open.edit.id, answer: answer, agreement: agreement)
     }
 
     // MARK: Memories
@@ -1211,16 +1170,43 @@ final class AssistantChatStore {
         memoryPicks[open.edit.id] = nil
         memoryTexts[open.edit.id] = nil
         memoryResults[open.edit.id] = nil
+        postEditAnswer(chatID, "memories", id: open.edit.id, answer: answer, agreement: agreement)
+    }
+
+    /// What goes with every answer: the page it was given on, and the device as it is when it's sent.
+    private struct AnswerContext {
+        let page: String
+        let year: Int
+        let lang: String
+        let today: String
+        let reminders: AssistantRemindersContext?
+        let appleCalendar: AssistantCalendarContext?
+        let knowledgeFolder: String?
+    }
+
+    /// Posts the answer to an applied or declined edit (`remindersAnswer`).
+    private func postEditAnswer(_ chatID: String, _ route: String, id: String, answer: AssistantRemindersEdit.Answer,
+                                agreement: AIAgreement) {
+        postAnswer(chatID, route, agreement: agreement) {
+            Self.remindersAnswer(
+                id: id, answer: answer, page: $0.page, year: $0.year, lang: $0.lang, today: $0.today,
+                reminders: $0.reminders, appleCalendar: $0.appleCalendar, knowledgeFolder: $0.knowledgeFolder
+            )
+        }
+    }
+
+    /// Posts what `body` makes of the answer's context. The Reminders and calendars are read after the
+    /// change: what the assistant reads next is how they are now.
+    private func postAnswer<Body: Encodable>(_ chatID: String, _ route: String, agreement: AIAgreement,
+                                             body: @escaping (AnswerContext) -> Body) {
         let here = context()
         let page = current?.page ?? here.page
         Task {
             let reminders = await remindersContext()
             let calendar = await calendarContext()
-            post(chatID, "memories", body: Self.remindersAnswer(
-                id: open.edit.id, answer: answer, page: page, year: here.year, lang: language,
-                today: AssistantDates.day(), reminders: reminders, appleCalendar: calendar,
-                knowledgeFolder: knowledgeFolder()
-            ), agreement: agreement)
+            let sent = AnswerContext(page: page, year: here.year, lang: language, today: AssistantDates.day(),
+                                     reminders: reminders, appleCalendar: calendar, knowledgeFolder: knowledgeFolder())
+            post(chatID, route, body: body(sent), agreement: agreement)
         }
     }
 

@@ -93,16 +93,37 @@ nonisolated struct CalendarYearCellPlan: Equatable {
     /// hardly any beside it.
     private static let overlap = CGSize(width: 0.5, height: 2)
 
-    // swiftlint:disable:next cyclomatic_complexity function_body_length - one placement after the other
     init(size: CGSize, content: Content) {
-        let cell = CGRect(origin: .zero, size: size)
-        var taken: [CGRect] = []
-        func fits(_ frame: CGRect, _ others: [CGRect]) -> Bool {
-            cell.insetBy(dx: -0.5, dy: -0.5).contains(frame) && !others.contains { Self.meet($0, frame) }
-        }
+        var room = Room(cell: CGRect(origin: .zero, size: size))
         let letters = content.letter.map { CGRect(origin: CGPoint(x: Self.inset, y: Self.inset), size: $0) }
-        // What the marks and the icon keep clear of, if they can: the letter at its smallest.
-        let wish = letters.last(where: { fits($0, []) }).map { [$0] } ?? []
+        room.wish = letters.last { room.fits($0) }
+        placeTypes(content.types, in: &room)
+        if let size = content.note, let frame = room.place(size, in: room.cell) {
+            note = frame
+            room.taken.append(frame)
+        }
+        if let version = letters.firstIndex(where: { room.fits($0) }) {
+            letter = Placed(version: version, frame: letters[version])
+            room.taken.append(letters[version])
+        }
+        if content.events { placeEvents(content, in: &room) }
+        cake = Self.first(content.cake) { mark in
+            let frame = CGRect(x: size.width - 1 - mark.width, y: size.height - mark.height,
+                               width: mark.width, height: mark.height)
+            return room.fits(frame) ? frame : nil
+        }
+    }
+
+    /// The cell while its details are placed.
+    private struct Room {
+        let cell: CGRect
+        var taken: [CGRect] = []
+        /// What the marks and the icon keep clear of, if they can: the letter at its smallest.
+        var wish: CGRect?
+
+        func fits(_ frame: CGRect) -> Bool {
+            cell.insetBy(dx: -0.5, dy: -0.5).contains(frame) && !taken.contains { meet($0, frame) }
+        }
 
         /// The first place that leaves the letter alone, else the first free one.
         func place(_ size: CGSize, in area: CGRect) -> CGRect? {
@@ -112,62 +133,58 @@ nonisolated struct CalendarYearCellPlan: Equatable {
             let places = [center, center.moved(left: trailing),
                           center.moved(left: trailing, top: area.maxY - 1 - size.height),
                           center.moved(left: trailing, top: area.minY + 1)]
-            return places.first { fits($0, taken + wish) } ?? places.first { fits($0, taken) }
+            let free = places.filter(fits)
+            guard let wish else { return free.first }
+            return free.first { !meet(wish, $0) } ?? free.first
         }
+    }
 
-        if !content.types.isEmpty {
-            let bands = CGFloat(content.types.count)
-            let band = (size.height - (bands - 1)) / bands
-            if content.types.allSatisfy({ ($0.last?.height ?? 0) <= band }) {
-                for (index, versions) in content.types.enumerated() {
-                    let area = CGRect(x: 0, y: CGFloat(index) * (band + 1), width: size.width, height: band)
-                    let placed = Self.first(versions) { place($0, in: area) }
-                    types.append(placed)
-                    if let placed { taken.append(placed.frame) }
-                }
-            } else {
-                // Thin bands: the marks without their initials side by side, as many as fit.
-                typesInRow = true
-                let sizes = content.types.map { $0.last ?? .zero }
-                var shown = 0, width: CGFloat = 0
-                for mark in sizes where shown == types.count {
-                    let next = width + (shown > 0 ? 2 : 0) + mark.width
-                    if next <= size.width { width = next; shown += 1 }
-                    types.append(nil)
-                }
-                var left = (size.width - width) / 2
-                for index in 0..<shown {
-                    let mark = sizes[index]
-                    let frame = CGRect(x: left, y: (size.height - mark.height) / 2,
-                                       width: mark.width, height: mark.height)
-                    types[index] = Placed(version: content.types[index].count - 1, frame: frame)
-                    taken.append(frame)
-                    left = frame.maxX + 2
-                }
-                types += Array(repeating: nil, count: content.types.count - types.count)
-            }
+    /// The types' marks, each on its band; in a row over the bands when those are too thin.
+    private mutating func placeTypes(_ marks: [[CGSize]], in room: inout Room) {
+        guard !marks.isEmpty else { return }
+        let bands = CGFloat(marks.count)
+        let band = (room.cell.size.height - (bands - 1)) / bands
+        guard marks.allSatisfy({ ($0.last?.height ?? 0) <= band }) else { return placeTypesInRow(marks, in: &room) }
+        for (index, versions) in marks.enumerated() {
+            let area = CGRect(x: 0, y: CGFloat(index) * (band + 1), width: room.cell.size.width, height: band)
+            let placed = Self.first(versions) { room.place($0, in: area) }
+            types.append(placed)
+            if let placed { room.taken.append(placed.frame) }
         }
-        if let size = content.note, let frame = place(size, in: cell) {
-            note = frame
-            taken.append(frame)
+    }
+
+    /// Thin bands: the marks without their initials side by side, as many as fit.
+    private mutating func placeTypesInRow(_ marks: [[CGSize]], in room: inout Room) {
+        typesInRow = true
+        types = Array(repeating: nil, count: marks.count)
+        let sizes = marks.map { $0.last ?? .zero }
+        var shown = 0, width: CGFloat = 0
+        for mark in sizes {
+            let next = width + (shown > 0 ? 2 : 0) + mark.width
+            guard next <= room.cell.size.width else { break }
+            width = next
+            shown += 1
         }
-        if let version = letters.firstIndex(where: { fits($0, taken) }) {
-            letter = Placed(version: version, frame: letters[version])
-            taken.append(letters[version])
-        }
-        if content.events {
-            func bottom(_ mark: CGSize) -> CGRect {
-                CGRect(x: Self.inset, y: size.height - Self.inset - mark.height, width: mark.width, height: mark.height)
-            }
-            count = Self.first(content.count) { mark in fits(bottom(mark), taken) ? bottom(mark) : nil }
-            if count == nil { dot = bottom(CGSize(width: content.dot, height: content.dot)) }
-            if let frame = count?.frame ?? dot { taken.append(frame) }
-        }
-        cake = Self.first(content.cake) { mark in
-            let frame = CGRect(x: size.width - 1 - mark.width, y: size.height - mark.height,
+        var left = (room.cell.size.width - width) / 2
+        for index in 0..<shown {
+            let mark = sizes[index]
+            let frame = CGRect(x: left, y: (room.cell.size.height - mark.height) / 2,
                                width: mark.width, height: mark.height)
-            return fits(frame, taken) ? frame : nil
+            types[index] = Placed(version: marks[index].count - 1, frame: frame)
+            room.taken.append(frame)
+            left = frame.maxX + 2
         }
+    }
+
+    /// The events' count, else their dot, bottom left.
+    private mutating func placeEvents(_ content: Content, in room: inout Room) {
+        let height = room.cell.size.height
+        func bottom(_ mark: CGSize) -> CGRect {
+            CGRect(x: Self.inset, y: height - Self.inset - mark.height, width: mark.width, height: mark.height)
+        }
+        count = Self.first(content.count) { mark in room.fits(bottom(mark)) ? bottom(mark) : nil }
+        if count == nil { dot = bottom(CGSize(width: content.dot, height: content.dot)) }
+        if let frame = count?.frame ?? dot { room.taken.append(frame) }
     }
 
     /// Whether two details would lie over each other.

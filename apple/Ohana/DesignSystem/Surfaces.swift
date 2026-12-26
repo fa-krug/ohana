@@ -150,12 +150,23 @@ struct TintedIcon: View {
     }
 
     var body: some View {
+        RoundIcon(systemImage: systemImage, size: size, fill: BadgeFill(tint))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A white symbol on a filled circle of `size` points.
+struct RoundIcon<Fill: ShapeStyle>: View {
+    let systemImage: String
+    let size: CGFloat
+    let fill: Fill
+
+    var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: size * 0.45, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(BadgeFill(tint), in: .circle)
-            .accessibilityHidden(true)
+            .background(fill, in: .circle)
     }
 }
 

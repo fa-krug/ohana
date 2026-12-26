@@ -100,22 +100,9 @@ nonisolated final class ConsentStubProtocol: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url, let server = Self.lock.withLock({ Self.servers[url.host() ?? ""] }) else { return }
-        var body = request.httpBody ?? Data()
-        if let stream = request.httpBodyStream {
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 65_536)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                body.append(buffer, count: count)
-            }
-        }
-        let (status, data) = server.respond(request.httpMethod ?? "GET", url.path(percentEncoded: false), body)
-        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
+        let (status, data) = server.respond(request.httpMethod ?? "GET", url.path(percentEncoded: false),
+                                            request.sentBody)
+        answer(url, status, data)
     }
 
     override func stopLoading() {}
