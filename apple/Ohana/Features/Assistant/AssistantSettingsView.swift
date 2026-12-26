@@ -92,7 +92,6 @@ private struct AssistantSettingsForm: View {
     @State private var images = AssistantImageModel()
     /// Tokens as typed; "" finds the window out.
     @State private var contextWindow = ""
-    @State private var models: [String]?
     @State private var searchProvider = "none"
     @State private var searchKey = ""
     @State private var busy: Busy?
@@ -103,7 +102,7 @@ private struct AssistantSettingsForm: View {
     @State private var showAdvanced = false
     @State private var confirmRemoveKey = false
 
-    private enum Busy { case save, models, test }
+    private enum Busy { case save, test }
 
     private var dirty: Bool {
         baseUrl != (settings.baseUrl ?? "")
@@ -201,7 +200,6 @@ private struct AssistantSettingsForm: View {
                 }
                 Text("Other (OpenAI-compatible)").tag(AssistantProviders.other)
             }
-            .onChange(of: baseUrl) { models = nil }
             // A saved key shows as its last characters in the field; typing replaces it.
             HStack {
                 SecureField("API key", text: $apiKey,
@@ -211,39 +209,7 @@ private struct AssistantSettingsForm: View {
                         .disabled(busy != nil)
                 }
             }
-            HStack {
-                if let models, !models.isEmpty {
-                    Picker("Model", selection: $model) {
-                        if model.isEmpty { Text("Pick a model").tag("") }
-                        ForEach(Self.unique([model] + models).filter { !$0.isEmpty }, id: \.self) { m in
-                            Text(verbatim: m).tag(m)
-                        }
-                    }
-                } else {
-                    TextField("Model", text: $model, prompt: Text(verbatim: "gpt-4.1-mini"))
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                }
-                Button {
-                    Task { await loadModels() }
-                } label: {
-                    if busy == .models {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Label("Load models", systemImage: "arrow.clockwise")
-                    }
-                }
-                #if os(iOS)
-                // Just the icon: the label wraps next to the model on an iPhone.
-                .labelStyle(.iconOnly)
-                #endif
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help("Load models")
-                .disabled(baseUrl.isEmpty || busy != nil)
-            }
+            AssistantModelRow(model: $model, url: baseUrl, key: apiKey)
             Button {
                 Task { await runTest() }
             } label: {
@@ -263,7 +229,10 @@ private struct AssistantSettingsForm: View {
         } header: {
             Text("AI model")
         } footer: {
-            Text("Pick the AI service you have an account with and paste its key (stored encrypted, never shown again). Load the models from the API or type one; it needs to support tool calls. Everyone in the family uses this setup.")
+            Text("""
+            Pick the AI service you have an account with and paste its key (stored encrypted, never shown again). \
+            The model needs to support tool calls. Everyone in the family uses this setup.
+            """)
         }
     }
 
@@ -409,23 +378,6 @@ private struct AssistantSettingsForm: View {
         }
     }
 
-    private func loadModels() async {
-        busy = .models
-        defer { busy = nil }
-        struct Body: Encodable { let baseUrl: String; let apiKey: String? }
-        do {
-            let result = try await family.api.send(
-                .post, "/ai/models", body: Body(baseUrl: baseUrl, apiKey: apiKey.isEmpty ? nil : apiKey),
-                as: AssistantModelList.self
-            )
-            models = result.models
-            if model.isEmpty, let first = result.models.first { model = first }
-            if result.models.isEmpty { ErrorBanner.shared.show(String(localized: "The API returned no models")) }
-        } catch {
-            ErrorBanner.shared.show(error)
-        }
-    }
-
     private func runTest() async {
         busy = .test
         test = nil
@@ -437,11 +389,6 @@ private struct AssistantSettingsForm: View {
         } catch {
             withAnimation(Motion.change) { test = (false, error.localizedDescription) }
         }
-    }
-
-    static func unique(_ list: [String]) -> [String] {
-        var seen = Set<String>()
-        return list.filter { seen.insert($0).inserted }
     }
 }
 

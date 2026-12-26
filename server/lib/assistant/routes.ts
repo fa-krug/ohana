@@ -386,14 +386,16 @@ function searchOf(row: AiSettingsRow, env: AiEnv): Search | null {
     : null;
 }
 
-/** POST /ai/models {baseUrl?, apiKey?, images?}: the endpoint's models (the form can ask before
- *  saving); with `images: true` the image model's endpoint and key are the stored ones. */
+/** POST /ai/models {baseUrl?, apiKey?, images?}: the endpoint's models and their names (the form
+ *  can ask before saving); with `images: true` those of the image model's endpoint, asked with its
+ *  stored key, only those that make pictures where the endpoint says (`imagesOnly`). */
 async function models({ req, load }: Ctx, env: AiEnv) {
   const { family } = await load("edit");
   const body = await readBody(req);
   const row = await loadRow(env.store, family.id);
-  const p = await (body.images === true ? imageProvider(row, env, body) : provider(row, env, body));
-  return json({ models: await listModels(p, env.modelNet) });
+  const images = body.images === true;
+  const p = await (images ? imageProvider(row, env, body) : provider(row, env, body));
+  return json(await listModels(p, env.modelNet, images));
 }
 
 /** POST /ai/test: one short completion with the saved settings. */

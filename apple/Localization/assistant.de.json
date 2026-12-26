@@ -76,7 +76,6 @@
   "Just a moment, the chat is starting.": "Einen Moment, der Chat startet gerade.",
   "Lets the assistant search the web (e.g. for school holidays). Without it, it can still read pages you link.": "Damit kann der Assistent im Web suchen (z. B. nach Schulferien). Ohne kann er trotzdem Seiten lesen, die du verlinkst.",
   "Listening…": "Hört zu…",
-  "Load models": "Modelle laden",
   "Loading the chat": "Der Chat wird geladen",
   "Looking through the recipes": "Sieht die Rezepte durch",
   "Looking up specialities": "Sucht Fachrichtungen",
@@ -255,7 +254,7 @@
   "For editors; most changes can be undone. Viewers’ chats only read.": "Für Bearbeiter; die meisten Änderungen lassen sich rückgängig machen. Chats von Betrachtern lesen nur.",
   "Instructions for other AI agents": "Anleitung für andere KI-Agenten",
   "Messages and what the assistant reads go to the AI API above.": "Nachrichten und was der Assistent liest, gehen an die KI-API oben.",
-  "Pick the AI service you have an account with and paste its key (stored encrypted, never shown again). Load the models from the API or type one; it needs to support tool calls. Everyone in the family uses this setup.": "Wähle den KI-Dienst, bei dem du ein Konto hast, und füge seinen Schlüssel ein (verschlüsselt gespeichert, nie wieder angezeigt). Lade die Modelle von der API oder gib eins ein; es muss Tool-Aufrufe unterstützen. Alle in der Familie nutzen diese Einrichtung.",
+  "Pick the AI service you have an account with and paste its key (stored encrypted, never shown again). The model needs to support tool calls. Everyone in the family uses this setup.": "Wähle den KI-Dienst, bei dem du ein Konto hast, und füge seinen Schlüssel ein (verschlüsselt gespeichert, nie wieder angezeigt). Das Modell muss Tool-Aufrufe unterstützen. Alle in der Familie nutzen diese Einrichtung.",
   "Select Text": "Text auswählen",
   "Used %lld tools": "%lld Tools verwendet",
   "Shows each tool": "Zeigt jedes Tool",
@@ -326,5 +325,9 @@
   "Same as the assistant": "Wie der Assistent",
   "Images": "Bilder",
   "No images": "Keine Bilder",
+  "Search models": "Modelle suchen",
+  "No models found": "Keine Modelle gefunden",
+  "Use “%@”": "„%@“ verwenden",
+  "For a model that isn’t listed: its ID, exactly as the provider writes it.": "Für ein Modell, das nicht aufgeführt ist: seine ID, genau wie der Anbieter sie schreibt.",
   "Creates images with AI, such as photos of your recipes. Without a model there are none.": "Erstellt Bilder mit KI, zum Beispiel Fotos deiner Rezepte. Ohne Modell gibt es keine."
 }

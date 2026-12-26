@@ -57,7 +57,6 @@ struct AssistantSettingsPatch: Encodable {
     var chatLimit: Int?
 }
 
-nonisolated struct AssistantModelList: OffMainDecodable { let models: [String] }
 nonisolated struct AssistantTestResult: OffMainDecodable { let ok: Bool; let model: String; let reply: String }
 
 // MARK: Chats
