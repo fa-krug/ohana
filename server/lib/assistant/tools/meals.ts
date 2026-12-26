@@ -82,7 +82,7 @@ function resolveTags(db: Db, familyId: string, refs: unknown, lang: string): Rec
 }
 
 /** A recipe of the family by id or title (exact, else the best fuzzy match). */
-function findRecipe(db: Db, familyId: string, ref: unknown): RecipeDetail {
+export function findRecipe(db: Db, familyId: string, ref: unknown): RecipeDetail {
   const r = str(ref);
   if (!r) throw new HttpError(400, "recipe is required (its id or title)");
   const byId = getRecipe(db, familyId, r);

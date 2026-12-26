@@ -24,6 +24,7 @@
 //   POST   {chat}/pages    the pages sent (or declined, or why none could be); streams like events
 //   POST   {chat}/stop     stops the running turn
 //   POST   {chat}/undone   a change of the chat was undone (the model hears it next time)
+//   POST   {chat}/photo    {undo}: puts back the photo a set_photo call replaced (its undo step)
 //   POST   {chat}/page     moves the chat to another page
 //   POST   import          a chat kept elsewhere (family-planner's device chats)
 //
@@ -69,6 +70,7 @@ import { DOCUMENTS_NOT_ALLOWED, documentsAllowed } from "@/lib/knowledge/consent
 import { MAX_PATH_LENGTH } from "@/lib/knowledge/input";
 import { withoutMarkers } from "./sources";
 import { deleteChatFiles, PAGES_HEAD, pageFileExists, pageFilePath, pagePart, writePageFile } from "./page-images";
+import { undoPhoto } from "./chat-photos";
 import { pagesText } from "./tools/knowledge-pages";
 import { readJpeg } from "@/lib/knowledge/scans";
 import { chatLimitOf, trimChats } from "./retention";
@@ -144,6 +146,8 @@ export function handleChats(
       return r.stop(id);
     case "POST :id/undone":
       return r.undone(id);
+    case "POST :id/photo":
+      return r.undoPhoto(id);
     case "POST :id/page":
       return r.move(id);
   }
@@ -590,6 +594,18 @@ class ChatRoutes {
     if (item.undone) return json({ ok: true });
     await store.putChatItems(id, [{ seq: row.seq, item: { ...item, undone: true } }]);
     await store.updateChat(id, { notes: [...chat.notes, item.summary] });
+    return json({ ok: true });
+  }
+
+  /** POST /ai/chats/{id}/photo {undo}: the photo as it was before the set_photo call that kept
+   *  `undo` (editors). 409 once another photo took its place. */
+  async undoPhoto(id: string) {
+    await this.ctx.load("edit");
+    const { family, user } = await this.ownChat(id);
+    const body = await readBody(this.ctx.req);
+    if (typeof body.undo !== "string") throw new HttpError(400, "undo is required");
+    const at = { db: this.ctx.db, familyId: family.id, chatId: id, userId: user.id };
+    undoPhoto(at, body.undo, this.ctx.now, !!this.ctx.scopedTo);
     return json({ ok: true });
   }
 

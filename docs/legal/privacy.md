@@ -329,6 +329,14 @@ server keeps the request (address, text, your language) until the recipe is save
 deletes it, sends you a notification, and keeps a failed import for at most 7 days so you can try
 it again or remove it.
 
+### Photos set by the assistant
+
+When you ask the assistant to use a picture from the web, your server loads the page or the picture
+itself, so that website sees your server's address and no data of your family. The picture, and
+the photo it replaced (so you can undo it), are kept on your server with the chat and deleted with
+it, at the latest after 30 days. The assistant doesn't send your family's photos to the AI provider; a picture you
+attach to a chat goes there with your message, as any attachment.
+
 ### Your family's documents
 
 If your server keeps files (current servers with the knowledge base turned on do), your family's

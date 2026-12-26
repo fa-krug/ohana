@@ -503,6 +503,7 @@ export async function prepareTurn(
       net: env.net,
       search,
       signal,
+      chatId: chat.id,
       userId: chat.user_id,
       today: context.today,
       lookups: env.lookups,

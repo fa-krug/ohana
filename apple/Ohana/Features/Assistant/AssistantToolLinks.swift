@@ -19,6 +19,9 @@ enum AssistantToolLinks {
         switch tool.name {
         case "save_recipe", "get_recipe":
             if let id = field("id") { return .recipe(id: id) }
+        case "set_photo":
+            if text(a["of"]) == "recipe", let id = field("id") { return .recipe(id: id) }
+            return nil
         case "add_event":
             if let day = Day(field("date") ?? text(a["date"]) ?? "") { return .calendarDay(day) }
         case "change_entries", "set_notes":

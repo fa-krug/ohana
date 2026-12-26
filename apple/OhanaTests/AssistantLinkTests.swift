@@ -24,6 +24,22 @@ struct AssistantToolLinkTests {
         #expect(route(tool("save_recipe", result: #"{"error":"x"}"#, status: "error")) == nil)
     }
 
+    @Test func photos() {
+        let recipe = tool("set_photo",
+                          args: ["of": .string("recipe"), "recipe": .string("Soup"), "image": .string("attached")],
+                          result: #"{"ok":true,"of":"recipe","name":"Soup","id":"r1","url":"/f/fam/meals/recipes/r1"}"#)
+        #expect(route(recipe) == .recipe(id: "r1"))
+        #expect(AssistantToolLabels.label(recipe) == String(localized: "Setting a photo"))
+        #expect(AssistantToolLabels.detail(recipe).contains("Soup"))
+        #expect(route(tool("set_photo", args: ["of": .string("member"), "member": .string("Mia")],
+                           result: #"{"ok":true,"of":"member","name":"Mia"}"#)) == nil)
+        let download = tool("download_image", args: ["url": .string("https://img.test/soup.png")],
+                            result: #"{"image":"i1","width":800,"height":600,"source":"https://img.test/soup.png"}"#)
+        #expect(AssistantToolLabels.label(download) == String(localized: "Downloading a picture"))
+        #expect(AssistantToolLabels.detail(download) == "img.test")
+        #expect(route(download) == nil)
+    }
+
     @Test func calendarDays() {
         #expect(route(tool("add_event", result: #"{"id":"e1","date":"2026-11-03","title":"Dentist"}"#))
                 == .calendarDay(Day(year: 2026, month: 11, day: 3)))

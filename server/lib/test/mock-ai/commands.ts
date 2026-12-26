@@ -221,6 +221,11 @@ const PHRASES: Phrase[] = [
     needs: "",
     call: (m, t) => ({ name: "analyze_transactions", args: { ...thisYear(t), groupBy: [m[1].toLowerCase()] } }),
   },
+  { re: /^download (https?:\S+)$/i, call: (m) => ({ name: "download_image", args: { url: m[1] } }) },
+  {
+    re: /^use (\S+) for the (recipe|member|family)(?: (.+))?$/i,
+    call: (m) => ({ name: "set_photo", args: { of: m[2].toLowerCase(), image: m[1], ...(m[3] ? { [m[2].toLowerCase()]: m[3] } : {}) } }),
+  },
   { re: /https?:\/\/\S+/, needs: "", call: (m) => ({ name: "fetch_page", args: { url: m[0] } }) },
   {
     re: /^(ask|frag)\b/,

@@ -446,7 +446,14 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   are gone. **Chat limit** (`retention.ts`, migration `0038`): `ai_settings.chat_limit` (default
   `DEFAULT_CHAT_LIMIT` 50, `PUT /ai/settings` `chatLimit` 5–1000; viewers see it): each member keeps
   their newest chats in the family (`trimChats`: when they start one, and for everyone when the limit
-  is saved; running chats stay); the app's Settings → Assistant → Chat history. **Suggestions** (`tools/suggestions.ts`): from a letter, school note or invitation (the
+  is saved; running chats stay); the app's Settings → Assistant → Chat history. **Photos** (`tools/photos.ts`, `chat-photos.ts`; both write, so editors only): `download_image` {url: a
+  picture's, or a page's for its og:image; `fetch_page` lists a page's `images`} loads it with `net.ts` `fetchImage` (always
+  `publicNet`, ≤ 10 MB, no SVG), draws it anew (`processOriginal`) and keeps it as `image_<id>.webp` in the chat's folder
+  (≤ 50); `set_photo` {of: recipe | family | member, image: that id or "attached[:n]", a picture of the user's newest message with
+  some} goes through the photos' own setters (members not with an agent token). Those delete the files they replace, so copies
+  (`before_<id>…`) are made first; the undo step `POST /ai/chats/{id}/photo {undo}` puts them back under their old paths (409 once
+  another photo is set, so several are undone last first). `pruneChatFiles` deletes both after 30 days. Change kinds
+  `recipes` / `family` (the app reloads the household, the calendar and the account). **Suggestions** (`tools/suggestions.ts`): from a letter, school note or invitation (the
   app scans it and sends only its text, as a text attachment) `suggest_items` offers events
   (checked with `lib/calendar/events.ts` `checkEventFields`, so `POST /events` takes them),
   tasks and deadlines (Reminders, so only with the `reminders` context; `list` null = the

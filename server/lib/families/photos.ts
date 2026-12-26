@@ -158,7 +158,7 @@ export function deleteFamilyPhotos(familyId: string): void {
 
 // ---- One member's or person's photo ----
 
-interface PhotoRow {
+export interface PhotoRow {
   photo: string | null;
   photoOriginal: string | null;
   photoCrop: string | null;
@@ -386,4 +386,40 @@ export async function cropFamilyPhoto(db: Db, actor: Actor, familyId: string, cr
 /** Removes the family's photo (square and original); editors only. */
 export function removeFamilyPhoto(db: Db, actor: Actor, familyId: string): void {
   remove(familyAccess(db, actor, familyId));
+}
+
+// ---- Any of them, and putting one back (the assistant's set_photo and its undo) ----
+
+/** Whose photo: the family's own, a member's (an account) or a person's (without one). */
+export type PhotoOwner = { kind: "family" } | { kind: "member"; id: string } | { kind: "person"; id: string };
+
+function access(db: Db, actor: Actor, familyId: string, owner: PhotoOwner): PhotoSlot {
+  switch (owner.kind) {
+    case "family":
+      return familyAccess(db, actor, familyId);
+    case "member":
+      return memberAccess(db, actor, familyId, owner.id);
+    case "person":
+      return personAccess(db, actor, familyId, owner.id);
+  }
+}
+
+/** The photo's columns as they are, for someone who may change it. */
+export function photoRow(db: Db, actor: Actor, familyId: string, owner: PhotoOwner): PhotoRow {
+  const { photo, photoOriginal, photoCrop } = access(db, actor, familyId, owner).read();
+  return { photo, photoOriginal, photoCrop };
+}
+
+/** Sets the photo as the member's, person's or family's own setter does (no crop: sharp's pick). */
+export async function setPhoto(db: Db, actor: Actor, familyId: string, owner: PhotoOwner, input: Buffer, now: Date): Promise<void> {
+  await upload(access(db, actor, familyId, owner), input, null, now);
+}
+
+/** Puts an earlier photo back (its files are there again) and deletes the files of the one now. */
+export function restorePhotoRow(db: Db, actor: Actor, familyId: string, owner: PhotoOwner, row: PhotoRow): void {
+  const slot = access(db, actor, familyId, owner);
+  const now = slot.read();
+  slot.write(row);
+  if (now.photo !== row.photo) deletePhotoFile(now.photo);
+  if (now.photoOriginal !== row.photoOriginal) deletePhotoFile(now.photoOriginal);
 }

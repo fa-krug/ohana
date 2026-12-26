@@ -74,6 +74,8 @@ export interface ToolContext {
   /** For tools of modules without a store interface (meals, appointments). */
   db: Db;
   familyId: string;
+  /** The chat the turn is in: its folder keeps the pictures the photo tools work with. */
+  chatId?: string;
   /** Who the turn is for (the chat's user): changes of meals and appointments are theirs. */
   userId?: string;
   /** The user's day (YYYY-MM-DD), for "this week" and "before June". */

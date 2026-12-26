@@ -2,7 +2,7 @@
 // checked against private addresses (net.ts), also after redirects.
 
 import { HttpError } from "@/lib/api/http";
-import { checkUrl, htmlToText, readLimited, safeFetch } from "../net";
+import { checkUrl, htmlToText, pageImages, readLimited, safeFetch } from "../net";
 import { MAX_PAGE_TEXT, type Tool } from "./common";
 
 export const webTools: Record<string, Tool> = {
@@ -64,7 +64,7 @@ export const webTools: Record<string, Tool> = {
   fetch_page: {
     spec: {
       name: "fetch_page",
-      description: "Reads a web page (http or https) and returns its title and text.",
+      description: "Reads a web page (http or https) and returns its title, its text and the addresses of its pictures (images, the main one first).",
       parameters: {
         type: "object",
         properties: { url: { type: "string" } },
@@ -89,10 +89,12 @@ export const webTools: Record<string, Tool> = {
       }
       const raw = await readLimited(res, 2_000_000);
       const { title, text } = type.includes("html") ? htmlToText(raw) : { title: "", text: raw };
+      const images = type.includes("html") ? pageImages(raw, res.url || url) : [];
       return {
         result: {
           url: res.url || url,
           title,
+          ...(images.length ? { images } : {}),
           text: text.slice(0, MAX_PAGE_TEXT),
           truncated: text.length > MAX_PAGE_TEXT,
         },

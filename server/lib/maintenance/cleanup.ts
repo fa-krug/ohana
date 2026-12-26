@@ -48,7 +48,7 @@ export function cleanup(
     bankSyncs: pruneSyncs(db, now),
     documents: moduleEnabled("knowledge") ? pruneMissingDocuments(db, now) : 0,
     scans: pruneScans(db, now),
-    chatFiles: pruneChatFiles(db),
+    chatFiles: pruneChatFiles(db, now),
     files: cleanupFiles(db, now),
     variants: sweepVariants(db, now),
   };

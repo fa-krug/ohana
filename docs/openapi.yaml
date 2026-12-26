@@ -7622,6 +7622,36 @@ paths:
         "200": {$ref: "#/components/responses/Ok"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/families/{familyId}/ai/chats/{chatId}/photo:
+    post:
+      tags: [Assistant]
+      operationId: undoChatPhoto
+      summary: Put back the photo the assistant replaced
+      description: >-
+        The `undo` step of a change made by the assistant's `set_photo` tool (a recipe's, the family's
+        or a member's photo): the photo before comes back, or none if there was none. The one before
+        is kept with the chat for 30 days (404 afterwards); 409 when the photo was changed again
+        since. Agent tokens can't change a member's photo this way (403).
+      x-ohana-role: editor
+      parameters:
+        - $ref: "#/components/parameters/FamilyId"
+        - $ref: "#/components/parameters/ChatId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [undo]
+              properties:
+                undo: {type: string, description: "The id in the change item's undo step."}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
   /api/v1/families/{familyId}/ai/chats/{chatId}/page:
     post:
       tags: [Assistant]

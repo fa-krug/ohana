@@ -33,3 +33,15 @@ export function removeRecipeImage(db: Db, familyId: string, recipeId: string): v
   if (image) deleteImageFile(image);
   db.update(recipes).set({ image: "" }).where(eq(recipes.id, recipeId)).run();
 }
+
+/** The path of a recipe's photo ("" for none); 404 for another family's recipe. */
+export function recipeImage(db: Db, familyId: string, recipeId: string): string {
+  return ownedRecipe(db, familyId, recipeId).image;
+}
+
+/** Puts an earlier photo back (its file is there again; "": none) and deletes the one now. */
+export function restoreRecipeImage(db: Db, familyId: string, recipeId: string, image: string, now: Date): void {
+  const { image: current } = ownedRecipe(db, familyId, recipeId);
+  db.update(recipes).set({ image, updatedAt: now }).where(eq(recipes.id, recipeId)).run();
+  if (current && current !== image) deleteImageFile(current);
+}
