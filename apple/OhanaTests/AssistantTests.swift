@@ -861,4 +861,27 @@ struct AssistantAgentPromptTests {
         #expect(models == ["gpt-image-1", "dall-e-3"])
         #expect(AssistantImageModel.imageModels(in: ["a", "b"]) == ["a", "b"])
     }
+
+    @Test func searchesTheProvidersModels() throws {
+        let list = try JSONDecoder().decode(AssistantModelList.self, from: Data("""
+        {"models": ["anthropic/claude-opus-5.6", "google/gemini-3-pro-image", "openai/gpt-5-mini", "qwen/qwen-256k"],
+         "names": {"google/gemini-3-pro-image": "Google: Nano Banana Pro"}, "imagesOnly": false}
+        """.utf8))
+        #expect(list.shown(" ") == list.models)
+        #expect(list.shown("opus Claude") == ["anthropic/claude-opus-5.6"])
+        #expect(list.shown("nano banana") == ["google/gemini-3-pro-image"])
+        #expect(list.shown("GPT5") == ["openai/gpt-5-mini"])
+        #expect(list.shown("5.6") == ["anthropic/claude-opus-5.6"])
+        #expect(list.shown("claude mini").isEmpty)
+        // For images those named so, and a search finds the others too.
+        #expect(list.shown("", images: true) == ["google/gemini-3-pro-image"])
+        #expect(list.shown("gpt", images: true) == ["openai/gpt-5-mini"])
+
+        // The provider told them apart: all of its list.
+        let images = AssistantModelList(models: ["maker/riverflow", "maker/some-image"], imagesOnly: true)
+        #expect(images.shown("", images: true) == images.models)
+        // An older server sends the ids only.
+        let older = try JSONDecoder().decode(AssistantModelList.self, from: Data(#"{"models": ["a"]}"#.utf8))
+        #expect(older.shown("a") == ["a"] && older.name(of: "a") == nil)
+    }
 }

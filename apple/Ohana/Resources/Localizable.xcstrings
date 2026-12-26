@@ -9211,6 +9211,16 @@
         }
       }
     },
+    "For a model that isn’t listed: its ID, exactly as the provider writes it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für ein Modell, das nicht aufgeführt ist: seine ID, genau wie der Anbieter sie schreibt."
+          }
+        }
+      }
+    },
     "For editors; most changes can be undone. Viewers’ chats only read.": {
       "localizations": {
         "de": {
@@ -11535,16 +11545,6 @@
         }
       }
     },
-    "Load models": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modelle laden"
-          }
-        }
-      }
-    },
     "Loading %lld of %lld…": {
       "localizations": {
         "de": {
@@ -13441,6 +13441,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Mitglieder."
+          }
+        }
+      }
+    },
+    "No models found": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Modelle gefunden"
           }
         }
       }
@@ -15913,12 +15923,12 @@
         }
       }
     },
-    "Pick the AI service you have an account with and paste its key (stored encrypted, never shown again). Load the models from the API or type one; it needs to support tool calls. Everyone in the family uses this setup.": {
+    "Pick the AI service you have an account with and paste its key (stored encrypted, never shown again). The model needs to support tool calls. Everyone in the family uses this setup.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle den KI-Dienst, bei dem du ein Konto hast, und füge seinen Schlüssel ein (verschlüsselt gespeichert, nie wieder angezeigt). Lade die Modelle von der API oder gib eins ein; es muss Tool-Aufrufe unterstützen. Alle in der Familie nutzen diese Einrichtung."
+            "value": "Wähle den KI-Dienst, bei dem du ein Konto hast, und füge seinen Schlüssel ein (verschlüsselt gespeichert, nie wieder angezeigt). Das Modell muss Tool-Aufrufe unterstützen. Alle in der Familie nutzen diese Einrichtung."
           }
         }
       }
@@ -18389,6 +18399,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Familien suchen"
+          }
+        }
+      }
+    },
+    "Search models": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelle suchen"
           }
         }
       }
@@ -23903,6 +23923,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heimatadresse verwenden"
+          }
+        }
+      }
+    },
+    "Use “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ verwenden"
           }
         }
       }

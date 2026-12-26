@@ -470,6 +470,11 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   extra column, the memories first; rows it leaves open fall back to the similar match.
   `notify.ts` is the "assistant turn finished" notification (`RunnerEnv.turnEnded`
   from the `ChatRunner`; `chats.seen_at`, set every 15 s by a follower, says someone looks).
+  `openrouter.ts` is what OpenRouter does differently (known by its host): `POST /ai/models` {baseUrl?, apiKey?, images?}
+  → `{models, names, imagesOnly}` (`listModels`) asks it only for models that chat with tools, with `images` for its
+  own list of image models; errors it reports after a 200, on the choice, fail the call with their code (`failedAnswer`).
+  App: `AssistantModelPicker.swift` (`AssistantModelRow` in both model sections): the provider's models in a sheet,
+  searched by id and name on the device (`AssistantModelList.shown`), what's typed usable as it is.
   `net.ts` refuses private addresses (`AiEnv.modelNet` may allow them for the endpoint with
   `services.aiAllowPrivateEndpoint`). `toolsFor` leaves out the tools of turned-off modules
   (`toolEnabled`). **Knowledge** (phase 12): `search_knowledge` / `read_knowledge` (with the card's `values`, as many as fit, `moreValues`, the document's `people`) /
@@ -950,7 +955,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   module that wants a picture), at an endpoint of its own when the family set one
   (`image_base_url` / `image_key_enc`, migration `0058`; API `imageBaseUrl`, `imageKey`; "" = the assistant's; works
   without the assistant's model; each stored key only ever goes to its own endpoint), or Gemini's native `generateContent` for a Gemini image model
-  on Gemini's endpoint), `verify.ts` (zod check of the answer), `import.ts` (one recipe from a
+  on Gemini's endpoint, or OpenRouter's images API with a shape instead of a size), `verify.ts` (zod check of the answer), `import.ts` (one recipe from a
   web page, `POST …/meals/recipes/import`: the browser's text or the page fetched with `net`
   (never private), JSON-LD / og:image read before `htmlToText`, `buildImportPrompt`, saved
   TO_TRY with "Source: <url>" in the description, the photo best effort; nothing is saved once the

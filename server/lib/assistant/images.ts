@@ -3,10 +3,11 @@
 // assistant's; `familyImageModel` in routes.ts has both with the key. The endpoint's images API
 // (POST {base}/images/generations); for Gemini's (generativelanguage.googleapis.com) and a Gemini
 // image model its native generateContent instead: its OpenAI-compatible images API serves only
-// Imagen models, not gemini-*-image.
+// Imagen models, not gemini-*-image. OpenRouter's takes a shape, not a size (openrouter.ts).
 
 import { HttpError } from "@/lib/api/http";
 import { type NetOptions, readLimited, safeFetch } from "./net";
+import { isOpenRouter, openRouterImage } from "./openrouter";
 import type { Provider } from "./provider";
 
 export const IMAGE_TIMEOUT_MS = 90_000;
@@ -82,7 +83,11 @@ export async function generateImage(
         ...init,
         method: "POST",
         headers: { "content-type": "application/json", ...(p.apiKey ? { authorization: `Bearer ${p.apiKey}` } : {}) },
-        body: JSON.stringify({ model, prompt, n: 1, size: "1024x1024", ...(b64 ? { response_format: "b64_json" } : {}) }),
+        body: JSON.stringify(
+          isOpenRouter(p.baseUrl)
+            ? openRouterImage(model, prompt)
+            : { model, prompt, n: 1, size: "1024x1024", ...(b64 ? { response_format: "b64_json" } : {}) },
+        ),
       },
       net,
     );

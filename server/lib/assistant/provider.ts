@@ -3,6 +3,7 @@
 
 import { HttpError } from "@/lib/api/http";
 import { type NetOptions, readLimited, safeFetch } from "./net";
+import { isOpenRouter, makesPictures, openRouterModels } from "./openrouter";
 
 export interface ToolCall {
   id: string;
@@ -90,23 +91,51 @@ function errorOf(status: number, text: string, what: string): HttpError {
   return new UpstreamError(status, `${what}: ${status} ${String(message).slice(0, 300)}`.trim());
 }
 
-/** The ids of the models the endpoint offers, sorted. */
-export async function listModels(p: Provider, net: NetOptions): Promise<string[]> {
+/** An error the endpoint reports after its 200, in the answer or a chunk of it (OpenRouter puts it
+ *  on the choice when the provider behind it fails); its `code` says whether trying again helps. */
+function failedAnswer(data: any): HttpError | null {
+  const error = data?.error ?? data?.choices?.[0]?.error;
+  if (!error) return null;
+  const message = `${AI_FAILED}: ${error.message ?? error}`;
+  const code = Number(error.code);
+  return code >= 400 && code < 600 ? new UpstreamError(code, message) : new HttpError(502, message);
+}
+
+export interface ModelList {
+  /** The models' ids, sorted. */
+  models: string[];
+  /** What the endpoint calls them, by id: only those whose name isn't the id. */
+  names: Record<string, string>;
+  /** The endpoint told the models that make pictures from the others: these are only those. */
+  imagesOnly: boolean;
+}
+
+/** The models the endpoint offers for the assistant, or for making pictures (`images`; most
+ *  endpoints have one list for both). */
+export async function listModels(p: Provider, net: NetOptions, images = false): Promise<ModelList> {
+  const openRouter = isOpenRouter(p.baseUrl);
   const res = await safeFetch(
-    endpoint(p, "/models"),
+    endpoint(p, openRouter ? openRouterModels(images) : "/models"),
     { headers: headers(p), timeoutMs: 15000 },
     net,
   );
   if (!res.ok) throw await failure(res, "The AI endpoint refused the model list");
-  let data: { data?: { id?: unknown }[]; models?: { id?: unknown; name?: unknown }[] };
+  let data: { data?: Record<string, any>[]; models?: Record<string, any>[] };
   try {
-    data = JSON.parse(await readLimited(res, 2_000_000));
+    data = JSON.parse(await readLimited(res, 4_000_000));
   } catch {
     throw new HttpError(502, "The AI endpoint didn't answer with a model list");
   }
-  const list = data.data ?? data.models ?? [];
-  return [...new Set(list.map((m) => String(m.id ?? (m as { name?: unknown }).name ?? "")))]
-    .filter(Boolean).sort();
+  const names = new Map<string, string>();
+  for (const m of data.data ?? data.models ?? []) {
+    const id = String(m.id ?? m.name ?? "");
+    if (id && (!openRouter || !images || makesPictures(m))) names.set(id, typeof m.name === "string" ? m.name : id);
+  }
+  return {
+    models: [...names.keys()].sort(),
+    names: Object.fromEntries([...names].filter(([id, name]) => name && name !== id)),
+    imagesOnly: openRouter && images,
+  };
 }
 
 /** The model entry's context window, under the names endpoints use for it. */
@@ -233,6 +262,8 @@ export async function* streamChat(
   if (!type.includes("text/event-stream")) {
     // No streaming: one JSON answer.
     const data = JSON.parse(await readLimited(res, 4_000_000));
+    const failed = failedAnswer(data);
+    if (failed) throw failed;
     const message = data?.choices?.[0]?.message ?? {};
     const content = typeof message.content === "string" ? message.content : "";
     if (content) yield { type: "text", delta: content };
@@ -270,9 +301,8 @@ export async function* streamChat(
         } catch {
           continue;
         }
-        if (chunk.error) {
-          throw new HttpError(502, `${AI_FAILED}: ${chunk.error.message ?? chunk.error}`);
-        }
+        const failed = failedAnswer(chunk);
+        if (failed) throw failed;
         usage = usageOf(chunk.usage) ?? usage;
         const choice = chunk.choices?.[0];
         if (!choice) continue;

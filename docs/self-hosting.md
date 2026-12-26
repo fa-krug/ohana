@@ -152,6 +152,10 @@ its key and model (OpenAI, Anthropic's or Google's OpenAI-compatible endpoints, 
 optionally a model that creates images, e.g. recipe photos (from the same provider or another one
 with its own key), and a web search key (Tavily or Brave). Keys are stored encrypted.
 
+*Model* lists what the provider offers; search it by name, or type a model's ID if it isn't listed.
+With **OpenRouter** one key reaches the models of many makers, for the assistant and for images:
+the list has only those that can use the assistant's tools, or that create images.
+
 To keep everything at home, run a local model with **Ollama** or LM Studio and allow private AI
 endpoints (*Settings → Administration → Services*), then use e.g. `http://192.168.1.10:11434/v1` as
 the endpoint. Without that setting Ohana refuses endpoints on private addresses. Pages the assistant reads
