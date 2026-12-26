@@ -6777,7 +6777,8 @@ paths:
       summary: The endpoint's models (may try an unsaved URL / key)
       description: >-
         Without `baseUrl` the saved endpoint. The saved key goes only to the saved endpoint:
-        another `baseUrl` gets the `apiKey` sent with it, or none.
+        another `baseUrl` gets the `apiKey` sent with it, or none. OpenRouter's are only the models
+        that can chat with tools, with `images` only those that make pictures.
       x-ohana-role: editor
       parameters:
         - $ref: "#/components/parameters/FamilyId"
@@ -6792,16 +6793,25 @@ paths:
                 images: {type: boolean, description: "The image model's endpoint (`imageBaseUrl`, `imageKey`) instead of the assistant's."}
       responses:
         "200":
-          description: Model ids, sorted.
+          description: The models.
           content:
             application/json:
               schema:
                 type: object
-                required: [models]
+                required: [models, names, imagesOnly]
                 properties:
                   models:
                     type: array
+                    description: Model ids, sorted.
                     items: {type: string}
+                  names:
+                    type: object
+                    description: What the endpoint calls them, by id; only those whose name isn't the id.
+                    additionalProperties: {type: string}
+                    example: {anthropic/claude-sonnet-5.6: "Anthropic: Claude Sonnet 5.6"}
+                  imagesOnly:
+                    type: boolean
+                    description: Asked with `images`, and the endpoint says which models make pictures. False = all of its models.
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}

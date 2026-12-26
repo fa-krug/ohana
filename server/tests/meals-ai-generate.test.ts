@@ -291,7 +291,7 @@ describe("the meals pages' AI", () => {
       return Response.json({ data: [{ id: "mock-image" }] });
     }) as typeof globalThis.fetch;
     const models = (body: Record<string, unknown>) => t.call("POST", `${t.ai}/models`, body);
-    expect((await models({ images: true })).data).toEqual({ models: ["mock-image"] });
+    expect((await models({ images: true })).data).toEqual({ models: ["mock-image"], names: {}, imagesOnly: false });
     await models({});
     await models({ images: true, baseUrl: AI }); // the assistant's, before saving
     await models({ images: true, baseUrl: PHOTOS, apiKey: "typed" });

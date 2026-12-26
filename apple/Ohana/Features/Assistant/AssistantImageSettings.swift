@@ -27,7 +27,7 @@ struct AssistantImageModel: Equatable {
     }
 
     /// The models that make pictures by their name; all of them when none says so.
-    static func imageModels(in models: [String]) -> [String] {
+    nonisolated static func imageModels(in models: [String]) -> [String] {
         let words = ["image", "imagen", "dall-e", "flux", "diffusion", "sdxl"]
         let found = models.filter { model in words.contains { model.localizedCaseInsensitiveContains($0) } }
         return found.isEmpty ? models : found
@@ -37,23 +37,19 @@ struct AssistantImageModel: Equatable {
 /// Settings → Assistant → Images: the provider (the assistant's unless another is picked), its
 /// key, and the model.
 struct AssistantImageSection: View {
-    @Environment(FamilyContext.self) private var family
     let settings: AssistantSettings
     @Binding var images: AssistantImageModel
-    /// The assistant's endpoint as typed, for its list of models.
+    /// The assistant's endpoint as typed, whose models are listed without a provider of its own.
     let assistantUrl: String
     let assistantKey: String
 
-    @State private var models: [String]?
-    @State private var isLoading = false
     /// "Other" picked: the URL is typed.
     @State private var isCustom = false
 
     /// The presets that make pictures through an API Ohana's server speaks.
-    private static let presets = ["OpenAI", "Gemini"]
+    private static let presets = ["OpenAI", "OpenRouter", "Gemini"]
 
     private var canHaveProvider: Bool { settings.imageBaseUrl != nil }
-    private var url: String { images.baseUrl.isEmpty ? assistantUrl : images.baseUrl }
 
     /// The provider picked: "" the assistant's, a preset, or "other".
     private var provider: Binding<String> {
@@ -81,13 +77,15 @@ struct AssistantImageSection: View {
                 if provider.wrappedValue == AssistantProviders.other { urlField }
                 if !provider.wrappedValue.isEmpty { keyField }
             }
-            modelRow
+            AssistantModelRow(model: $images.model,
+                              url: images.baseUrl.isEmpty ? assistantUrl : images.baseUrl,
+                              key: images.baseUrl.isEmpty ? assistantKey : images.apiKey,
+                              images: true)
         } header: {
             Text("Images")
         } footer: {
             Text("Creates images with AI, such as photos of your recipes. Without a model there are none.")
         }
-        .onChange(of: url) { models = nil }
         .onChange(of: settings) { isCustom = false }
     }
 
@@ -105,68 +103,5 @@ struct AssistantImageSection: View {
         let isSaved = settings.hasImageKey == true && images.baseUrl == settings.imageBaseUrl
         return SecureField("API key", text: $images.apiKey,
                            prompt: Text(verbatim: isSaved ? "••••••••\(settings.imageKeyHint ?? "")" : "sk-…"))
-    }
-
-    private var modelRow: some View {
-        HStack {
-            if let models, !models.isEmpty {
-                Picker("Model", selection: $images.model) {
-                    Text("No images").tag("")
-                    ForEach(choices(models), id: \.self) { name in
-                        Text(verbatim: name).tag(name)
-                    }
-                }
-            } else {
-                TextField("Model", text: $images.model, prompt: Text(verbatim: "gpt-image-1"))
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-            }
-            Button {
-                Task { await loadModels() }
-            } label: {
-                if isLoading {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Label("Load models", systemImage: "arrow.clockwise")
-                }
-            }
-            #if os(iOS)
-            .labelStyle(.iconOnly)
-            #endif
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .help("Load models")
-            .disabled(url.isEmpty || isLoading)
-        }
-    }
-
-    /// The models to pick from, with the one saved.
-    private func choices(_ models: [String]) -> [String] {
-        images.model.isEmpty || models.contains(images.model) ? models : [images.model] + models
-    }
-
-    private func loadModels() async {
-        struct Body: Encodable {
-            let baseUrl: String
-            let apiKey: String?
-            let images: Bool
-        }
-        isLoading = true
-        defer { isLoading = false }
-        let asked = url
-        let key = images.baseUrl.isEmpty ? assistantKey : images.apiKey
-        do {
-            let result = try await family.api.send(
-                .post, "/ai/models", body: Body(baseUrl: asked, apiKey: key.isEmpty ? nil : key, images: true),
-                as: AssistantModelList.self
-            )
-            guard asked == url else { return }
-            models = AssistantImageModel.imageModels(in: result.models)
-            if result.models.isEmpty { ErrorBanner.shared.show(String(localized: "The API returned no models")) }
-        } catch {
-            ErrorBanner.shared.show(error)
-        }
     }
 }
