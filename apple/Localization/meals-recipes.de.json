@@ -40,7 +40,6 @@
   "Add Recipe": "Rezept hinzufügen",
   "Add Tag": "Tag hinzufügen",
   "Add ingredient": "Zutat hinzufügen",
-  "Add ingredient to step": "Zutat zum Schritt hinzufügen",
   "Add step": "Schritt hinzufügen",
   "Add your first recipe": "Erstes Rezept hinzufügen",
   "Additional wishes": "Weitere Wünsche",
@@ -242,5 +241,10 @@
   "Reading the recipe…": "Rezept wird gelesen…",
   "Ohana couldn’t read a recipe from this page.": "Ohana konnte aus dieser Seite kein Rezept lesen.",
   "Clear Filters": "Filter zurücksetzen",
-  "Manage Tags": "Tags verwalten"
+  "Manage Tags": "Tags verwalten",
+  "All (%@)": "Alles (%@)",
+  "Half (%@)": "Hälfte (%@)",
+  "Specific Amount": "Bestimmte Menge",
+  "%@ left": "Noch %@",
+  "How much %@?": "Wie viel %@?"
 }

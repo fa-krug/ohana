@@ -45,6 +45,11 @@ enum RecipeQuantity {
         rounded(value).formatted(.number.precision(.fractionLength(0...2)))
     }
 
+    /// For a quantity field: in the user's locale, but never grouped (`parse` would read "1.000" as 1).
+    static func input(_ value: Decimal) -> String {
+        value.formatted(.number.grouping(.never).precision(.fractionLength(0...6)))
+    }
+
     /// A stored quantity scaled for `servings`, for the screen (the text itself when it isn't a number).
     static func display(_ quantity: String, servings: Int, defaultServings: Int) -> String {
         guard let scaled = scale(quantity, servings: servings, defaultServings: defaultServings) else { return quantity }
@@ -58,6 +63,77 @@ enum RecipeQuantity {
         if trimmed.isEmpty { return "0" }
         if let value = parse(trimmed) { return NSDecimalNumber(decimal: value).stringValue }
         return trimmed
+    }
+}
+
+/// The recipe's ingredients as completions while a step's instruction is typed. Carets are
+/// offsets in characters.
+enum RecipeStepCompletion {
+    /// Where the caret is after `old` became `new` by typing, deleting or a correction.
+    static func caret(from old: String, to new: String) -> Int {
+        let prefix = zip(old, new).prefix { $0 == $1 }.count
+        let suffix = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
+        return new.count - min(suffix, min(old.count, new.count) - prefix)
+    }
+
+    /// What was typed of `name` right before the caret: its beginning ("fresh ba" of "Fresh basil"),
+    /// else the beginning of one of its words ("bas"). nil: something else was typed.
+    static func typed(of name: String, in text: String, caret: Int) -> Range<String.Index>? {
+        let end = text.index(text.startIndex, offsetBy: max(0, caret), limitedBy: text.endIndex) ?? text.endIndex
+        let words = name.split(whereSeparator: { !isWordPart($0) })
+        var start = end
+        var lastWord: Range<String.Index>?
+        var whole: Range<String.Index>?
+        for _ in words {
+            var wordStart = start
+            // Back over what's between two words, but not from the caret: there a word is being typed.
+            if lastWord != nil {
+                while wordStart > text.startIndex, !isWordPart(text[text.index(before: wordStart)]) {
+                    wordStart = text.index(before: wordStart)
+                }
+            }
+            let wordEnd = wordStart
+            while wordStart > text.startIndex, isWordPart(text[text.index(before: wordStart)]) {
+                wordStart = text.index(before: wordStart)
+            }
+            guard wordStart < wordEnd else { break }
+            start = wordStart
+            if lastWord == nil { lastWord = start..<end }
+            if begins(name, with: text[start..<end]) { whole = start..<end }
+        }
+        if let whole { return whole }
+        guard let lastWord, words.contains(where: { begins($0, with: text[lastWord]) }) else { return nil }
+        return lastWord
+    }
+
+    /// The instruction once `name` was picked: what was typed of it completed, else the name put in
+    /// where a word would begin. A text that has the name, or a caret behind another word, stays.
+    static func completing(_ text: String, caret: Int, with name: String) -> (text: String, caret: Int) {
+        let position = text.index(text.startIndex, offsetBy: max(0, caret), limitedBy: text.endIndex) ?? text.endIndex
+        let unchanged = (text, text.distance(from: text.startIndex, to: position))
+        let range: Range<String.Index>
+        var inserted = name
+        if let typed = typed(of: name, in: text, caret: caret) {
+            range = typed
+        } else {
+            guard text.range(of: name, options: folding) == nil else { return unchanged }
+            guard position == text.startIndex || text[text.index(before: position)].isWhitespace
+            else { return unchanged }
+            range = position..<position
+            if position < text.endIndex, isWordPart(text[position]) { inserted += " " }
+        }
+        let before = text[..<range.lowerBound]
+        return (before + inserted + text[range.upperBound...], before.count + name.count)
+    }
+
+    private static let folding: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+
+    private static func isWordPart(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber
+    }
+
+    private static func begins(_ text: some StringProtocol, with beginning: some StringProtocol) -> Bool {
+        text.range(of: beginning, options: folding.union(.anchored)) != nil
     }
 }
 

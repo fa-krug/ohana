@@ -1508,6 +1508,12 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   scrolled to; *Open Original* at the page and *Show in Knowledge Base* mark the excerpt, else the
   quote's first words, `AssistantSourceExcerpt`; a 404 is the document gone, or no access when
   `/knowledge/status` is refused too, `AssistantSourceAvailability`). The search tab's `knowledge` hits open the document at their `page`.
+  The recipe editor (`RecipeEditorView`, `RecipeEditorModel`) offers the recipe's ingredients under a
+  step's instruction while it's typed (`RecipeStepCompletion`; those the word at the caret begins, else
+  all), until the steps have used them up; picking one completes the text and takes all that's left, half
+  or a typed amount into the step. A picker in one of its form rows is a `RecipeRowPicker` (iOS opens a
+  plain one with a tap anywhere in the row); quantity fields are filled with `RecipeQuantity.input`
+  (never grouped: "1.000" would be read as 1).
   The cook view (`MealsCookView`) turns durations in a step's
   text into timer links (`StepDurations`, English and German); `CookTimers` (app-wide, kept in
   `UserDefaults`) schedules a time-sensitive local notification per timer (shown in the

@@ -173,6 +173,16 @@
         }
       }
     },
+    "%@ left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch %@"
+          }
+        }
+      }
+    },
     "%@ moved to %@": {
       "localizations": {
         "de": {
@@ -2505,16 +2515,6 @@
         }
       }
     },
-    "Add ingredient to step": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zutat zum Schritt hinzufügen"
-          }
-        }
-      }
-    },
     "Add member": {
       "localizations": {
         "de": {
@@ -2941,6 +2941,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wochentage untereinander"
+          }
+        }
+      }
+    },
+    "All (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles (%@)"
           }
         }
       }
@@ -9611,6 +9621,16 @@
         }
       }
     },
+    "Half (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hälfte (%@)"
+          }
+        }
+      }
+    },
     "Hare": {
       "localizations": {
         "de": {
@@ -9877,6 +9897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wie viele Tokens das Modell auf einmal verarbeitet. Leer: aus der Modellliste der API, wenn sie es angibt, sonst 128.000. Lange Chats werden zusammengefasst, bevor es voll ist."
+          }
+        }
+      }
+    },
+    "How much %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie viel %@?"
           }
         }
       }
@@ -20031,6 +20061,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fachgebiet, Leistung oder Erkrankung"
+          }
+        }
+      }
+    },
+    "Specific Amount": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestimmte Menge"
           }
         }
       }
