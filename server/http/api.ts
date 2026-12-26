@@ -14,7 +14,7 @@ import { DoctolibClient } from "@/lib/appointments/doctolib/client";
 import { suggestLocations } from "@/lib/appointments/geocoding";
 import { suggestJamedaTerms } from "@/lib/appointments/jameda/terms";
 import { handleAssistantApp } from "@/lib/assistant/app-routes";
-import { defaultAiEnv, familyModel, handleAi } from "@/lib/assistant/routes";
+import { defaultAiEnv, familyImageModel, familyModel, handleAi } from "@/lib/assistant/routes";
 import { handleAccountApp } from "@/lib/auth/app-routes";
 import { handleChores } from "@/lib/chores/routes";
 import { handleHealth } from "@/lib/health/routes";
@@ -150,7 +150,7 @@ export function apiRoutes(db: Db): Hono {
         input,
         language: user.preferredLanguage === "de" ? "de" : "en",
         provider: model.provider,
-        imageModel: model.imageModel,
+        images: await familyImageModel(env, familyId),
         net: env.modelNet,
         signal: c.req.raw.signal,
       });

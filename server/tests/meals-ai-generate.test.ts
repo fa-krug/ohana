@@ -10,7 +10,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { NetOptions } from "@/lib/assistant/net";
-import { familyModel } from "@/lib/assistant/routes";
+import { familyImageModel, familyModel } from "@/lib/assistant/routes";
 import { recipes, units } from "@/lib/db/schema";
 import { generateImage, generateRecipeData, isGeminiEndpoint } from "@/lib/meals/ai/generate";
 import { generateRecipeImage, recipePrompt, resolveGenerated } from "@/lib/meals/ai/recipes";
@@ -121,7 +121,7 @@ describe("generating recipes", () => {
         input: { count: 2, tagIds: [], freeText: "", generateImages: true },
         language: "en",
         provider,
-        imageModel: "mock-image",
+        images: { provider, model: "mock-image" },
         net,
       }),
     );
@@ -140,7 +140,7 @@ describe("generating recipes", () => {
         input: { count: 1, tagIds: [], freeText: "", generateImages: true },
         language: "en",
         provider,
-        imageModel: "",
+        images: null,
         net,
       }),
     );
@@ -152,7 +152,7 @@ describe("generating recipes", () => {
         input: { count: 1, tagIds: [], freeText: "", generateImages: false },
         language: "en",
         provider: { ...provider, baseUrl: "https://nowhere.test/v1" },
-        imageModel: "",
+        images: null,
         net,
       }),
     );
@@ -240,10 +240,62 @@ describe("the meals pages' AI", () => {
     const res = await t.call("PUT", `${t.ai}/settings`, { imageModel: "  mock-image " });
     expect(res.data.imageModel).toBe("mock-image");
     expect(mealsAi(t.db, t.familyId)).toEqual({ generate: true, photos: true });
-    const model = await familyModel(t.env, t.familyId);
-    expect(model).toEqual({ provider: { baseUrl: AI, apiKey: KEY, model: "mock-large" }, imageModel: "mock-image" });
+    const provider = { baseUrl: AI, apiKey: KEY, model: "mock-large" };
+    expect(await familyModel(t.env, t.familyId)).toEqual({ provider });
+    expect(await familyImageModel(t.env, t.familyId)).toEqual({ provider, model: "mock-image" });
     // Viewers can't set it.
     expect((await t.view("PUT", `${t.ai}/settings`, { imageModel: "x" })).status).toBe(403);
     expect((await t.call("PUT", `${t.ai}/settings`, { imageModel: 5 })).status).toBe(400);
+  });
+
+  it("makes photos at an endpoint of their own, whose key goes nowhere else", async () => {
+    const t = family();
+    const put = (body: Record<string, unknown>) => t.call("PUT", `${t.ai}/settings`, body);
+    const images = async () => (await familyImageModel(t.env, t.familyId))?.provider;
+    const PHOTOS = "https://photos.test/v1";
+    // Without the assistant: photos only.
+    const res = await put({ imageBaseUrl: `${PHOTOS}/`, imageKey: "img-secret-wxyz", imageModel: "mock-image" });
+    expect(res.data).toMatchObject({ imageBaseUrl: PHOTOS, hasImageKey: true, imageKeyHint: "wxyz", hasKey: false });
+    expect(JSON.stringify(res.data)).not.toContain("img-secret");
+    expect(mealsAi(t.db, t.familyId)).toEqual({ generate: false, photos: true });
+    expect(await images()).toMatchObject({ baseUrl: PHOTOS, apiKey: "img-secret-wxyz" });
+
+    // Both: each endpoint with its own key.
+    await configure(t);
+    expect((await familyModel(t.env, t.familyId))?.provider).toMatchObject({ baseUrl: AI, apiKey: KEY });
+    expect(await images()).toMatchObject({ baseUrl: PHOTOS, apiKey: "img-secret-wxyz" });
+
+    // Without a key of its own the endpoint gets none, not the assistant's.
+    await put({ imageKey: "" });
+    expect(await images()).toMatchObject({ baseUrl: PHOTOS, apiKey: "" });
+    // Another URL drops the stored key.
+    await put({ imageKey: "img-secret-wxyz" });
+    expect((await put({ imageBaseUrl: "https://other.test/v1" })).data.hasImageKey).toBe(false);
+    // Back to the assistant's.
+    await put({ imageBaseUrl: "" });
+    expect(await images()).toMatchObject({ baseUrl: AI, apiKey: KEY });
+    expect((await put({ imageKey: "img-secret-wxyz" })).status).toBe(400);
+    expect((await put({ imageBaseUrl: 5 })).status).toBe(400);
+    // Viewers see none of it.
+    expect((await t.view("GET", `${t.ai}/settings`)).data).not.toHaveProperty("imageBaseUrl");
+  });
+
+  it("lists the photo endpoint's models with its key", async () => {
+    const t = family();
+    const PHOTOS = "https://photos.test/v1";
+    await configure(t, { imageBaseUrl: PHOTOS, imageKey: "photo-key" });
+    const sent: string[] = [];
+    t.env.modelNet.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      sent.push(`${new URL(String(url)).host} ${new Headers(init?.headers).get("authorization")}`);
+      return Response.json({ data: [{ id: "mock-image" }] });
+    }) as typeof globalThis.fetch;
+    const models = (body: Record<string, unknown>) => t.call("POST", `${t.ai}/models`, body);
+    expect((await models({ images: true })).data).toEqual({ models: ["mock-image"] });
+    await models({});
+    await models({ images: true, baseUrl: AI }); // the assistant's, before saving
+    await models({ images: true, baseUrl: PHOTOS, apiKey: "typed" });
+    await models({ images: true, baseUrl: "https://other.test/v1" });
+    const main = `${new URL(AI).host} Bearer ${KEY}`;
+    expect(sent).toEqual(["photos.test Bearer photo-key", main, main, "photos.test Bearer typed", "other.test null"]);
   });
 });

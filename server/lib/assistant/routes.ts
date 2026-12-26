@@ -30,6 +30,7 @@ import { serverSettings } from "@/lib/settings/current";
 import { buildAgentDoc, buildAgentPrompt } from "./agent";
 import { mealTagNames } from "./tools/meals";
 import type { Lookups } from "./tools/common";
+import { hasImageEndpoint } from "@/lib/meals/ai/status";
 import { matchSimilar, type Search, suggestCategories } from "./categorize";
 import { type ChatContext, systemPrompt } from "./chat";
 import { handleChats } from "./chat-routes";
@@ -116,6 +117,8 @@ function emptyRow(familyId: string): AiSettingsRow {
     allow_writes: true,
     context_window: 0,
     image_model: "",
+    image_base_url: "",
+    image_key_enc: "",
     chat_limit: DEFAULT_CHAT_LIMIT,
     updated_at: new Date().toISOString(),
   };
@@ -169,6 +172,9 @@ function publicSettings(env: AiEnv, row: AiSettingsRow, viewer = false) {
     allowWrites: row.allow_writes,
     contextWindow: row.context_window ?? 0,
     imageModel: row.image_model ?? "",
+    imageBaseUrl: row.image_base_url,
+    hasImageKey: !!row.image_key_enc,
+    imageKeyHint: hint(safeOpen(env, row.image_key_enc)),
     chatLimit: row.chat_limit ?? DEFAULT_CHAT_LIMIT,
     // Ohana always has a key to seal with (ENCRYPTION_KEY, else derived from AUTH_SECRET).
     serverReady: true,
@@ -180,11 +186,11 @@ async function loadRow(store: AssistantStore, familyId: string) {
   return (await store.getAiSettings(familyId)) ?? emptyRow(familyId);
 }
 
-async function cleanBaseUrl(v: unknown, env: AiEnv): Promise<string> {
-  if (typeof v !== "string") throw new HttpError(400, "baseUrl must be a string");
+async function cleanBaseUrl(v: unknown, env: AiEnv, field = "baseUrl"): Promise<string> {
+  if (typeof v !== "string") throw new HttpError(400, `${field} must be a string`);
   const s = v.trim().replace(/\/+$/, "");
   if (!s) return "";
-  if (s.length > 500) throw new HttpError(400, "baseUrl is too long");
+  if (s.length > 500) throw new HttpError(400, `${field} is too long`);
   return (await checkUrl(s, env.modelNet)).href.replace(/\/+$/, "");
 }
 
@@ -238,7 +244,7 @@ async function getSettings({ load }: Ctx, env: AiEnv) {
 
 /** PUT /ai/settings {baseUrl, apiKey ("" removes it), model, searchProvider, searchKey,
  *  allowWrites, contextWindow (tokens, 0: from the endpoint), imageModel ("" = no recipe
- *  photos), chatLimit (chats each member keeps; lowering it deletes the older ones at once)}: only the fields given change; another baseUrl without an apiKey removes the key. Saving lets the knowledge base's failed cards be made
+ *  photos), imageBaseUrl (the photos' own endpoint, "" = baseUrl) and its imageKey, chatLimit (chats each member keeps; lowering it deletes the older ones at once)}: only the fields given change; another baseUrl without an apiKey removes the key (imageBaseUrl and imageKey likewise). Saving lets the knowledge base's failed cards be made
  *  again. A baseUrl at another host ends the consent for the documents (PUT /ai/documents): what
  *  was on its way to the AI stops. */
 async function putSettings({ req, load }: Ctx, env: AiEnv) {
@@ -268,6 +274,17 @@ async function putSettings({ req, load }: Ctx, env: AiEnv) {
       throw new HttpError(400, "imageModel must be a string (max. 200)");
     }
     row.image_model = body.imageModel.trim();
+  }
+  if (body.imageBaseUrl !== undefined) {
+    const imageBaseUrl = await cleanBaseUrl(body.imageBaseUrl, env, "imageBaseUrl");
+    // As with baseUrl: the key stays with its endpoint.
+    if (imageBaseUrl !== row.image_base_url) row.image_key_enc = "";
+    row.image_base_url = imageBaseUrl;
+  }
+  if (body.imageKey !== undefined) {
+    const sealed = seal(body.imageKey, "imageKey");
+    if (sealed && !row.image_base_url) throw new HttpError(400, "imageKey needs an imageBaseUrl");
+    row.image_key_enc = sealed;
   }
   if (body.searchKey !== undefined) row.search_key_enc = seal(body.searchKey, "searchKey");
   if (body.searchProvider !== undefined) {
@@ -328,15 +345,30 @@ async function provider(row: AiSettingsRow, env: AiEnv, override: Record<string,
   return { baseUrl, apiKey, model: row.model };
 }
 
-/** The family's model for one-shot calls outside the chats (the meals' recipe generator and
- *  photos): null while the assistant isn't set up. */
-export async function familyModel(
-  env: AiEnv,
-  familyId: string,
-): Promise<{ provider: Provider; imageModel: string } | null> {
+/** The recipe photos' endpoint: their own when one is set, else the assistant's. `override` as in
+ *  `provider`: a stored key only ever goes to the endpoint it was stored for. */
+async function imageProvider(row: AiSettingsRow, env: AiEnv, override: Record<string, unknown> = {}): Promise<Provider> {
+  const baseUrl =
+    override.baseUrl !== undefined ? await cleanBaseUrl(override.baseUrl, env) : row.image_base_url || row.base_url;
+  const own = !override.apiKey && !!row.image_key_enc && baseUrl === row.image_base_url;
+  if (own) return { baseUrl, apiKey: openKey(env, row.image_key_enc), model: row.model };
+  return provider(row, env, { ...override, baseUrl });
+}
+
+/** The family's model for one-shot calls outside the chats (the meals' recipe generator): null
+ *  while the assistant isn't set up. */
+export async function familyModel(env: AiEnv, familyId: string): Promise<{ provider: Provider } | null> {
   const row = await env.store.getAiSettings(familyId);
   if (!row?.base_url || !row.model) return null;
-  return { provider: await provider(row, env), imageModel: row.image_model ?? "" };
+  return { provider: await provider(row, env) };
+}
+
+/** The family's model for recipe photos and its endpoint: null without one (`mealsAi` tells the
+ *  app). With an endpoint of its own it works without the assistant's. */
+export async function familyImageModel(env: AiEnv, familyId: string): Promise<{ provider: Provider; model: string } | null> {
+  const row = await env.store.getAiSettings(familyId);
+  if (!row?.image_model || !hasImageEndpoint(row.image_base_url, row.base_url, row.model)) return null;
+  return { provider: await imageProvider(row, env), model: row.image_model };
 }
 
 /** `familyModel` for the knowledge base's documents (cards, page scans): null too while no editor
@@ -353,11 +385,13 @@ function searchOf(row: AiSettingsRow, env: AiEnv): Search | null {
     : null;
 }
 
-/** POST /ai/models {baseUrl?, apiKey?}: the endpoint's models (the form can ask before saving). */
+/** POST /ai/models {baseUrl?, apiKey?, images?}: the endpoint's models (the form can ask before
+ *  saving); with `images: true` the recipe photos' endpoint and key are the stored ones. */
 async function models({ req, load }: Ctx, env: AiEnv) {
   const { family } = await load("edit");
   const body = await readBody(req);
-  const p = await provider(await loadRow(env.store, family.id), env, body);
+  const row = await loadRow(env.store, family.id);
+  const p = await (body.images === true ? imageProvider(row, env, body) : provider(row, env, body));
   return json({ models: await listModels(p, env.modelNet) });
 }
 

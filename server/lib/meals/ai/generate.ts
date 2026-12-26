@@ -2,7 +2,8 @@
 // lib/ai/gemini.ts, which called Gemini's own API with the household's key). Text: one chat
 // completion against the family's OpenAI-compatible endpoint (lib/assistant/provider.ts),
 // whose answer is checked by verify.ts. Photos: the endpoint's images API
-// (POST {base}/images/generations) with `ai_settings.image_model`; for Gemini's endpoint
+// (POST {base}/images/generations) with `ai_settings.image_model`, at the photos' own endpoint
+// (`image_base_url`) when the family set one; for Gemini's endpoint
 // (generativelanguage.googleapis.com, e.g. a family moved over from cookless) and a Gemini
 // image model, Gemini's native generateContent instead, as cookless did: Gemini's
 // OpenAI-compatible images API serves only Imagen models, not gemini-*-image.

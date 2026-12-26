@@ -22,7 +22,8 @@ export function generationStream(opts: {
   input: GenerateRecipesInput;
   language: string;
   provider: Provider;
-  imageModel: string;
+  /** The recipe photos' model and its endpoint; null: none. */
+  images: { provider: Provider; model: string } | null;
   net: NetOptions;
   signal?: AbortSignal;
 }): ReadableStream<Uint8Array> {
@@ -42,10 +43,11 @@ export function generationStream(opts: {
         const recipes = (await generateRecipeData(opts.provider, prompt, opts.net, opts.signal)).slice(0, input.count);
         const data = recipes.map((r) => resolveGenerated(db, familyId, r));
         data.forEach((d, index) => send({ type: "recipe", index, data: d }));
-        if (input.generateImages && opts.imageModel) {
+        const { images } = opts;
+        if (input.generateImages && images) {
           for (let index = 0; index < data.length && !opts.signal?.aborted; index++) {
             try {
-              const bytes = await generateImage(opts.provider, opts.imageModel, imagePromptOf(data[index]), opts.net, opts.signal);
+              const bytes = await generateImage(images.provider, images.model, imagePromptOf(data[index]), opts.net, opts.signal);
               const webp = await processToWebp(bytes);
               send({ type: "image", index, data: { image_base64: webp.toString("base64") } });
             } catch (err) {

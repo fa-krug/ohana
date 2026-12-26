@@ -61,7 +61,6 @@
   "Dictation isn’t available right now.": "Diktieren ist gerade nicht möglich.",
   "Done": "Fertig",
   "Drop files to attach": "Dateien zum Anhängen hier ablegen",
-  "E.g. gpt-image-1 or dall-e-3 (OpenAI), gemini-2.5-flash-image (Google’s Gemini API). Empty: no AI photos.": "Z. B. gpt-image-1 oder dall-e-3 (OpenAI), gemini-2.5-flash-image (Googles Gemini-API). Leer: keine KI-Fotos.",
   "Earlier messages condensed for the model": "Ältere Nachrichten für das Modell zusammengefasst",
   "Expenses": "Ausgaben",
   "Failed": "Fehlgeschlagen",
@@ -254,7 +253,6 @@
   "remove the tags": "Tags entfernen",
   "replaces the whole text": "ersetzt den ganzen Text",
   "For editors; most changes can be undone. Viewers’ chats only read.": "Für Bearbeiter; die meisten Änderungen lassen sich rückgängig machen. Chats von Betrachtern lesen nur.",
-  "Image model for recipe photos": "Bildmodell für Rezeptfotos",
   "Instructions for other AI agents": "Anleitung für andere KI-Agenten",
   "Messages and what the assistant reads go to the AI API above.": "Nachrichten und was der Assistent liest, gehen an die KI-API oben.",
   "Pick the AI service you have an account with and paste its key (stored encrypted, never shown again). Load the models from the API or type one; it needs to support tool calls. Everyone in the family uses this setup.": "Wähle den KI-Dienst, bei dem du ein Konto hast, und füge seinen Schlüssel ein (verschlüsselt gespeichert, nie wieder angezeigt). Lade die Modelle von der API oder gib eins ein; es muss Tool-Aufrufe unterstützen. Alle in der Familie nutzen diese Einrichtung.",
@@ -324,5 +322,9 @@
   "Your Consent": "Deine Zustimmung",
   "You agreed that what you send to the assistant, and what it reads to answer, goes to this provider.": "Du hast zugestimmt, dass das, was du dem Assistenten schickst, und das, was er für die Antwort liest, an diesen Anbieter geht.",
   "Nothing of yours goes to the AI provider from this device until you agree.": "Solange du nicht zustimmst, geht von diesem Gerät nichts von dir an den KI-Anbieter.",
-  "Nothing was sent: you haven’t agreed to the AI provider.": "Nichts wurde gesendet: Du hast dem KI-Anbieter nicht zugestimmt."
+  "Nothing was sent: you haven’t agreed to the AI provider.": "Nichts wurde gesendet: Du hast dem KI-Anbieter nicht zugestimmt.",
+  "Recipe photos": "Rezeptfotos",
+  "Same as the assistant": "Wie der Assistent",
+  "No photos": "Keine Fotos",
+  "Makes AI photos of your recipes. Without a model there are none.": "Erstellt KI-Fotos deiner Rezepte. Ohne Modell gibt es keine."
 }

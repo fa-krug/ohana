@@ -1865,16 +1865,6 @@
         }
       }
     },
-    "A new ingredient": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine neue Zutat"
-          }
-        }
-      }
-    },
     "A package of several files. Compress it or save it as a single file.": {
       "localizations": {
         "de": {
@@ -7691,16 +7681,6 @@
         }
       }
     },
-    "E.g. gpt-image-1 or dall-e-3 (OpenAI), gemini-2.5-flash-image (Google’s Gemini API). Empty: no AI photos.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Z. B. gpt-image-1 oder dall-e-3 (OpenAI), gemini-2.5-flash-image (Googles Gemini-API). Leer: keine KI-Fotos."
-          }
-        }
-      }
-    },
     "E.g. “Day care closed”. A weekday with this entry and nothing that covers it is flagged as a gap.": {
       "localizations": {
         "de": {
@@ -9381,16 +9361,6 @@
         }
       }
     },
-    "From the ingredient list": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus der Zutatenliste"
-          }
-        }
-      }
-    },
     "From this family": {
       "localizations": {
         "de": {
@@ -10087,16 +10057,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bild"
-          }
-        }
-      }
-    },
-    "Image model for recipe photos": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bildmodell für Rezeptfotos"
           }
         }
       }
@@ -11865,6 +11825,16 @@
         }
       }
     },
+    "Makes AI photos of your recipes. Without a model there are none.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellt KI-Fotos deiner Rezepte. Ohne Modell gibt es keine."
+          }
+        }
+      }
+    },
     "Making photos …": {
       "localizations": {
         "de": {
@@ -13481,6 +13451,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Empfänger"
+          }
+        }
+      }
+    },
+    "No photos": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Fotos"
           }
         }
       }
@@ -16983,6 +16963,16 @@
         }
       }
     },
+    "Recipe photos": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rezeptfotos"
+          }
+        }
+      }
+    },
     "Recipe recognized": {
       "localizations": {
         "de": {
@@ -17973,6 +17963,16 @@
         }
       }
     },
+    "Same as the assistant": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie der Assistent"
+          }
+        }
+      }
+    },
     "Save": {
       "localizations": {
         "de": {
@@ -18389,16 +18389,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Familien suchen"
-          }
-        }
-      }
-    },
-    "Search ingredient…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zutat suchen…"
           }
         }
       }
