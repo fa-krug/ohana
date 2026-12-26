@@ -139,17 +139,14 @@ export class KnowledgeScanRunner extends JobRunner<Running> {
     if (this.stopped || !moduleEnabled("knowledge") || !moduleEnabled("assistant")) return 0;
     let started = 0;
     try {
-      if (this.running.size) {
-        for (const [k, run] of this.running) {
-          const [documentId, page] = [k.slice(0, k.lastIndexOf("#")), Number(k.slice(k.lastIndexOf("#") + 1))];
-          const row = this.db
-            .select({ token: kbPageScans.runToken })
-            .from(kbPageScans)
-            .where(and(eq(kbPageScans.documentId, documentId), eq(kbPageScans.page, page)))
-            .get();
-          if (row?.token !== run.token) run.abort.abort("lost");
-        }
-      }
+      this.abortLost((keys) =>
+        this.db
+          .select({ documentId: kbPageScans.documentId, page: kbPageScans.page, token: kbPageScans.runToken })
+          .from(kbPageScans)
+          .where(inArray(kbPageScans.documentId, keys.map((k) => k.slice(0, k.lastIndexOf("#")))))
+          .all()
+          .map((s) => ({ id: key(s), token: s.token })),
+      );
       const free = this.maxConcurrent - this.running.size;
       if (free <= 0) return 0;
       const allowed = familiesAllowed(this.db);

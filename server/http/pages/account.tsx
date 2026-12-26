@@ -43,7 +43,7 @@ function formatDate(d: Date | null, locale: string): string {
   return d ? d.toLocaleDateString(locale === "de" ? "de-DE" : "en-US", { year: "numeric", month: "short", day: "numeric" }) : "";
 }
 
-export const AccountPage: FC<{
+interface AccountPageProps {
   t: T;
   locale: string;
   email: string;
@@ -55,117 +55,139 @@ export const AccountPage: FC<{
   deletion: AccountDeletion;
   /** The app's state when it opened the page: changes go back to the app. */
   state: string | null;
-}> = ({ t, locale, email, name, hasPassword, canReset, passkeys, deletion, state }) => (
-  <Card wide title={t("pages.account.title")} description={t("pages.home.signedInAs", { name: name || email })}>
-    <div data-account data-state={state ?? ""}>
-      <section class="part">
-        <h2>{t("pages.account.passkeys")}</h2>
-        {passkeys.length === 0 ? (
-          <p class="hint">{t("pages.account.noPasskeys")}</p>
+}
+
+/** What the page's sections take: `Part<"email">` is `t` and the page's `email`. */
+type Part<K extends keyof AccountPageProps> = FC<Pick<AccountPageProps, "t" | K>>;
+
+const PasskeysPart: Part<"locale" | "passkeys"> = ({ t, locale, passkeys }) => (
+  <section class="part">
+    <h2>{t("pages.account.passkeys")}</h2>
+    {passkeys.length === 0 ? (
+      <p class="hint">{t("pages.account.noPasskeys")}</p>
+    ) : (
+      <ul class="list">
+        {passkeys.map((p) => (
+          <li>
+            <span>{p.deviceName}</span>
+            <span class="hint">{t("pages.account.addedOn", { date: formatDate(p.createdAt, locale) })}</span>
+          </li>
+        ))}
+      </ul>
+    )}
+    <form data-form="add-passkey" data-done={t("pages.account.passkeyAdded")}>
+      <ErrorText />
+      <button type="submit" class="primary">
+        <PasskeyIcon />
+        {t("pages.account.addPasskey")}
+      </button>
+    </form>
+  </section>
+);
+
+const EmailPart: Part<"email" | "hasPassword"> = ({ t, email, hasPassword }) => (
+  <section class="part">
+    <h2>{t("pages.account.email")}</h2>
+    <p class="hint">{email}</p>
+    <form data-form="email" data-has-password={hasPassword ? "1" : ""} data-done={t("pages.account.emailChanged")}>
+      <Field label={t("pages.account.newEmail")} name="newEmail" type="email" autocomplete="email" required />
+      {hasPassword && <Field label={t("pages.account.currentPassword")} name="currentPassword" type="password" autocomplete="current-password" />}
+      <ErrorText />
+      <button type="submit">
+        {hasPassword ? (
+          t("pages.account.changeEmail")
         ) : (
+          <>
+            <PasskeyIcon />
+            {t("pages.account.changeEmailWithPasskey")}
+          </>
+        )}
+      </button>
+    </form>
+  </section>
+);
+
+const PasswordPart: Part<"hasPassword" | "canReset"> = ({ t, hasPassword, canReset }) => (
+  <section class="part">
+    <h2>{t("pages.account.password")}</h2>
+    <p class="hint">{hasPassword ? t("pages.account.passwordSet") : t("pages.account.noPassword")}</p>
+    <form data-form="password" data-done={t("pages.account.passwordSaved")}>
+      {hasPassword && !canReset && <Field label={t("pages.account.currentPassword")} name="currentPassword" type="password" autocomplete="current-password" />}
+      <Field label={t("pages.account.newPassword")} name="newPassword" type="password" autocomplete="new-password" />
+      <ErrorText />
+      <button type="submit">{hasPassword ? t("pages.account.changePassword") : t("pages.account.setPassword")}</button>
+    </form>
+  </section>
+);
+
+const DeletionPart: Part<"deletion"> = ({ t, deletion }) => (
+  <section class="part">
+    <h2>{t("pages.account.delete")}</h2>
+    {deletion.blocked ? (
+      <p class="hint">{t("pages.account.deleteLastAdmin")}</p>
+    ) : (
+      <>
+        <p class="hint">{t("pages.account.deleteInfo")}</p>
+        {deletion.families.length > 0 && (
           <ul class="list">
-            {passkeys.map((p) => (
+            {deletion.families.map((f) => (
               <li>
-                <span>{p.deviceName}</span>
-                <span class="hint">{t("pages.account.addedOn", { date: formatDate(p.createdAt, locale) })}</span>
+                <span>{f.name}</span>
+                <span class="hint">{t(f.deleted ? "pages.account.familyDeleted" : "pages.account.familyStays")}</span>
               </li>
             ))}
           </ul>
         )}
-        <form data-form="add-passkey" data-done={t("pages.account.passkeyAdded")}>
+        <form data-form="delete-account" data-confirm={deletion.confirm}>
+          {deletion.confirm === "password" && (
+            <Field label={t("pages.account.currentPassword")} name="currentPassword" type="password" autocomplete="current-password" required />
+          )}
           <ErrorText />
-          <button type="submit" class="primary">
-            <PasskeyIcon />
-            {t("pages.account.addPasskey")}
-          </button>
-        </form>
-      </section>
-
-      <section class="part">
-        <h2>{t("pages.account.email")}</h2>
-        <p class="hint">{email}</p>
-        <form data-form="email" data-has-password={hasPassword ? "1" : ""} data-done={t("pages.account.emailChanged")}>
-          <Field label={t("pages.account.newEmail")} name="newEmail" type="email" autocomplete="email" required />
-          {hasPassword && <Field label={t("pages.account.currentPassword")} name="currentPassword" type="password" autocomplete="current-password" />}
-          <ErrorText />
-          <button type="submit">
-            {hasPassword ? (
-              t("pages.account.changeEmail")
+          <button type="submit" class="danger">
+            {deletion.confirm === "password" ? (
+              t("pages.account.delete")
             ) : (
               <>
                 <PasskeyIcon />
-                {t("pages.account.changeEmailWithPasskey")}
+                {t("pages.account.deleteWithPasskey")}
               </>
             )}
           </button>
         </form>
-      </section>
+      </>
+    )}
+  </section>
+);
 
-      <section class="part">
-        <h2>{t("pages.account.password")}</h2>
-        <p class="hint">{hasPassword ? t("pages.account.passwordSet") : t("pages.account.noPassword")}</p>
-        <form data-form="password" data-done={t("pages.account.passwordSaved")}>
-          {hasPassword && !canReset && <Field label={t("pages.account.currentPassword")} name="currentPassword" type="password" autocomplete="current-password" />}
-          <Field label={t("pages.account.newPassword")} name="newPassword" type="password" autocomplete="new-password" />
-          <ErrorText />
-          <button type="submit">{hasPassword ? t("pages.account.changePassword") : t("pages.account.setPassword")}</button>
-        </form>
-      </section>
+/** Where to go from here: back to the app (or the start page), or signed out. */
+const AccountActions: Part<"state"> = ({ t, state }) => (
+  <div class="actions">
+    {state ? (
+      <a class="button primary" href={`ohana://account-callback?${new URLSearchParams({ state })}`}>
+        {t("pages.account.backToApp")}
+      </a>
+    ) : (
+      <a class="button" href="/">
+        {t("pages.account.back")}
+      </a>
+    )}
+    <form data-form="logout">
+      <button type="submit" class="link">
+        {t("pages.signOut")}
+      </button>
+    </form>
+  </div>
+);
 
-      <section class="part">
-        <h2>{t("pages.account.delete")}</h2>
-        {deletion.blocked ? (
-          <p class="hint">{t("pages.account.deleteLastAdmin")}</p>
-        ) : (
-          <>
-            <p class="hint">{t("pages.account.deleteInfo")}</p>
-            {deletion.families.length > 0 && (
-              <ul class="list">
-                {deletion.families.map((f) => (
-                  <li>
-                    <span>{f.name}</span>
-                    <span class="hint">{t(f.deleted ? "pages.account.familyDeleted" : "pages.account.familyStays")}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <form data-form="delete-account" data-confirm={deletion.confirm}>
-              {deletion.confirm === "password" && (
-                <Field label={t("pages.account.currentPassword")} name="currentPassword" type="password" autocomplete="current-password" required />
-              )}
-              <ErrorText />
-              <button type="submit" class="danger">
-                {deletion.confirm === "password" ? (
-                  t("pages.account.delete")
-                ) : (
-                  <>
-                    <PasskeyIcon />
-                    {t("pages.account.deleteWithPasskey")}
-                  </>
-                )}
-              </button>
-            </form>
-          </>
-        )}
-      </section>
-
+export const AccountPage: FC<AccountPageProps> = ({ t, locale, email, name, hasPassword, canReset, passkeys, deletion, state }) => (
+  <Card wide title={t("pages.account.title")} description={t("pages.home.signedInAs", { name: name || email })}>
+    <div data-account data-state={state ?? ""}>
+      <PasskeysPart t={t} locale={locale} passkeys={passkeys} />
+      <EmailPart t={t} email={email} hasPassword={hasPassword} />
+      <PasswordPart t={t} hasPassword={hasPassword} canReset={canReset} />
+      <DeletionPart t={t} deletion={deletion} />
       <p class="notice" data-notice role="status" hidden></p>
-      <div class="actions">
-        {state ? (
-          <a class="button primary" href={`ohana://account-callback?${new URLSearchParams({ state })}`}>
-            {t("pages.account.backToApp")}
-          </a>
-        ) : (
-          <a class="button" href="/">
-            {t("pages.account.back")}
-          </a>
-        )}
-        <form data-form="logout">
-          <button type="submit" class="link">
-            {t("pages.signOut")}
-          </button>
-        </form>
-      </div>
+      <AccountActions t={t} state={state} />
     </div>
   </Card>
 );

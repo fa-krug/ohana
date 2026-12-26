@@ -3,20 +3,14 @@
 // administrator, who can't. Runs on the process-wide database, here an in-memory one (the pages
 // use it).
 
+import "@/lib/test/process-env"; // first: the database is an in-memory one
+
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.hoisted(() => {
-  process.env.DATABASE_FILE = ":memory:";
-  delete process.env.APP_URL;
-  delete process.env.WEBAUTHN_ORIGIN;
-  delete process.env.WEBAUTHN_RP_ID;
-});
-
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "@/http/app";
 import { deleteUser } from "@/lib/admin/users";
 import { LAST_ADMIN } from "@/lib/auth/account-deletion";

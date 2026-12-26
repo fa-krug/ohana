@@ -109,17 +109,9 @@ export class KnowledgeRunner extends JobRunner<Running> {
     if (this.stopped || !moduleEnabled("knowledge")) return 0;
     let started = 0;
     try {
-      if (this.running.size) {
-        const rows = this.db
-          .select({ id: kbDocuments.id, runToken: kbDocuments.runToken })
-          .from(kbDocuments)
-          .where(inArray(kbDocuments.id, [...this.running.keys()]))
-          .all();
-        const tokens = new Map(rows.map((r) => [r.id, r.runToken]));
-        for (const [id, run] of this.running) {
-          if (tokens.get(id) !== run.token) run.abort.abort("lost");
-        }
-      }
+      this.abortLost((ids) =>
+        this.db.select({ id: kbDocuments.id, token: kbDocuments.runToken }).from(kbDocuments).where(inArray(kbDocuments.id, ids)).all(),
+      );
       const free = this.maxConcurrent - this.running.size;
       if (free <= 0) return 0;
       const due = this.db

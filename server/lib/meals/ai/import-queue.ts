@@ -206,18 +206,9 @@ export class ImportRunner extends JobRunner<Running> {
     if (this.stopped || !moduleEnabled("meals") || !moduleEnabled("assistant")) return 0;
     let started = 0;
     try {
-      if (this.running.size) {
-        const ids = [...this.running.keys()];
-        const rows = this.db
-          .select({ id: recipeImports.id, runToken: recipeImports.runToken })
-          .from(recipeImports)
-          .where(inArray(recipeImports.id, ids))
-          .all();
-        const tokens = new Map(rows.map((r) => [r.id, r.runToken]));
-        for (const [id, run] of this.running) {
-          if (tokens.get(id) !== run.token) run.abort.abort("lost");
-        }
-      }
+      this.abortLost((ids) =>
+        this.db.select({ id: recipeImports.id, token: recipeImports.runToken }).from(recipeImports).where(inArray(recipeImports.id, ids)).all(),
+      );
       const due = this.db
         .select()
         .from(recipeImports)

@@ -290,6 +290,13 @@ async function cards(r = cardRunner()) {
   return started;
 }
 
+/** The family's cards can be written now, and the waiting document gets its own. */
+async function expectCardWritten(edit: ReturnType<typeof knowledgeApi>, id: string) {
+  expect((await edit("GET", "/knowledge/status")).data.cards).toBe(true);
+  expect(await cards()).toBe(1);
+  expect(doc(id).cardStatus).toBe("ready");
+}
+
 const doc = (id: string) => t.db.select().from(kbDocuments).where(eq(kbDocuments.id, id)).get()!;
 const chunksOf = (id: string) => t.db.select().from(kbChunks).where(eq(kbChunks.documentId, id)).orderBy(asc(kbChunks.seq)).all();
 const aiCalls = () => net.requests.filter((u) => u.startsWith(AI)).length;
@@ -409,9 +416,7 @@ describe("cards: the worker", () => {
     expect(doc(id)).toMatchObject({ status: "ready", cardStatus: "pending", cardAttempts: 0, cardRunToken: null });
     expect(aiCalls()).toBe(0);
     await configureDocuments(t);
-    expect((await edit("GET", "/knowledge/status")).data.cards).toBe(true);
-    expect(await cards()).toBe(1);
-    expect(doc(id).cardStatus).toBe("ready");
+    await expectCardWritten(edit, id);
   });
 
   it("waits while the assistant is turned off on the server", async () => {
@@ -440,9 +445,7 @@ describe("cards: the worker", () => {
     expect(await edit("POST", "/knowledge/cards", { all: true })).toMatchObject({ status: 409 });
     // Turned on (whatever an older app asks for): the waiting cards are written.
     await edit("PATCH", "/knowledge/folder", { aiScans: false });
-    expect((await edit("GET", "/knowledge/status")).data.cards).toBe(true);
-    expect(await cards()).toBe(1);
-    expect(doc(id).cardStatus).toBe("ready");
+    await expectCardWritten(edit, id);
   });
 
   it("doesn't write a card made of text that was replaced meanwhile; the new text gets its own", async () => {
