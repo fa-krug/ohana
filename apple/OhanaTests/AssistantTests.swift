@@ -828,4 +828,37 @@ struct AssistantAgentPromptTests {
         let api = FamilyAPI(client: APIClient(demo: DemoServer()), familyID: DemoServer.familyID)
         await #expect(throws: (any Error).self) { try await AssistantAgentAccess.request(api) }
     }
+
+    @Test func imagesHaveAProviderOfTheirOwn() throws {
+        func settings(_ extra: String) throws -> AssistantSettings {
+            let base = #"{"configured": true, "canEdit": true, "model": "m", "allowWrites": true, "imageModel": "pic""#
+            let json = base + extra + "}"
+            return try JSONDecoder().decode(AssistantSettings.self, from: Data(json.utf8))
+        }
+        let own = try settings(#", "imageBaseUrl": "https://photos.test/v1", "hasImageKey": true"#)
+        var images = AssistantImageModel(own)
+        var patch = AssistantSettingsPatch()
+        images.fill(&patch, for: own)
+        #expect(patch.imageBaseUrl == "https://photos.test/v1" && patch.imageModel == "pic")
+        #expect(patch.imageKey == nil) // blank: the saved one stays
+        images.apiKey = "new"
+        images.fill(&patch, for: own)
+        #expect(patch.imageKey == "new")
+
+        // The assistant's provider: no key of its own.
+        images.baseUrl = ""
+        patch = AssistantSettingsPatch()
+        images.fill(&patch, for: own)
+        #expect(patch.imageBaseUrl?.isEmpty == true && patch.imageKey == nil)
+
+        // An older server knows only the model.
+        let older = try settings("")
+        patch = AssistantSettingsPatch()
+        AssistantImageModel(older).fill(&patch, for: older)
+        #expect(patch.imageBaseUrl == nil && patch.imageModel == "pic")
+
+        let models = AssistantImageModel.imageModels(in: ["gpt-5", "gpt-image-1", "dall-e-3"])
+        #expect(models == ["gpt-image-1", "dall-e-3"])
+        #expect(AssistantImageModel.imageModels(in: ["a", "b"]) == ["a", "b"])
+    }
 }

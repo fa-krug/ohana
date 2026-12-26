@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Settings → Assistant (web: components/assistant/ai-settings.tsx): the family's
-/// OpenAI-compatible AI (provider, key, model, a test; the URL, context window and the model for
-/// recipe photos under Advanced), the web search, whether the assistant may change things and how
-/// many chats each member keeps. Editors only; viewers see who can set it up. Everyone's own: the consent
-/// to the AI provider on this device (`AIConsentSettings`). Keys are write-only: the server only
-/// says that one is stored (and its last four characters); a blank field keeps it.
+/// Settings → Assistant (web: components/assistant/ai-settings.tsx): the family's OpenAI-compatible
+/// AI (provider, key, model, a test; the URL and context window under Advanced), the model for
+/// images (`AssistantImageSection`), the web search, whether the assistant may change things and
+/// how many chats each member keeps. Editors only; viewers see who can set it up. Everyone's own:
+/// the consent to the AI provider on this device (`AIConsentSettings`). Keys are write-only: the
+/// server only says that one is stored (and its last four characters); a blank field keeps it.
 struct AssistantSettingsView: View {
     /// Shown as a sheet (from the chat): Cancel asks before unsaved changes are dropped.
     var inSheet = false
@@ -89,7 +89,7 @@ private struct AssistantSettingsForm: View {
     @State private var baseUrl = ""
     @State private var apiKey = ""
     @State private var model = ""
-    @State private var imageModel = ""
+    @State private var images = AssistantImageModel()
     /// Tokens as typed; "" finds the window out.
     @State private var contextWindow = ""
     @State private var models: [String]?
@@ -110,7 +110,7 @@ private struct AssistantSettingsForm: View {
             || model != settings.model
             || (Int(contextWindow) ?? 0) != (settings.contextWindow ?? 0)
             || !apiKey.isEmpty
-            || imageModel != (settings.imageModel ?? "")
+            || images != AssistantImageModel(settings)
             || searchProvider != (settings.searchProvider ?? "none")
             || !searchKey.isEmpty
     }
@@ -139,6 +139,7 @@ private struct AssistantSettingsForm: View {
         Form {
             endpointSection
             advancedSection
+            AssistantImageSection(settings: settings, images: $images, assistantUrl: baseUrl, assistantKey: apiKey)
             searchSection
             Section { AssistantMemoryLink() }
             permissionsSection
@@ -266,8 +267,7 @@ private struct AssistantSettingsForm: View {
         }
     }
 
-    /// What only some need: another service's address, a model's context window, the image model
-    /// for recipe photos.
+    /// What only some need: another service's address, a model's context window.
     private var advancedSection: some View {
         Section {
             DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
@@ -294,36 +294,7 @@ private struct AssistantSettingsForm: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                imageModelField
             }
-        }
-    }
-
-    /// The model for the meals' recipe photos (of the same API; none: no photo buttons).
-    private var imageModelField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                TextField("Image model for recipe photos", text: $imageModel, prompt: Text(verbatim: "gpt-image-1"))
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                if let models, !models.isEmpty {
-                    Menu {
-                        ForEach(models, id: \.self) { m in
-                            Button { imageModel = m } label: { Text(verbatim: m) }
-                        }
-                    } label: {
-                        Image(systemName: "list.bullet")
-                    }
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel(Text("Pick a model"))
-                }
-            }
-            Text("E.g. gpt-image-1 or dall-e-3 (OpenAI), gemini-2.5-flash-image (Google’s Gemini API). Empty: no AI photos.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -405,7 +376,7 @@ private struct AssistantSettingsForm: View {
         baseUrl = s.baseUrl ?? ""
         customProvider = AssistantProviders.provider(for: baseUrl) == AssistantProviders.other
         model = s.model
-        imageModel = s.imageModel ?? ""
+        images = AssistantImageModel(s)
         contextWindow = (s.contextWindow ?? 0) > 0 ? String(s.contextWindow ?? 0) : ""
         searchProvider = s.searchProvider ?? "none"
         apiKey = ""
@@ -418,8 +389,9 @@ private struct AssistantSettingsForm: View {
         var body = AssistantSettingsPatch(
             baseUrl: baseUrl.trimmingCharacters(in: .whitespaces), model: model.trimmingCharacters(in: .whitespaces),
             searchProvider: searchProvider,
-            contextWindow: Int(contextWindow.trimmingCharacters(in: .whitespaces)) ?? 0, imageModel: imageModel
+            contextWindow: Int(contextWindow.trimmingCharacters(in: .whitespaces)) ?? 0
         )
+        images.fill(&body, for: settings)
         if !apiKey.isEmpty { body.apiKey = apiKey }
         if !searchKey.isEmpty { body.searchKey = searchKey }
         if let patch {

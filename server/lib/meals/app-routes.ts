@@ -35,11 +35,11 @@ import { z } from "zod";
 import type { Ctx } from "@/lib/api/family-api";
 import { HttpError, json, readBody } from "@/lib/api/http";
 import { uploadedImage } from "@/lib/api/upload";
-import { type AiEnv, defaultAiEnv, familyModel } from "@/lib/assistant/routes";
+import { generateImage } from "@/lib/assistant/images";
+import { type AiEnv, defaultAiEnv, familyImageModel, familyModel } from "@/lib/assistant/routes";
 import { AuthError } from "@/lib/auth/errors";
 import type { Db } from "@/lib/db";
 import { ingredients as ingredientsTable, recipes, units as unitsTable } from "@/lib/db/schema";
-import { generateImage } from "./ai/generate";
 import { importRecipe, importRecipeSchema, previewImport } from "./ai/import";
 import { deleteImport, enqueueImport, listImports, retryImport } from "./ai/import-queue";
 import { generateRecipeImage } from "./ai/recipes";
@@ -216,10 +216,10 @@ export function createMealsApp(options: MealsAppOptions = {}) {
         return write(ctx, async (familyId) => {
           if (!moduleEnabled("assistant")) throw new HttpError(404, ASSISTANT_OFF);
           const env = aiEnv(ctx.db);
-          const model = await familyModel(env, familyId);
-          if (!model?.imageModel) throw new HttpError(400, "No image model is set (Settings → AI)");
+          const images = await familyImageModel(env, familyId);
+          if (!images) throw new HttpError(400, "No image model is set (Settings → AI)");
           await generateRecipeImage(ctx.db, familyId, id, ctx.now, (prompt) =>
-            generateImage(model.provider, model.imageModel, prompt, env.modelNet),
+            generateImage(images.provider, images.model, prompt, env.modelNet),
           );
           return { image: imageOf(ctx.db, familyId, id) };
         });

@@ -6,10 +6,11 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import {
-  recipes, recipeIngredients, cookingSteps, recipeTags, ingredients, units, mealTags,
+  recipes, recipeIngredients, cookingSteps, recipeTags, units, mealTags,
 } from "@/lib/db/schema";
 import { processToWebp, writeRecipeImage } from "@/lib/meals/images/storage";
 import { validateProgramStep } from "@/lib/meals/domain/recipes/program-validation";
+import { findOrCreateIngredient } from "./ingredients";
 
 export interface BulkIngredientInput {
   nameEn: string;
@@ -63,9 +64,8 @@ export async function bulkCreateRecipes(
     }),
   );
 
-  // Lookup maps (case-insensitive), matching the Django pre-load.
+  // Lookup map (case-insensitive), matching the Django pre-load.
   const unitMap = new Map(db.select().from(units).all().map((u) => [u.abbreviation.toLowerCase(), u.id]));
-  const ingMap = new Map(db.select().from(ingredients).all().map((i) => [i.nameEn.toLowerCase(), i.id]));
 
   db.transaction((tx) => {
     input.recipes.forEach((r, idx) => {
@@ -83,15 +83,7 @@ export async function bulkCreateRecipes(
       for (const ing of r.ingredients) {
         const unitId = unitMap.get(ing.unitAbbreviation.toLowerCase());
         if (unitId === undefined) continue; // skip unknown units
-        let ingredientId = ingMap.get(ing.nameEn.toLowerCase());
-        if (ingredientId === undefined) {
-          ingredientId = tx
-            .insert(ingredients)
-            .values({ nameEn: ing.nameEn, nameDe: ing.nameDe, category: ing.category })
-            .returning({ id: ingredients.id })
-            .get().id;
-          ingMap.set(ing.nameEn.toLowerCase(), ingredientId);
-        }
+        const ingredientId = findOrCreateIngredient(tx as unknown as Db, ing).id;
         tx.insert(recipeIngredients).values({
           recipeId: id, ingredientId, quantity: ing.quantity, unitId, order: ing.order,
         }).run();

@@ -20,8 +20,12 @@ nonisolated struct AssistantSettings: Codable, Equatable, OffMainDecodable {
     var allowWrites: Bool
     /// Tokens; 0: from the API's model list (or 128,000).
     var contextWindow: Int?
-    /// The model for recipe photos; "" = none.
+    /// The model that makes images; "" = none.
     var imageModel: String?
+    /// Its own API URL ("" = the assistant's); nil from an older server.
+    var imageBaseUrl: String?
+    var hasImageKey: Bool?
+    var imageKeyHint: String?
     /// How many chats each member keeps (the oldest go); nil from an older server (which keeps 100).
     var chatLimit: Int?
     var serverReady: Bool?
@@ -48,6 +52,8 @@ struct AssistantSettingsPatch: Encodable {
     var allowWrites: Bool?
     var contextWindow: Int?
     var imageModel: String?
+    var imageBaseUrl: String?
+    var imageKey: String?
     var chatLimit: Int?
 }
 

@@ -27,6 +27,9 @@ export interface AiSettingsRow {
   context_window: number;
   /** The model for recipe photos (meals); "" = none. */
   image_model: string;
+  /** The image model's own endpoint and its sealed key; "" = the assistant's. */
+  image_base_url: string;
+  image_key_enc: string;
   /** Chats each member keeps in the family; the oldest go (lib/assistant/retention.ts). */
   chat_limit: number;
   updated_at: string;
@@ -191,6 +194,8 @@ function settingsRow(r: SettingsRecord): AiSettingsRow {
     allow_writes: r.allowWrites,
     context_window: r.contextWindow,
     image_model: r.imageModel,
+    image_base_url: r.imageBaseUrl,
+    image_key_enc: r.imageKeyEnc,
     chat_limit: r.chatLimit,
     updated_at: r.updatedAt.toISOString(),
   };
@@ -234,6 +239,8 @@ export class DrizzleAssistantStore implements AssistantStore {
       allowWrites: row.allow_writes,
       contextWindow: row.context_window,
       imageModel: row.image_model ?? "",
+      imageBaseUrl: row.image_base_url,
+      imageKeyEnc: row.image_key_enc,
       chatLimit: row.chat_limit ?? DEFAULT_CHAT_LIMIT,
       updatedAt: date(row.updated_at),
     };

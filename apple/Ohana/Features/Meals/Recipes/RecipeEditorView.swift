@@ -73,6 +73,7 @@ private struct RecipeEditorForm: View {
     @Environment(FamilyContext.self) private var family
     @State private var saving = false
     @State private var newTag = RecipeNewTag()
+    @State private var typing = RecipeStepTyping()
 
     /// A tag typed but not added counts too.
     private var hasChanges: Bool { model.hasChanges || newTag.isValid }
@@ -141,6 +142,16 @@ private struct RecipeEditorForm: View {
             }
         }
         .discardGuard(hasChanges: hasChanges || saving)
+        #if os(iOS)
+        // Right above the keyboard, which would cover them below the step's text.
+        .safeAreaBar(edge: .bottom) {
+            RecipeStepSuggestions(model: model, catalog: catalog, typing: typing)
+                .buttonStyle(.glass)
+                .scrollClipDisabled()
+                .padding(.vertical, 8)
+        }
+        #endif
+        .modifier(RecipeStepAmountAlert(model: model, catalog: catalog, typing: typing))
     }
 
     // MARK: Ingredients
@@ -179,7 +190,7 @@ private struct RecipeEditorForm: View {
             let rows = model.steps(method)
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, step in
                 if let binding = binding(for: step.id) {
-                    RecipeStepEditor(step: binding, number: index + 1, model: model, catalog: catalog,
+                    RecipeStepEditor(step: binding, number: index + 1, model: model, catalog: catalog, typing: typing,
                                      canMoveUp: model.canMoveStep(step.id, by: -1),
                                      canMoveDown: model.canMoveStep(step.id, by: 1),
                                      move: { delta in
@@ -335,7 +346,8 @@ private struct RecipeRowPicker<Value: Hashable, Options: View>: View {
     }
 }
 
-/// One ingredient: the name with suggestions from the shared list, quantity and unit.
+/// One ingredient: the name with suggestions (the server's list of known ones, which nobody needs to
+/// hear of: a new name joins it by itself), quantity and unit.
 private struct RecipeIngredientRowEditor: View {
     @Binding var row: RecipeEditorModel.IngredientRow
     let catalog: RecipeCatalog
@@ -347,8 +359,10 @@ private struct RecipeIngredientRowEditor: View {
         let query = row.name.trimmingCharacters(in: .whitespaces)
         guard nameFocused, !query.isEmpty else { return [] }
         if let id = row.ingredientID, catalog.ingredients.first(where: { $0.id == id })?.name == query { return [] }
+        var names: Set<String> = []
         return catalog.ingredients
-            .filter { $0.name.localizedStandardContains(query) }
+            // Two can have one name in this language ("cream" and "heavy cream"): offered once.
+            .filter { $0.name.localizedStandardContains(query) && names.insert($0.name.lowercased()).inserted }
             .sorted { a, b in
                 let ap = a.name.lowercased().hasPrefix(query.lowercased()), bp = b.name.lowercased().hasPrefix(query.lowercased())
                 if ap != bp { return ap }
@@ -361,13 +375,10 @@ private struct RecipeIngredientRowEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: row.ingredientID == nil ? "plus.circle" : "checkmark.circle.fill")
-                    .foregroundStyle(row.ingredientID == nil ? Color.secondary : ModuleTint.meals)
-                    .help(row.ingredientID == nil ? LocalizedStringKey("A new ingredient") : LocalizedStringKey("From the ingredient list"))
                 TextField("Ingredient", text: Binding(get: { row.name }, set: { value in
                     row.name = value
-                    row.ingredientID = catalog.ingredients.first { $0.name.caseInsensitiveCompare(value) == .orderedSame }?.id
-                }), prompt: Text("Search ingredient…"))
+                    row.ingredientID = RecipeEditorModel.match(value, in: catalog.ingredients)
+                }), prompt: Text("Ingredient"))
                 .focused($nameFocused)
                 #if os(iOS)
                 .textInputAutocapitalization(.sentences)
@@ -410,6 +421,120 @@ private struct RecipeIngredientRowEditor: View {
         }
         .contentShape(.rect)
         .onTapGesture { nameFocused = true }
+        // Else the line starts at the unit menu's text.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+}
+
+/// The step whose instruction is being typed, and the ingredient whose amount is asked for.
+@Observable
+private final class RecipeStepTyping {
+    struct Question {
+        let stepID: UUID
+        let item: RecipeEditorModel.Available
+    }
+
+    var stepID: UUID?
+    /// Where the cursor is in the instruction typed last (UTF-16).
+    var caret: Int?
+    var question: Question?
+
+    /// An ingredient picked: into the instruction at the cursor, and `amount` of it into the step.
+    func take(_ item: RecipeEditorModel.Available, _ amount: Decimal?, in id: UUID, of model: RecipeEditorModel) {
+        guard let index = model.steps.firstIndex(where: { $0.id == id }) else { return }
+        let text = model.steps[index].instruction
+        let completed = RecipeStepCompletion.completing(text, caret: caret ?? text.utf16.count, with: item.name)
+        caret = completed.caret
+        withAnimation(Motion.change) {
+            model.steps[index].instruction = completed.text
+            model.take(item.id, amount: amount, in: id)
+        }
+        stepID = id
+    }
+}
+
+/// The recipe's ingredients as completions for the step being typed: all that's left of one, half
+/// of it or an amount asked for.
+private struct RecipeStepSuggestions: View {
+    let model: RecipeEditorModel
+    let catalog: RecipeCatalog
+    let typing: RecipeStepTyping
+
+    var body: some View {
+        if let step = model.steps.first(where: { $0.id == typing.stepID }) {
+            let items = model.suggestions(for: step, caret: typing.caret ?? step.instruction.utf16.count)
+            if !items.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(items) { suggestion($0, in: step.id) }
+                    }
+                    #if os(iOS)
+                    .padding(.horizontal, 16)
+                    #endif
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func suggestion(_ item: RecipeEditorModel.Available, in id: UUID) -> some View {
+        if let left = item.left {
+            let half = RecipeQuantity.rounded(left / 2)
+            Menu {
+                Section("\(catalog.amountText(left, unit: item.unitID)) left") {
+                    Button("All (\(catalog.amountText(left, unit: item.unitID)))") {
+                        typing.take(item, left, in: id, of: model)
+                    }
+                    if half > 0, half < left {
+                        Button("Half (\(catalog.amountText(half, unit: item.unitID)))") {
+                            typing.take(item, half, in: id, of: model)
+                        }
+                    }
+                    Button("Specific Amount") { typing.question = .init(stepID: id, item: item) }
+                }
+            } label: {
+                Text(item.name)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        } else {
+            Button(item.name) { typing.take(item, nil, in: id, of: model) }
+        }
+    }
+}
+
+/// Asks how much of an ingredient goes into the step.
+private struct RecipeStepAmountAlert: ViewModifier {
+    let model: RecipeEditorModel
+    let catalog: RecipeCatalog
+    let typing: RecipeStepTyping
+    @State private var amount = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert(Text("How much \(typing.question?.item.name ?? "")?"),
+                   isPresented: Binding { typing.question != nil } set: { if !$0 { typing.question = nil } },
+                   presenting: typing.question) { question in
+                TextField("Qty", text: $amount)
+                    #if os(iOS)
+                    .keyboardType(.decimalPad)
+                    #endif
+                Button("Add") {
+                    typing.take(question.item, RecipeQuantity.parse(amount), in: question.stepID, of: model)
+                }
+                .disabled(!isValid(question.item))
+                Button("Cancel", role: .cancel) { typing.stepID = question.stepID }
+            } message: { question in
+                if let left = question.item.left {
+                    Text("\(catalog.amountText(left, unit: question.item.unitID)) left")
+                }
+            }
+            .onChange(of: typing.question?.item.id) { amount = "" }
+    }
+
+    private func isValid(_ item: RecipeEditorModel.Available) -> Bool {
+        guard let value = RecipeQuantity.parse(amount), value > 0 else { return false }
+        return item.left.map { value <= $0 } ?? true
     }
 }
 
@@ -421,16 +546,11 @@ private struct RecipeStepEditor: View {
     let number: Int
     let model: RecipeEditorModel
     let catalog: RecipeCatalog
+    @Bindable var typing: RecipeStepTyping
     let canMoveUp: Bool
     let canMoveDown: Bool
     let move: (Int) -> Void
     let remove: () -> Void
-    @FocusState private var instructionFocused: Bool
-    /// Where the instruction was typed last (nil: at its end).
-    @State private var caret: Int?
-    /// The ingredient whose amount is being asked for, and what's typed.
-    @State private var asking: RecipeEditorModel.Available?
-    @State private var amount = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -451,91 +571,46 @@ private struct RecipeStepEditor: View {
                 .fixedSize()
             }
             if step.method == .machine { programEditor }
-            TextField("Instruction", text: instruction, prompt: Text("What to do in this step…"), axis: .vertical)
-                .lineLimit(2...8)
-                .focused($instructionFocused)
-            if instructionFocused { suggestions }
+            instructionField
+            #if os(macOS)
+            if typing.stepID == step.id {
+                RecipeStepSuggestions(model: model, catalog: catalog, typing: typing)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+            #endif
             sharesEditor
         }
         .padding(.vertical, 4)
         .contentShape(.rect)
-        .onTapGesture { instructionFocused = true }
-        .alert(Text("How much \(asking?.name ?? "")?"),
-               isPresented: Binding { asking != nil } set: { if !$0 { asking = nil } }, presenting: asking) { item in
-            TextField("Qty", text: $amount)
-                #if os(iOS)
-                .keyboardType(.decimalPad)
-                #endif
-            Button("Add") { take(item, RecipeQuantity.parse(amount)) }
-                .disabled(!isValid(amount, of: item))
-            Button("Cancel", role: .cancel) {}
-        } message: { item in
-            if let left = item.left { Text("\(catalog.amountText(left, unit: item.unitID)) left") }
-        }
+        .onTapGesture { typing.stepID = step.id }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
 
-    // MARK: The recipe's ingredients as completions
-
-    private var instruction: Binding<String> {
-        Binding {
-            step.instruction
-        } set: { text in
-            guard text != step.instruction else { return }
-            caret = RecipeStepCompletion.caret(from: step.instruction, to: text)
-            step.instruction = text
+    private var instructionField: some View {
+        RecipeStepTextView(text: step.instruction, names: model.names(in: step),
+                           label: String(localized: "Instruction"),
+                           caret: $typing.caret, isFocused: isFocused) { text, deleted in
+            var changed = step
+            changed.instruction = text
+            changed.shares.removeAll { deleted.contains($0.ingredientRowID) }
+            step = changed
         }
-    }
-
-    @ViewBuilder private var suggestions: some View {
-        let items = model.suggestions(for: step, caret: caret ?? step.instruction.count)
-        if !items.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(items) { suggestion($0) }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+        .overlay(alignment: .topLeading) {
+            if step.instruction.isEmpty {
+                Text("What to do in this step…")
+                    .foregroundStyle(.tertiary)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
     }
 
-    @ViewBuilder private func suggestion(_ item: RecipeEditorModel.Available) -> some View {
-        if let left = item.left {
-            let half = RecipeQuantity.rounded(left / 2)
-            Menu {
-                Section("\(catalog.amountText(left, unit: item.unitID)) left") {
-                    Button("All (\(catalog.amountText(left, unit: item.unitID)))") { take(item, left) }
-                    if half > 0, half < left {
-                        Button("Half (\(catalog.amountText(half, unit: item.unitID)))") { take(item, half) }
-                    }
-                    Button("Specific Amount") {
-                        amount = ""
-                        asking = item
-                    }
-                }
-            } label: {
-                Text(item.name)
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .fixedSize()
-        } else {
-            Button(item.name) { take(item, nil) }
+    private var isFocused: Binding<Bool> {
+        let id = step.id
+        return Binding { typing.stepID == id } set: { focused in
+            if focused { typing.stepID = id } else if typing.stepID == id { typing.stepID = nil }
         }
-    }
-
-    private func isValid(_ text: String, of item: RecipeEditorModel.Available) -> Bool {
-        guard let value = RecipeQuantity.parse(text), value > 0 else { return false }
-        return item.left.map { value <= $0 } ?? true
-    }
-
-    private func take(_ item: RecipeEditorModel.Available, _ amount: Decimal?) {
-        let completed = RecipeStepCompletion.completing(
-            step.instruction, caret: caret ?? step.instruction.count, with: item.name)
-        step.instruction = completed.text
-        caret = completed.caret
-        withAnimation(Motion.change) { model.take(item.id, amount: amount, in: step.id) }
-        instructionFocused = true
     }
 
     @ViewBuilder private var programEditor: some View {
