@@ -20,6 +20,7 @@ import { knowledgePageTools } from "./knowledge-pages";
 import { mealTools } from "./meals";
 import { memoryTools } from "./memory";
 import { noteTools } from "./notes";
+import { photoTools } from "./photos";
 import { reminderTools } from "./reminders";
 import { scheduleTools } from "./schedule";
 import { suggestionTools } from "./suggestions";
@@ -58,6 +59,7 @@ export const TOOLS: Record<string, Tool> = {
   ...appleCalendarTools,
   ...suggestionTools,
   ...webTools,
+  ...photoTools,
 };
 
 /** The module a tool belongs to, for servers that turn modules off (general tools: none). */

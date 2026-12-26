@@ -15,6 +15,7 @@ enum AssistantChatMode {
 /// chat. Put it into a `NavigationStack` (its toolbar and the pushed chat list need one).
 struct AssistantChatView: View {
     @Environment(FamilyContext.self) private var family
+    @Environment(AppModel.self) private var app
     /// The sheet's dismiss action (iPhone), kept by `AssistantDismissReader`, not read here: on
     /// the iPad's page `\.dismiss` changes with every update, and read here each change drew the
     /// whole chat again, whose toolbar changed it again (a loop at full CPU).
@@ -243,8 +244,12 @@ struct AssistantChatView: View {
     /// The store tells this family's screens what changed, and writes notes into its knowledge
     /// folder.
     private func connect() {
-        let family = family
-        store.onChange = { areas in family.didChange(areas) }
+        let family = family, app = app
+        store.onChange = { areas in
+            family.didChange(areas)
+            // The families of the account carry the family's photo for the badges.
+            if areas.contains(.family) { Task { await app.refresh() } }
+        }
         store.knowledgeNotes = { [weak family] in family?.assistantNotes }
         store.serverFiles = { [weak family] in family?.files }
     }

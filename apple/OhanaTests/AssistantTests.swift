@@ -192,6 +192,7 @@ struct AssistantChangeAreaTests {
         #expect(AssistantChangeAreas.areas(kind: "recipes") == [.recipes, .meals])
         #expect(AssistantChangeAreas.areas(kind: "plan") == [.mealPlan, .meals])
         #expect(AssistantChangeAreas.areas(kind: "appointments") == [.appointments])
+        #expect(AssistantChangeAreas.areas(kind: "family") == [.family, .calendar])
         #expect(AssistantChangeAreas.areas(kind: "something-new").isEmpty)
     }
 
@@ -205,6 +206,15 @@ struct AssistantChangeAreaTests {
         #expect(AssistantChangeAreas.areas(path: "/meals/plan/restore") == [.mealPlan, .meals])
         #expect(AssistantChangeAreas.areas(path: "/appointments/searches/s1") == [.appointments])
         #expect(AssistantChangeAreas.areas(path: "/ai/chats").isEmpty)
+    }
+
+    /// A photo the assistant set: undone through the chat, so only the kind says what reloads.
+    @Test func reloadsForPhotos() {
+        let undo = [
+            AssistantUndoStep(method: "POST", path: "/ai/chats/c1/photo", body: .object(["undo": .string("u1")]))
+        ]
+        #expect(AssistantChangeAreas.areas(change: "recipes", undo: undo) == [.recipes, .meals])
+        #expect(AssistantChangeAreas.areas(change: "family", undo: undo) == [.family, .calendar])
     }
 
     @Test func combinesKindAndUndo() {

@@ -239,6 +239,10 @@ came in, rename or tag files, or put them in the trash. It can write **notes** t
 ("write down how to bleed the radiators, tagged Home"), Markdown files among the documents. Both happen at
 once, and you can undo them in the chat. For viewers, and with changes turned off, it only looks.
 
+Editors can have the assistant set **photos**: of a recipe, of the family or of a member. Attach a
+picture ("use this for Mia"), give the address of one, or ask it to find one for a recipe; your
+server downloads it. You can undo it in the chat for 30 days.
+
 ## Letters and scanning
 
 *Scan letter* (in the family menu, as a Shortcut, or by sharing a photo or PDF with Ohana) scans a

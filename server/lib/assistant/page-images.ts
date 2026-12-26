@@ -4,10 +4,11 @@
 // database keeps no image data; the worker reads them into data URLs only for the model's request
 // (`withPageImages`). Never served. They go with their chat: when it is deleted (by the user,
 // the family's chat limit) and by the cleanup (`pruneChatFiles`: folders of chats that are
-// gone, after the family or the user was deleted).
+// gone, after the family or the user was deleted). The same folder keeps the pictures of the photo
+// tools (chat-photos.ts), which go after 30 days.
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db";
@@ -27,7 +28,8 @@ const GONE = "(a page image that is no longer kept)";
 /** Ids as they are in paths: the chats' UUIDs, the families' ids. */
 const SAFE = /^[A-Za-z0-9_-]{1,100}$/;
 
-function chatDir(familyId: string, chatId: string): string {
+/** The folder (relative to the media root) of what a chat keeps. */
+export function chatDir(familyId: string, chatId: string): string {
   if (!SAFE.test(familyId) || !SAFE.test(chatId)) throw new Error("Unexpected id in a page path");
   return `${PAGES_DIR}/${familyId}/${chatId}`;
 }
@@ -94,9 +96,29 @@ export function deleteChatFiles(familyId: string, chatId: string): void {
   }
 }
 
+/** Days the pictures of the photo tools and the photos they replaced are kept with a chat. */
+export const PHOTO_KEEP_DAYS = 30;
+
+/** Deletes a chat's pictures and replaced photos (chat-photos.ts) that are older than that: a photo
+ *  someone took away doesn't stay as long as the chat that once replaced it. */
+function prunePhotos(dir: string, now: Date): void {
+  const before = now.getTime() - PHOTO_KEEP_DAYS * 24 * 60 * 60 * 1000;
+  try {
+    for (const name of readdirSync(dir)) {
+      if (!/^(image|before)_/.test(name)) continue;
+      const file = join(dir, name);
+      const stat = statSync(file, { throwIfNoEntry: false });
+      if (stat && stat.mtimeMs < before) rmSync(file, { force: true });
+    }
+  } catch (e) {
+    // The chat may have been deleted meanwhile; else the next round tries again.
+    console.warn(`[assistant] could not delete the old photos in ${dir}:`, e);
+  }
+}
+
 /** Maintenance: deletes the page folders of chats that no longer exist (and family folders left
- *  empty). Returns how many chat folders went. */
-export function pruneChatFiles(db: Db): number {
+ *  empty), and the others' old photos. Returns how many chat folders went. */
+export function pruneChatFiles(db: Db, now = new Date()): number {
   const root = resolveMediaPath(PAGES_DIR);
   if (!root || !existsSync(root)) return 0;
   let removed = 0;
@@ -109,7 +131,10 @@ export function pruneChatFiles(db: Db): number {
         : [],
     );
     for (const id of ids) {
-      if (known.has(id)) continue;
+      if (known.has(id)) {
+        prunePhotos(join(familyDir, id), now);
+        continue;
+      }
       rmSync(join(familyDir, id), { recursive: true, force: true });
       removed++;
     }

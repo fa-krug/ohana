@@ -10,7 +10,7 @@ enum AssistantChangeAreas {
     }
 
     /// The areas a change kind names (entries | notes | types | events | categories |
-    /// transactions | benchmark | recipes | plan | appointments | health | knowledge).
+    /// transactions | benchmark | recipes | plan | appointments | health | knowledge | family).
     static func areas(kind: String) -> [DataArea] {
         switch kind {
         case "entries", "notes", "types": [.calendar]
@@ -21,6 +21,8 @@ enum AssistantChangeAreas {
         case "appointments": [.appointments]
         case "health": [.health]
         case "knowledge": [.knowledge]
+        // A photo of the family or a member: their badges are everywhere, the calendar's too.
+        case "family": [.family, .calendar]
         default: []
         }
     }

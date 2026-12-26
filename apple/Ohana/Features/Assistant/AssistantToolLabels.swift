@@ -19,6 +19,8 @@ enum AssistantToolLabels {
             let raw = a["url"]?.stringValue ?? ""
             let host = URL(string: raw)?.host() ?? raw
             return String(localized: "Reading \(host)")
+        case "download_image": return String(localized: "Downloading a picture")
+        case "set_photo": return String(localized: "Setting a photo")
         case "get_calendar": return String(localized: "Reading the calendar")
         case "change_entries": return String(localized: "Changing calendar entries")
         case "set_notes": return String(localized: "Changing day notes")
@@ -74,6 +76,7 @@ enum AssistantToolLabels {
         switch name {
         case "web_search": "magnifyingglass"
         case "fetch_page": "globe"
+        case "download_image", "set_photo": "photo"
         case "calculate": "function"
         case "ask_user": "questionmark.bubble"
         case "get_calendar", "analyze_calendar", "change_entries", "set_notes", "manage_entry_types":
@@ -258,6 +261,11 @@ enum AssistantToolLabels {
             parts.append(list(types))
         case "set_notes":
             parts.append(opsSpan(ops))
+        case "download_image":
+            parts.append(URL(string: str(a["url"]))?.host() ?? "")
+        case "set_photo":
+            let name = named(a["recipe"]).isEmpty ? named(a["member"]) : named(a["recipe"])
+            if !name.isEmpty { parts.append(quoted(name)) }
         case "change_transactions":
             // A delete op can name many transactions.
             let n = ops.reduce(0) { sum, o in

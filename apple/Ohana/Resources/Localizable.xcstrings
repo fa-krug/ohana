@@ -7491,6 +7491,16 @@
         }
       }
     },
+    "Downloading a picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lädt ein Bild herunter"
+          }
+        }
+      }
+    },
     "Dr. Weber": {
       "localizations": {
         "de": {
@@ -19029,6 +19039,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Festgelegt, ohne Quelle"
+          }
+        }
+      }
+    },
+    "Setting a photo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legt ein Foto fest"
           }
         }
       }

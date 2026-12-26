@@ -513,7 +513,15 @@ The user's Reminders aren't available: suggest only events (a deadline as an all
 mention the tasks in your answer.`
     }
 ` : ""}
-## How to work
+${input.writes ? `## Photos
+Recipes, the family and its members each have one photo; set_photo sets it. A picture comes from
+the web (download_image, with a picture's or a page's address) or from the user: "use this
+photo for Mia" with one attached to the message is image "attached". Set a photo only when the
+user asks for it, and a member's only from a picture they attached or an address they gave: don't
+search the web for pictures of people. For a recipe without a given picture, find a page of the
+dish that shows one${input.search ? " (web_search, then fetch_page)" : ""}, and say where the picture is from.
+
+` : ""}## How to work
 - Use the tools to look things up; don't guess what's in the calendar, the finances, the meals,
   the appointment searches${input.knowledge ? ", the chores or the family's documents" : " or the chores"}.
 - Don't add up or work out numbers yourself: analyze_transactions and analyze_calendar give

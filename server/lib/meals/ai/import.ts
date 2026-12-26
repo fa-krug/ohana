@@ -12,7 +12,19 @@
 
 import { z } from "zod";
 import { HttpError } from "@/lib/api/http";
-import { decodeEntities, htmlToText, type NetOptions, readLimited, safeFetch } from "@/lib/assistant/net";
+import {
+  absoluteUrl,
+  decodeEntities,
+  fetchImage,
+  htmlToText,
+  mainImage,
+  metaOf,
+  type NetOptions,
+  publicNet,
+  readLimited,
+  safeFetch,
+  USER_AGENT,
+} from "@/lib/assistant/net";
 import type { Provider } from "@/lib/assistant/provider";
 import type { Db } from "@/lib/db";
 import { Decimal, quantize2 } from "@/lib/meals/domain/decimal";
@@ -28,12 +40,9 @@ const MAX_STRUCTURED = 30_000;
 /** Below this many characters the browser's text doesn't count: the page is fetched here. */
 const MIN_TEXT = 100;
 export const PAGE_TIMEOUT_MS = 20_000;
-const IMAGE_TIMEOUT_MS = 20_000;
 const MAX_PAGE_BYTES = 3_000_000;
-const MAX_IMAGE_BYTES = 10_000_000;
 /** The model copies; it doesn't invent. */
 const IMPORT_TEMPERATURE = 0.2;
-const USER_AGENT = "Mozilla/5.0 (compatible; Ohana/1.0; +https://ohana.fa-krug.de)";
 
 function isHttpUrl(s: string): boolean {
   try {
@@ -74,8 +83,6 @@ export interface PageContent {
 // ---- reading HTML (pure) ----
 
 const LD_JSON_RE = /<script\b[^>]*\btype\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi;
-const META_RE = /<meta\b[^>]*>/gi;
-const ATTR_RE = /([a-zA-Z_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
 /** Parts of a Recipe the model doesn't need (and that can be long). */
 const SKIP_KEYS = new Set(["review", "reviews", "comment", "aggregateRating", "video", "publisher", "potentialAction", "interactionStatistic"]);
 
@@ -124,29 +131,6 @@ function imageOf(value: Json): string | null {
   return null;
 }
 
-function absolute(raw: string | null | undefined, base: string): string | null {
-  if (!raw?.trim()) return null;
-  try {
-    const u = new URL(decodeEntities(raw.trim()), base);
-    return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The meta tags' content by property / name (lower case; the first of each). */
-function metaOf(html: string): Map<string, string> {
-  const meta = new Map<string, string>();
-  for (const tag of html.match(META_RE) ?? []) {
-    const attrs = new Map<string, string>();
-    for (const m of tag.matchAll(ATTR_RE)) attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? m[4] ?? "");
-    const key = (attrs.get("property") ?? attrs.get("name") ?? "").toLowerCase();
-    const content = attrs.get("content");
-    if (key && content !== undefined && !meta.has(key)) meta.set(key, decodeEntities(content).trim());
-  }
-  return meta;
-}
-
 /** What an HTML page gives the import: its Recipe JSON-LD (read before the scripts go), its
  *  readable text, its title and the recipe's photo. `pageUrl` resolves relative image URLs. */
 export function extractPage(html: string, pageUrl: string): PageContent {
@@ -163,10 +147,7 @@ export function extractPage(html: string, pageUrl: string): PageContent {
   const { title, text } = htmlToText(html);
   const firstName = recipes.map((r) => r.name).find((n) => typeof n === "string" && n.trim());
   const recipeName = firstName ? decodeEntities(String(firstName)).trim().slice(0, 300) : "";
-  const imageUrl =
-    absolute(imageOf(recipes[0]?.image), pageUrl) ??
-    absolute(meta.get("og:image") ?? meta.get("og:image:url") ?? meta.get("og:image:secure_url"), pageUrl) ??
-    absolute(meta.get("twitter:image") ?? meta.get("twitter:image:src"), pageUrl);
+  const imageUrl = absoluteUrl(imageOf(recipes[0]?.image), pageUrl) ?? mainImage(meta, pageUrl);
   return {
     title: (meta.get("og:title") || recipeName || title).slice(0, 300),
     text: text.slice(0, MAX_IMPORT_TEXT),
@@ -182,9 +163,6 @@ function looksLikeHtml(s: string): boolean {
 }
 
 // ---- the network ----
-
-/** Never private addresses: pages and photos come from anywhere a user points us. */
-const publicNet = (net: NetOptions): NetOptions => ({ ...net, allowPrivate: false });
 
 /** Fetches a page and reads it (extractPage for HTML). 400 for a private or invalid address,
  *  502 when it can't be loaded. */
@@ -222,45 +200,11 @@ export async function fetchPage(url: string, net: NetOptions, signal?: AbortSign
   return { title: "", text: raw.slice(0, MAX_IMPORT_TEXT), structuredData: "", imageUrl: null };
 }
 
-/** At most `max` bytes of a response; null when it is bigger. */
-async function readBytes(res: Response, max: number): Promise<Buffer | null> {
-  if (!res.body) return null;
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > max) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
-}
-
 /** A photo as WebP (processToWebp), or null when it can't be had: never throws. */
 export async function downloadImage(url: string, net: NetOptions, signal?: AbortSignal): Promise<Buffer | null> {
   try {
-    const res = await safeFetch(url, {
-      headers: { accept: "image/*", "user-agent": USER_AGENT },
-      signal,
-      timeoutMs: IMAGE_TIMEOUT_MS,
-    }, publicNet(net));
-    const type = (res.headers.get("content-type") ?? "").toLowerCase();
-    if (!res.ok || /text|json|xml/.test(type)) {
-      await res.body?.cancel().catch(() => {});
-      return null;
-    }
-    const length = Number(res.headers.get("content-length") ?? 0);
-    if (length > MAX_IMAGE_BYTES) {
-      await res.body?.cancel().catch(() => {});
-      return null;
-    }
-    const bytes = await readBytes(res, MAX_IMAGE_BYTES);
-    return bytes?.length ? await processToWebp(bytes) : null;
+    const found = await fetchImage(url, net, signal);
+    return "bytes" in found ? await processToWebp(found.bytes) : null;
   } catch {
     return null;
   }

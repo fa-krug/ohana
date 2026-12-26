@@ -9,6 +9,9 @@
 //   "search <words>"                      -> web_search
 //   "calculate <expression>"              -> calculate
 //   "analyze <dimension>"                 -> analyze_transactions grouped by it, this year
+//   "download <url>"                      -> download_image
+//   "use <image> for the recipe <title>"  -> set_photo ("the member <name>", "the family"; <image>:
+//                                            an id of download_image, or "attached[:n]")
 //   a URL                                 -> fetch_page
 //   "ask" / "ask several"                 -> ask_user: where to go (pick one / several)
 //   "keep looking" / "keep looking N times" -> get_calendar 30 (N) times, then "Done looking."
