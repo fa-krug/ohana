@@ -33,7 +33,6 @@
     }
   },
   "%lld °C": "%lld °C",
-  "A new ingredient": "Eine neue Zutat",
   "A tag with that name already exists in this category.": "Ein Tag mit diesem Namen existiert bereits in dieser Kategorie.",
   "Add": "Hinzufügen",
   "Add Machine Steps": "Maschinenschritte hinzufügen",
@@ -88,7 +87,6 @@
   "Filter": "Filter",
   "Format": "Format",
   "Free text": "Freitext",
-  "From the ingredient list": "Aus der Zutatenliste",
   "Generate": "Erstellen",
   "Generate recipes": "Rezepte erstellen",
   "Generate with AI": "Mit KI erstellen",
@@ -173,7 +171,6 @@
     }
   },
   "Save 1 recipe": "1 Rezept speichern",
-  "Search ingredient…": "Zutat suchen…",
   "Search recipes": "Rezepte suchen",
   "Searing": "Anbraten",
   "Section": "Bereich",

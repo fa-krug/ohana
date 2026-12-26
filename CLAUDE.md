@@ -923,6 +923,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
 - **Meals (`lib/meals/`, ported from cookless):** recipes, meal plan, cook view, tags. Tables in `lib/db/schema/meals.ts` (re-exported by `schema.ts`): `ingredients`
   and `units` are shared seed data (`lib/meals/seed.ts`, run by `scripts/seed.ts` at every
   server boot and by `npm run db:migrate`; test DBs aren't seeded, tests insert their own),
+  the ingredients an internal list
+  nobody edits (it makes the same ingredient of several recipes add up on the shopping list; the app never
+  shows it): `recipes/ingredients.ts` `findOrCreateIngredient` finds a typed name in either language,
+  `mergeDuplicateIngredients` (`scripts/seed.ts`, every boot) makes doubles one, moving the recipes' rows first;
   everything else belongs to a family (`meal_plans` → `plan_iterations` → entries).
   **No stored shopping list** (phase 10: it lives in the user's Apple Reminders):
   `shopping/needs.ts` (`shoppingNeeds`) computes live what the plan needs per shopping day
@@ -942,7 +946,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (ported), `recipes.ts` (prompt context, tag/unit ids, `generateRecipeImage`), `generate.ts`
   (one chat completion through `lib/assistant/provider.ts` with the family's model —
   `familyModel()` in `lib/assistant/routes.ts` —; photos via `POST {base}/images/generations`
-  with `ai_settings.image_model`, or Gemini's native `generateContent` for a Gemini image model
+  with `ai_settings.image_model` (`familyImageModel`), at the family's own endpoint for photos when it set
+  one (`image_base_url` / `image_key_enc`, migration `0058`; API `imageBaseUrl`, `imageKey`; "" = the assistant's; works
+  without the assistant's model; each stored key only ever goes to its own endpoint), or Gemini's native `generateContent` for a Gemini image model
   on Gemini's endpoint), `verify.ts` (zod check of the answer), `import.ts` (one recipe from a
   web page, `POST …/meals/recipes/import`: the browser's text or the page fetched with `net`
   (never private), JSON-LD / og:image read before `htmlToText`, `buildImportPrompt`, saved
@@ -1508,10 +1514,13 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   scrolled to; *Open Original* at the page and *Show in Knowledge Base* mark the excerpt, else the
   quote's first words, `AssistantSourceExcerpt`; a 404 is the document gone, or no access when
   `/knowledge/status` is refused too, `AssistantSourceAvailability`). The search tab's `knowledge` hits open the document at their `page`.
-  The recipe editor (`RecipeEditorView`, `RecipeEditorModel`) offers the recipe's ingredients under a
-  step's instruction while it's typed (`RecipeStepCompletion`; those the word at the caret begins, else
-  all), until the steps have used them up; picking one completes the text and takes all that's left, half
-  or a typed amount into the step. A picker in one of its form rows is a `RecipeRowPicker` (iOS opens a
+  The recipe editor (`RecipeEditorView`, `RecipeEditorModel`) offers the recipe's ingredients while a
+  step's instruction is typed (`RecipeStepSuggestions`: above the keyboard on iOS, below the text on the
+  Mac; those the word at the caret begins, else all, `RecipeStepCompletion`), until the steps have used them
+  up; picking one completes the text and takes all that's left, half or a typed amount into the step. The
+  instruction is a text view of its own (`RecipeStepTextView`, UIKit / AppKit, TextKit 1; its rules: `RecipeStepText`): the step's
+  ingredients are highlighted objects in it, which the cursor passes over and which are deleted as a whole,
+  out of the step too. Nothing more is stored: they're found by name as whole words (`mentions`). A picker in one of its form rows is a `RecipeRowPicker` (iOS opens a
   plain one with a tap anywhere in the row); quantity fields are filled with `RecipeQuantity.input`
   (never grouped: "1.000" would be read as 1).
   The cook view (`MealsCookView`) turns durations in a step's

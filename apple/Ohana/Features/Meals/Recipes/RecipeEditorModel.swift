@@ -118,6 +118,13 @@ final class RecipeEditorModel {
         ingredients.append(IngredientRow(unitID: defaultUnit))
     }
 
+    /// The shared ingredient a typed name stands for. The keyboard puts a space behind a word it
+    /// suggested: that's no other name.
+    static func match(_ name: String, in catalog: [RecipeCatalogIngredient]) -> Int? {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return catalog.first { $0.name.caseInsensitiveCompare(typed) == .orderedSame }?.id
+    }
+
     func removeIngredients(at offsets: IndexSet) {
         let gone = Set(offsets.map { ingredients[$0].id })
         ingredients.remove(atOffsets: offsets)
@@ -186,10 +193,21 @@ final class RecipeEditorModel {
         }
     }
 
+    /// The step's ingredients by name, to find them in its instruction.
+    func names(in step: StepRow) -> [RecipeStepText.Name] {
+        step.shares.compactMap { share in
+            guard let row = ingredients.first(where: { $0.id == share.ingredientRowID }) else { return nil }
+            let name = row.name.trimmingCharacters(in: .whitespaces)
+            return name.isEmpty ? nil : RecipeStepText.Name(id: row.id, name: name)
+        }
+    }
+
     /// What to offer while the instruction is typed: the ingredients the word at the caret begins,
-    /// else all that are available.
+    /// else (also right behind one of the step's) all that are available.
     func suggestions(for step: StepRow, caret: Int) -> [Available] {
         let all = available(for: step)
+        let mentions = RecipeStepText.mentions(of: names(in: step), in: step.instruction)
+        if mentions.contains(where: { NSMaxRange($0.range) == caret }) { return all }
         let typed = all.filter { RecipeStepCompletion.typed(of: $0.name, in: step.instruction, caret: caret) != nil }
         return typed.isEmpty ? all : typed
     }

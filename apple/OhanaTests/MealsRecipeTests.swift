@@ -201,15 +201,14 @@ struct MealsRecipeLogicTests {
         model.steps[1].instruction = "Etwas sa"
         #expect(model.suggestions(for: model.steps[1], caret: 8).map(\.name) == ["Salz"])
         #expect(model.suggestions(for: model.steps[1], caret: 5).map(\.name) == ["Eigelb", "Salz"])
+        // Right behind an ingredient the step has: what else there is, not the same again.
+        model.take(model.ingredients[1].id, amount: 2, in: second)
+        model.steps[1].instruction = "Eigelb"
+        #expect(model.suggestions(for: model.steps[1], caret: 6).map(\.name) == ["Eigelb", "Salz"])
     }
 
     @Test func completesAnIngredientInTheInstruction() {
         typealias Completion = RecipeStepCompletion
-        #expect(Completion.caret(from: "al", to: "all") == 3)
-        #expect(Completion.caret(from: "all", to: "al") == 2)
-        #expect(Completion.caret(from: "Pamr", to: "Parmesan") == 8)
-        #expect(Completion.caret(from: "in Wok", to: "Pin Wok") == 1)
-
         func complete(_ text: String, at caret: Int? = nil, _ name: String) -> String {
             Completion.completing(text, caret: caret ?? text.count, with: name).text
         }
@@ -221,10 +220,61 @@ struct MealsRecipeLogicTests {
         #expect(complete("creme", "Crème fraîche") == "Crème fraîche")
         #expect(complete("Mix ", "Pfeffer") == "Mix Pfeffer")
         #expect(complete("Mix  rein", at: 4, "Pfeffer") == "Mix Pfeffer rein")
-        #expect(complete("Hinzugeben", "Pfeffer") == "Hinzugeben") // another word: only the share
+        #expect(complete("Hinzugeben", "Pfeffer") == "Hinzugeben Pfeffer")
+        #expect(complete("Salzwasser ", "Salz") == "Salzwasser Salz") // part of a word names nothing
         #expect(complete("Parmesan reiben ", "Parmesan") == "Parmesan reiben ") // named already
         #expect(Completion.completing("Den parm reiben", caret: 8, with: "Parmesan").caret == 12)
         #expect(Completion.typed(of: "Parmesan", in: "Eigelb", caret: 99) == nil)
+    }
+
+    @Test func findsAStepsIngredientsInItsText() {
+        let (salt, pepper, black) = (UUID(), UUID(), UUID())
+        let names: [RecipeStepText.Name] = [.init(id: salt, name: "Salz"), .init(id: pepper, name: "Pfeffer"),
+                                            .init(id: black, name: "Schwarzer Pfeffer")]
+        let text = "🧂 salz, schwarzer Pfeffer und Pfeffer ins Salzwasser"
+        let mentions = RecipeStepText.mentions(of: names, in: text)
+        #expect(mentions.map(\.ids) == [[salt], [black], [pepper]])
+        let words = mentions.map { (text as NSString).substring(with: $0.range) }
+        #expect(words == ["salz", "schwarzer Pfeffer", "Pfeffer"])
+    }
+
+    @Test func theCursorPassesOverAnIngredient() {
+        // "Den Parmesan reiben": the ingredient is 4..<12.
+        let mentions = [RecipeStepText.Mention(ids: [UUID()], range: NSRange(location: 4, length: 8))]
+        func snap(_ location: Int, _ length: Int = 0, from old: Int, _ oldLength: Int = 0) -> NSRange {
+            RecipeStepText.snapped(NSRange(location: location, length: length),
+                                   from: NSRange(location: old, length: oldLength), mentions: mentions)
+        }
+        #expect(snap(5, from: 4) == NSRange(location: 12, length: 0))
+        #expect(snap(11, from: 12) == NSRange(location: 4, length: 0))
+        #expect(snap(5, from: 0) == NSRange(location: 4, length: 0)) // a tap: the nearer side
+        #expect(snap(10, from: 0) == NSRange(location: 12, length: 0))
+        #expect(snap(4, from: 3) == NSRange(location: 4, length: 0))
+        #expect(snap(0, 5, from: 0, 4) == NSRange(location: 0, length: 12)) // ⇧→
+        #expect(snap(0, 11, from: 0, 12) == NSRange(location: 0, length: 4)) // ⇧←
+        #expect(snap(6, 3, from: 0) == NSRange(location: 4, length: 8))
+    }
+
+    @Test func anIngredientIsDeletedAsAWhole() {
+        let cheese = UUID()
+        let mentions = [RecipeStepText.Mention(ids: [cheese], range: NSRange(location: 4, length: 8))]
+        func edit(_ location: Int, _ length: Int, _ text: String = "") -> RecipeStepText.Edit {
+            RecipeStepText.edit(NSRange(location: location, length: length), with: text, mentions: mentions)
+        }
+        #expect(edit(11, 1) == .init(range: NSRange(location: 4, length: 8), touched: [cheese])) // ⌫ behind it
+        #expect(edit(4, 1) == .init(range: NSRange(location: 4, length: 8), touched: [cheese])) // ⌦ before it
+        #expect(edit(2, 4) == .init(range: NSRange(location: 2, length: 10), touched: [cheese]))
+        #expect(edit(12, 1) == .init(range: NSRange(location: 12, length: 1)))
+        #expect(edit(6, 0, "x") == .init(range: nil))
+        #expect(edit(4, 3, "Pam") == .init(range: nil)) // a correction of its letters
+        #expect(edit(4, 8, "Käse") == .init(range: NSRange(location: 4, length: 8), touched: [cheese]))
+        #expect(edit(12, 0, ",") == .init(range: NSRange(location: 12, length: 0)))
+    }
+
+    @Test func aSpaceBehindANameIsNoOtherIngredient() {
+        let salt = RecipeCatalogIngredient(id: 7, nameEn: "Salz", nameDe: "Salz", category: "PANTRY")
+        #expect(RecipeEditorModel.match("salz ", in: [salt]) == 7)
+        #expect(RecipeEditorModel.match("Salzig", in: [salt]) == nil)
     }
 
     @Test func quantityFieldsAreNeverGrouped() {

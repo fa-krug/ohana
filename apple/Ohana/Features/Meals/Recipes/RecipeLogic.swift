@@ -66,20 +66,13 @@ enum RecipeQuantity {
     }
 }
 
-/// The recipe's ingredients as completions while a step's instruction is typed. Carets are
-/// offsets in characters.
+/// The recipe's ingredients as completions while a step's instruction is typed. Carets are UTF-16
+/// offsets, as the text views count.
 enum RecipeStepCompletion {
-    /// Where the caret is after `old` became `new` by typing, deleting or a correction.
-    static func caret(from old: String, to new: String) -> Int {
-        let prefix = zip(old, new).prefix { $0 == $1 }.count
-        let suffix = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
-        return new.count - min(suffix, min(old.count, new.count) - prefix)
-    }
-
     /// What was typed of `name` right before the caret: its beginning ("fresh ba" of "Fresh basil"),
     /// else the beginning of one of its words ("bas"). nil: something else was typed.
     static func typed(of name: String, in text: String, caret: Int) -> Range<String.Index>? {
-        let end = text.index(text.startIndex, offsetBy: max(0, caret), limitedBy: text.endIndex) ?? text.endIndex
+        let end = index(caret, in: text)
         let words = name.split(whereSeparator: { !isWordPart($0) })
         var start = end
         var lastWord: Range<String.Index>?
@@ -106,34 +99,33 @@ enum RecipeStepCompletion {
         return lastWord
     }
 
-    /// The instruction once `name` was picked: what was typed of it completed, else the name put in
-    /// where a word would begin. A text that has the name, or a caret behind another word, stays.
+    /// The instruction once `name` was picked: what was typed of it completed, else the name put in at
+    /// the caret, apart from the words beside it. A text that names it already stays.
     static func completing(_ text: String, caret: Int, with name: String) -> (text: String, caret: Int) {
-        let position = text.index(text.startIndex, offsetBy: max(0, caret), limitedBy: text.endIndex) ?? text.endIndex
-        let unchanged = (text, text.distance(from: text.startIndex, to: position))
-        let range: Range<String.Index>
-        var inserted = name
+        let position = index(caret, in: text)
+        var range = position..<position
+        var (before, after) = ("", "")
         if let typed = typed(of: name, in: text, caret: caret) {
             range = typed
         } else {
-            guard text.range(of: name, options: folding) == nil else { return unchanged }
-            guard position == text.startIndex || text[text.index(before: position)].isWhitespace
-            else { return unchanged }
-            range = position..<position
-            if position < text.endIndex, isWordPart(text[position]) { inserted += " " }
+            guard RecipeStepText.mentions(of: [.init(id: UUID(), name: name)], in: text).isEmpty else {
+                return (text, position.utf16Offset(in: text))
+            }
+            if position > text.startIndex, isWordPart(text[text.index(before: position)]) { before = " " }
         }
-        let before = text[..<range.lowerBound]
-        return (before + inserted + text[range.upperBound...], before.count + name.count)
+        if range.upperBound < text.endIndex, isWordPart(text[range.upperBound]) { after = " " }
+        let start = text[..<range.lowerBound] + before + name
+        return (start + after + text[range.upperBound...], start.utf16.count)
     }
 
-    private static let folding: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-
-    private static func isWordPart(_ character: Character) -> Bool {
-        character.isLetter || character.isNumber
+    private static func index(_ caret: Int, in text: String) -> String.Index {
+        String.Index(utf16Offset: min(max(0, caret), text.utf16.count), in: text)
     }
+
+    private static func isWordPart(_ character: Character) -> Bool { RecipeStepText.isWordPart(character) }
 
     private static func begins(_ text: some StringProtocol, with beginning: some StringProtocol) -> Bool {
-        text.range(of: beginning, options: folding.union(.anchored)) != nil
+        text.range(of: beginning, options: RecipeStepText.folding.union(.anchored)) != nil
     }
 }
 
