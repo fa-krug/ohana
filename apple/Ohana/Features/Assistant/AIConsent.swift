@@ -57,6 +57,7 @@ struct AIConsent {
         var shares: Set<Sharing> = []
     }
 
+    // leuchtfeuer:ignore mobsfscan:ios_hardcoded_secret the name of a UserDefaults entry
     private static let key = "aiConsent"
     /// Tests keep theirs apart.
     static var defaults = UserDefaults.standard

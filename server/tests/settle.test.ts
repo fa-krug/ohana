@@ -51,13 +51,14 @@ describe("settle", () => {
 
 interface Run {
   abort: AbortController;
+  token?: string;
 }
 
 /** A runner whose jobs end when they are aborted. */
 class TestRunner extends JobRunner<Run> {
-  start(id: string): AbortController {
+  start(id: string, token?: string): AbortController {
     const abort = new AbortController();
-    this.running.set(id, { abort });
+    this.running.set(id, { abort, token });
     const done = new Promise<void>((resolve) => abort.signal.addEventListener("abort", () => resolve())).then(() => {
       this.running.delete(id);
       this.done.delete(id);
@@ -68,6 +69,16 @@ class TestRunner extends JobRunner<Run> {
 
   get isStopped(): boolean {
     return this.stopped;
+  }
+
+  /** Checks the leases against `rows`; returns which ids were asked for (null: none). */
+  check(rows: { id: string; token: string | null }[]): string[] | null {
+    let asked: string[] | null = null;
+    this.abortLost((ids) => {
+      asked = ids;
+      return rows;
+    });
+    return asked;
   }
 }
 
@@ -88,5 +99,17 @@ describe("JobRunner", () => {
     expect(runner.isStopped).toBe(true);
     expect([a.signal.reason, b.signal.reason]).toEqual(["stop", "stop"]);
     await runner.idle(0);
+  });
+
+  it("abortLost aborts the jobs whose row has another run token, none, or is gone", async () => {
+    const runner = new TestRunner();
+    const [mine, taken, cleared, gone] = ["mine", "taken", "cleared", "gone"].map((id) => runner.start(id, "t"));
+    expect(runner.check([{ id: "mine", token: "t" }, { id: "taken", token: "other" }, { id: "cleared", token: null }])).toEqual(["mine", "taken", "cleared", "gone"]);
+    expect([mine, taken, cleared, gone].map((a) => a.signal.reason)).toEqual([undefined, "lost", "lost", "lost"]);
+    await runner.stop(1000);
+  });
+
+  it("abortLost doesn't read the leases while nothing runs", () => {
+    expect(new TestRunner().check([])).toBeNull();
   });
 });

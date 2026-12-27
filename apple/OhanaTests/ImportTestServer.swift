@@ -252,26 +252,11 @@ nonisolated final class ImportStubProtocol: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url, let server = ImportServer.server(url.host() ?? ""),
-              let (status, data) = server.respond(request.httpMethod ?? "GET", url, sentBody),
-              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
+              let (status, data) = server.respond(request.httpMethod ?? "GET", url, request.sentBody) else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    private var sentBody: Data {
-        guard let stream = request.httpBodyStream else { return request.httpBody ?? Data() }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 65_536)
-        while case let read = stream.read(&buffer, maxLength: buffer.count), read > 0 {
-            data.append(buffer, count: read)
-        }
-        return data
+        answer(url, status, data)
     }
 }
 

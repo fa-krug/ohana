@@ -198,6 +198,11 @@ nonisolated struct AssistantRemindersEdit: Equatable, Sendable {
 
         /// How many of the ops failed (ops the user left out don't count).
         var failures: Int { (results ?? []).filter(\.failed).count }
+
+        /// How op `index` went; nil without a result for it.
+        func result(of index: Int) -> AssistantReminderResult? {
+            results.flatMap { index < $0.count ? $0[index] : nil }
+        }
     }
 }
 

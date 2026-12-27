@@ -150,11 +150,7 @@ struct AISharingSection: View {
     }
 
     private func refusal(_ text: LocalizedStringKey, _ settings: URL?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(text, systemImage: "exclamationmark.triangle").labelStyle(.status(.orange))
-            if let settings { Link(destination: settings) { Label("Open Settings", systemImage: "gear") } }
-        }
-        .font(.callout)
+        AssistantNoAccess(text: text, settings: settings).font(.callout)
     }
 
     private func binding(_ value: Binding<Bool>, _ sharing: AIConsent.Sharing) -> Binding<Bool> {

@@ -15,9 +15,10 @@ export async function settle(running: ReadonlyMap<string, Promise<void>>, ms = I
   }
 }
 
-/** A worker's runner of jobs that can be aborted: `running` by id while they run, `done` their
- *  promises (left when they end), `stopped` once `stop` was called. */
-export abstract class JobRunner<Run extends { abort: AbortController }> {
+/** A worker's runner of jobs that can be aborted: `running` by id while they run (with the run
+ *  token of the lease they hold, if they have one), `done` their promises (left when they end),
+ *  `stopped` once `stop` was called. */
+export abstract class JobRunner<Run extends { abort: AbortController; token?: string }> {
   protected readonly running = new Map<string, Run>();
   protected readonly done = new Map<string, Promise<void>>();
   protected stopped = false;
@@ -33,5 +34,15 @@ export abstract class JobRunner<Run extends { abort: AbortController }> {
     this.stopped = true;
     for (const run of this.running.values()) run.abort.abort("stop");
     await this.idle(ms);
+  }
+
+  /** Aborts ("lost") the running jobs whose lease is gone: another run token in their row, or no
+   *  row any more. `leases` reads the rows of the given jobs; not asked while nothing runs. */
+  protected abortLost(leases: (ids: string[]) => { id: string; token: string | null }[]): void {
+    if (!this.running.size) return;
+    const tokens = new Map(leases([...this.running.keys()]).map((r) => [r.id, r.token]));
+    for (const [id, run] of this.running) {
+      if (!tokens.has(id) || tokens.get(id) !== run.token) run.abort.abort("lost");
+    }
   }
 }

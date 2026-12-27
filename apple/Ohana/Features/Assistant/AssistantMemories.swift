@@ -352,25 +352,11 @@ struct AssistantMemoryOpRow: View {
                     Text(verbatim: op.editable ? text : op.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let result, result.failed {
-                    Text(verbatim: result.error ?? "")
-                        .font(.caption)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                AssistantPickError(result: result)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let result {
-                if result.ok {
-                    Image(systemName: "checkmark")
-                        .font(.caption.bold())
-                        .foregroundStyle(.green)
-                        .accessibilityLabel(Text("Saved"))
-                } else if result.failed {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.caption.bold())
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel(Text("Failed"))
-                }
+                AssistantPickResult(result: result, done: "Saved")
             }
         }
         .font(.callout)

@@ -215,11 +215,7 @@ private struct MemberPhotoEditBadge: View {
     @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 28
 
     var body: some View {
-        Image(systemName: systemImage)
-            .font(.system(size: size * 0.45, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(Color.accentColor, in: .circle)
+        RoundIcon(systemImage: systemImage, size: size, fill: Color.accentColor)
             .padding(2.5)
             .background(.background, in: .circle)
             .accessibilityHidden(true)

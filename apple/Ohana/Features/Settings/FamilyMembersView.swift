@@ -266,34 +266,10 @@ struct FamilySharedLink: Identifiable {
     var id: String { url.absoluteString }
 }
 
-/// A destructive action waiting for its confirmation.
-struct FamilyConfirmation: Identifiable {
-    let id = UUID()
-    let title: String
-    let button: String
-    var message: String?
-    let action: () -> Void
-
-    init(title: String, button: String, message: String? = nil, action: @escaping () -> Void) {
-        self.title = title
-        self.button = button
-        self.message = message
-        self.action = action
-    }
-}
+/// A destructive action waiting for its confirmation: the account's, in the family's settings too.
+typealias FamilyConfirmation = AccountConfirmation
 
 extension View {
     /// Asks before a `FamilyConfirmation`'s action.
-    func familyConfirmation(_ item: Binding<FamilyConfirmation?>) -> some View {
-        alert(
-            Text(item.wrappedValue?.title ?? ""),
-            isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
-            presenting: item.wrappedValue
-        ) { confirmation in
-            Button(confirmation.button, role: .destructive) { confirmation.action() }
-            Button("Cancel", role: .cancel) {}
-        } message: { confirmation in
-            if let message = confirmation.message { Text(message) }
-        }
-    }
+    func familyConfirmation(_ item: Binding<FamilyConfirmation?>) -> some View { accountConfirmation(item) }
 }

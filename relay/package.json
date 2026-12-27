@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
-    "hono": "^5.0.3",
+    "hono": "^5.0.5",
     "tsx": "^4.23.16",
     "zod": "^4.6.7"
   },

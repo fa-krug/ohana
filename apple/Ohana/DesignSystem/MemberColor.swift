@@ -83,7 +83,15 @@ struct FamilyAvatar: View {
     var body: some View {
         Text(initials.isEmpty ? "?" : initials)
             .font(.system(size: size * (size < 20 ? 0.62 : 0.4), weight: .semibold))
-            .foregroundStyle(BadgeInk(on: tint))
+            .photoBadge(tint: tint, photo: photo, size: size)
+    }
+}
+
+extension View {
+    /// Initials as a round badge of `size` points in `tint`, with the photo (as the server sends it,
+    /// `MemberPhoto.path`) over them when there is one.
+    func photoBadge(tint: Color, photo: String?, size: CGFloat) -> some View {
+        foregroundStyle(BadgeInk(on: tint))
             .frame(width: size, height: size)
             .background(BadgeFill(tint), in: .circle)
             .overlay {

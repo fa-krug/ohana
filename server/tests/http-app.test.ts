@@ -2,15 +2,9 @@
 // cookies, pairing the app, the account page, links into a family, the API's server info and
 // turned-off modules. Runs on the process-wide database, here an in-memory one.
 
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import "@/lib/test/process-env"; // first: the database is an in-memory one
 
-vi.hoisted(() => {
-  process.env.DATABASE_FILE = ":memory:";
-  delete process.env.APP_URL;
-  delete process.env.WEBAUTHN_ORIGIN;
-  delete process.env.WEBAUTHN_RP_ID;
-});
-
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
