@@ -23,7 +23,7 @@ struct WeekAheadView: View {
         }
         .ohanaBackground(ModuleTint.overview)
         .navigationTitle("Week ahead")
-        .task(id: reloadKey) { await load() }
+        .reloadsForNewDay($state, id: reloadKey, load)
     }
 
     private func load() async {

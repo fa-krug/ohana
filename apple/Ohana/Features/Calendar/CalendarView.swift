@@ -274,7 +274,7 @@ struct CalendarPlannerView: View {
 
     /// A month's sticking title (the web's `.mv-title`): in the accent color for this month.
     private func monthTitle(_ m: Int) -> some View {
-        let current = m == Day.today.month && store.year == Day.today.year
+        let current = m == CurrentDay.shared.day.month && store.year == CurrentDay.shared.day.year
         return Text(CalendarText.month(year: store.year, month: m))
             .font(.headline)
             .foregroundStyle(current ? Color.accentColor : .primary)

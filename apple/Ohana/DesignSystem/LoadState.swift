@@ -32,6 +32,13 @@ enum LoadState<Value> {
     var isStale: Bool {
         if case .saved(_, _, false) = self { true } else { false }
     }
+
+    /// The server's answer once it's out of date (it was about yesterday) and is being loaded again:
+    /// no more than a copy, so it stays quietly while the server can't be reached and is asked for
+    /// again after that.
+    var outdated: LoadState {
+        if case let .loaded(value) = self { .saved(value, date: .now, updating: true) } else { self }
+    }
 }
 
 extension LoadState {
@@ -217,21 +224,58 @@ struct PageLoadingView: View {
 }
 
 /// A screen showing its copy on the device after the server couldn't be reached (`stale`) loads
-/// again when the connection comes back. Nothing shows: the copy looks like the server's.
+/// again when the connection comes back, or the app does (just awake, a request may fail before
+/// the network is up). Nothing shows: the copy looks like the server's.
 private struct ReloadWhenReconnected: ViewModifier {
     let stale: Bool
     let reload: (() async -> Void)?
     @State private var connectivity = Connectivity.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
-        content.onChange(of: connectivity.isOnline) { _, online in
-            if online, stale, let reload { Task { await reload() } }
-        }
+        content
+            .onChange(of: connectivity.isOnline) { _, online in
+                if online { reloadIfStale() }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { reloadIfStale() }
+            }
+    }
+
+    private func reloadIfStale() {
+        if stale, let reload { Task { await reload() } }
+    }
+}
+
+/// See `reloadsForNewDay`.
+private struct ReloadForNewDay<Value, ID: Hashable>: ViewModifier {
+    @Binding var state: LoadState<Value>
+    let id: ID
+    let today: CurrentDay
+    let load: () async -> Void
+
+    private struct Key: Hashable {
+        let id: ID
+        let day: Day
+    }
+
+    func body(content: Content) -> some View {
+        let day = today.day
+        content
+            .onChange(of: day) { state = state.outdated }
+            .task(id: Key(id: id, day: day)) { await load() }
     }
 }
 
 extension View {
-    /// Loads again when the connection comes back while `stale` (see `ReloadWhenReconnected`).
+    /// `.task(id:)` for a page whose answer is about today: loads again when the day changes too,
+    /// also while the app slept (`CurrentDay`); until then yesterday's answer is only a copy.
+    func reloadsForNewDay<Value>(_ state: Binding<LoadState<Value>>, id: some Hashable, today: CurrentDay = .shared,
+                                 _ load: @escaping () async -> Void) -> some View {
+        modifier(ReloadForNewDay(state: state, id: id, today: today, load: load))
+    }
+
+    /// Loads again when the connection or the app comes back while `stale` (see `ReloadWhenReconnected`).
     func reloadsWhenReconnected(stale: Bool, _ reload: (() async -> Void)?) -> some View {
         modifier(ReloadWhenReconnected(stale: stale, reload: reload))
     }

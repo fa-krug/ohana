@@ -50,7 +50,7 @@ struct CalendarYearDays: View, Equatable {
         let months = months
         // Today read with the days (their `isToday` comes from the same redraw).
         CalendarYearCanvas(year: year, months: months, layout: layout,
-                           showWeekday: showWeekday, iconSize: iconSize, scheme: scheme, today: .today,
+                           showWeekday: showWeekday, iconSize: iconSize, scheme: scheme, today: CurrentDay.shared.day,
                            typeMarks: withoutColor ? store.typeMarks : [:])
             .equatable()
             .overlay(alignment: .topLeading) {

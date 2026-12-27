@@ -18,6 +18,8 @@ struct OhanaApp: App {
         // The notification center's delegate: every notification (a push, a cook timer's) shows
         // while the app is open too, and a push's tap opens its page.
         PushNotifications.shared.start(app)
+        // Today, for the pages that stay on screen past midnight.
+        CurrentDay.shared.start()
         // The icon's number: again when the day changes, and the job after midnight (iOS).
         AppBadge.start(app)
         // Copies of knowledge originals a viewer left behind (the app quit while it was open).
@@ -73,6 +75,7 @@ struct OhanaApp: App {
         // while the app was open shows on the widgets.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                CurrentDay.shared.refresh()
                 CookTimers.shared.refresh()
                 AppleCalendarSync.shared.syncAllSoon()
                 app.sendQueuedChanges()
