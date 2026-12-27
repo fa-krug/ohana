@@ -201,7 +201,7 @@ struct MealPlanView: View {
         return ScrollView {
             // Lazy: the past plans grow by one a week.
             LazyVStack(alignment: .leading, spacing: 20) {
-                if canEdit, plan.activeEnded(today: .today) {
+                if canEdit, plan.activeEnded(today: CurrentDay.shared.day) {
                     endedBanner
                 }
                 if let active = plan.activeIteration {
@@ -424,7 +424,7 @@ struct MealPlanIterationCard: View {
             header
             if isExpanded {
                 let rows = iteration.dayRows(away: away)
-                let today = Day.today
+                let today = CurrentDay.shared.day
                 Divider().padding(.vertical, 10)
                 VStack(spacing: 0) {
                     ForEach(rows) { row in

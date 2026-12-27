@@ -90,7 +90,7 @@ struct CalendarDayCell: View, Equatable {
         let filled = !types.isEmpty && style != .detail
         let ink: Color = filled ? CalendarTypeColor(types[0].color, scheme: scheme).ink : .primary
         // Before today the content is faded; the selection, focus, today and drop marks aren't.
-        let past = day < Day.today
+        let past = day < CurrentDay.shared.day
         let radius: CGFloat = style == .month ? 9 : 8
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 

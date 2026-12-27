@@ -381,7 +381,7 @@ struct CalendarYearGrid: View {
 
     private func labels(_ layout: CalendarGridLayout.Year) -> some View {
         let year = store.year
-        let today = Day.today
+        let today = CurrentDay.shared.day
         return VStack(spacing: 0) {
             Color.clear.frame(width: labelWidth, height: layout.headerHeight)
             ForEach(1...12, id: \.self) { month in
@@ -401,7 +401,7 @@ struct CalendarYearGrid: View {
     private func grid(_ layout: CalendarGridLayout.Year) -> some View {
         let cellWidth = layout.cellWidth
         let year = store.year
-        let today = Day.today
+        let today = CurrentDay.shared.day
         let zoomed = CalendarZoom.clamp(zoom)
         let showWeekday = alwaysWeekdays || zoomed <= CalendarZoom.showWeekdays
             || cellWidth >= Self.weekdayCellWidth

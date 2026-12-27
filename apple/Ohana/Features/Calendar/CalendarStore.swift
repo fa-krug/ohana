@@ -282,14 +282,15 @@ final class CalendarStore {
 
     /// What a grid needs for all of its days, worked out once per redraw of the grid.
     func cellContext(gridFocused: Bool) -> CalendarCellContext {
-        CalendarCellContext(roles: roles, today: .today, focus: gridFocused || dragging ? focus : nil,
+        CalendarCellContext(roles: roles, today: CurrentDay.shared.day, focus: gridFocused || dragging ? focus : nil,
                             selectionTypes: selectionTypes, highlight: activeHighlight)
     }
 
     /// The days' look without the selection, the fill, drops and the focus (the year grid draws
     /// those on top: a change of the selection doesn't redraw the days).
     func contentContext() -> CalendarCellContext {
-        CalendarCellContext(roles: roles, today: .today, focus: nil, selectionTypes: [], highlight: activeHighlight)
+        CalendarCellContext(roles: roles, today: CurrentDay.shared.day, focus: nil,
+                            selectionTypes: [], highlight: activeHighlight)
     }
 
     /// The types every selected day has (the chips that show as on).

@@ -32,7 +32,7 @@ struct ChoresView: View {
     /// A chore a notification led to, marked on its day for a moment.
     @State private var highlighted: String?
 
-    private var today: Day { Day.today }
+    private var today: Day { CurrentDay.shared.day }
     /// Closed this long, the page comes back on today.
     static let backToToday: TimeInterval = 15 * 60
     /// Someone can see the page: in the tab on screen, not covered, the app active.

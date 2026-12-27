@@ -19,7 +19,7 @@ struct HealthView: View {
         .ohanaBackground(ModuleTint.health)
         .navigationTitle("Health")
         .environment(store)
-        .task(id: [family.revision(.health), family.revision(.family)]) { await load() }
+        .reloadsForNewDay($store.state, id: [family.revision(.health), family.revision(.family)], load)
         .navigationDestination(for: HealthMemberRoute.self) {
             HealthMemberView(memberID: $0.id).environment(store).shellPageItems()
         }

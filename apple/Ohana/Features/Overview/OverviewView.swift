@@ -55,7 +55,7 @@ struct OverviewView: View {
             }
         }
         .refreshable { await load() }
-        .task(id: reloadKey) { await load() }
+        .reloadsForNewDay($state, id: reloadKey, load)
         .navigationDestination(isPresented: $showsWeekAhead) { WeekAheadView().shellPageItems() }
         .onChange(of: family.pendingRoute, initial: true) {
             // The week ahead is pushed; the overview itself pops back to it.
@@ -125,7 +125,7 @@ private struct OverviewGrid: View {
         case .today: OverviewTodayCard(dashboard: dashboard)
         case .weekAhead: if let weekAhead = dashboard.weekAhead { OverviewWeekAheadCard(summary: weekAhead) }
         case .meals: OverviewMealsCard(meals: dashboard.meals, awayToday: dashboard.awayToday)
-        case .chores: OverviewChoresCard(today: .today)
+        case .chores: OverviewChoresCard(today: CurrentDay.shared.day)
         case .birthdays: OverviewBirthdaysCard(birthdays: dashboard.birthdays, today: dashboard.today)
         case .upcoming: OverviewUpcomingCard(items: dashboard.upcoming, today: dashboard.today)
         case .finance: OverviewFinanceCard(summary: dashboard.finance)
@@ -515,11 +515,16 @@ private struct OverviewChoresCard: View {
 
     private var store: ChoresStore { family.chores }
 
+    private struct RefreshKey: Hashable {
+        let revision: Int
+        let today: Day
+    }
+
     var body: some View {
         OverviewCard(kind: .chores, title: Text("Chores"), systemImage: Module.chores.systemImage, module: .chores) {
             content
         }
-        .task(id: family.revision(.chores)) {
+        .task(id: RefreshKey(revision: family.revision(.chores), today: today)) {
             store.me = app.me?.id
             await store.refresh()
         }

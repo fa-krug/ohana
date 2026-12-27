@@ -1049,7 +1049,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   to show yet `PageLoadingView`, empty for 0.4 s, then a spinner), and
   keeps it while the server can't be reached (`APIError.isUnreachable`: offline, no answer, a
   gateway's 502–504; any other failure goes to the banner, `showUnlessUnreachable`), loading
-  again when the connection is back (`reloadsWhenReconnected`); `LoadStateView(keepsContent: true)` keeps the
+  again when the connection or the app is back (`reloadsWhenReconnected`); a page whose answer is about today
+  loads with `.reloadsForNewDay` instead of `.task(id:)`, and views that mark today read `CurrentDay.shared.day`,
+  not `Day.today` (`Core/Support/CurrentDay.swift`: midnight, the time zone, becoming active), or they stay on
+  yesterday; `LoadStateView(keepsContent: true)` keeps the
   content the same view when the answer replaces the copy (else it's built twice; not for content with
   `@State` worked out from the first value, such as the cook view); editing waits for the server's
   answer; `AppModel` opens on the saved account and
