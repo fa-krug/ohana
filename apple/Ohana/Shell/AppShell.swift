@@ -195,6 +195,9 @@ struct AppShell: View {
             PhoneShell(current: selection.wrappedValue, open: show) { item in
                 page(item, assistantOn: assistantOn, pageStack: context.pageStack)
             }
+            // Around the split view: a page pushed over a module's root gets its environment from there,
+            // not from the module's own stack.
+            .environment(\.shellAssistant, assistantOn ? $showAssistant : nil)
             // Another stack when a link leads away from a pushed page (`PhonePageStack`).
             .id(context.pageStack.id)
             .onChange(of: context.pageStack.id, initial: true) { context.pageStackReplaced() }
@@ -308,10 +311,9 @@ struct AppShell: View {
                 #endif
         }
         .environment(\.shellModule, selection)
-        // iPhone: on each page (`ShellPageItems`), so it stays above a page's own bottom bar.
-        .environment(\.shellAssistant, assistantOn && Module.onPhone ? $showAssistant : nil)
         // Here, inside the tab, so a narrow iPad's tab bar stays clear. Not on the assistant's own
-        // page.
+        // page. On iPhone each page has its own (`ShellPageItems`), so it stays above the page's bottom
+        // bar.
         .assistantFloatingButton(isOpen: $showAssistant,
                                  enabled: assistantOn && item != .assistant && !Module.onPhone)
     }

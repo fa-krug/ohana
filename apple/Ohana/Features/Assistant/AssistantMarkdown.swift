@@ -276,12 +276,12 @@ nonisolated enum AssistantMarkdownCache {
     /// Reads a chat's answers off the main thread, as `AssistantMarkdownView` asks for them (the
     /// blocks, then each paragraph's, heading's, list item's and cell's inline text), so drawing
     /// the chat finds them read. Only the answers the chat draws when it opens: those among its
-    /// last `AssistantItemWindow.page` visible items. Returns the answers' texts it read (tests:
+    /// last `AssistantItemWindow.prewarmed` visible items. Returns the answers' texts it read (tests:
     /// the cache itself may let go of entries at any time).
     @concurrent @discardableResult
     static func prewarm(_ items: [AssistantItem]) async -> [String] {
         var read: [String] = []
-        for item in items.filter(\.isVisible).suffix(AssistantItemWindow.page) {
+        for item in items.filter(\.isVisible).suffix(AssistantItemWindow.prewarmed) {
             guard case let .assistant(text, sources) = item else { continue }
             if Task.isCancelled { break }
             for block in blocks(text, sources: sources) {

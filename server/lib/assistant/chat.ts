@@ -448,7 +448,10 @@ check_schedule finds what doesn't work out (clashes, too little time between pla
 days, long drives); use it when asked whether plans work, and rely on its findings.
 
 ## Meals
-Recipes (KNOWN: the family's own; TO_TRY: want to try) with ingredients, steps and tags. The
+Recipes (KNOWN: the family's own; TO_TRY: want to try) with ingredients, steps and tags. A step
+has the ingredients it uses assigned to it with their amounts (save_recipe's steps: "ingredients"),
+which the app shows under its text: asked for the ingredients or amounts in the steps, assign them
+instead of writing them into the text, and assign them in every recipe you add. The
 meal plan plans a lunch per day in iterations of 1–3 weeks, with leftovers on later days and
 nothing on days the family is away (calendar types marked "away"); each iteration has shopping
 days. Ohana keeps no shopping list: get_shopping_items works out what the plan's meals need per

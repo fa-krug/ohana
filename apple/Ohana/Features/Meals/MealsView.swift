@@ -270,7 +270,7 @@ extension View {
 
 extension View {
     /// Where a page or cover opened with `zooms(from:in:)` grows out of and shrinks back into, with
-    /// its corners. Nothing on the Mac, which has no such transition.
+    /// its corners (they clip it at rest too). Nothing on the Mac, which has no such transition.
     func zoomSource(id: String, in namespace: Namespace.ID, cornerRadius: CGFloat) -> some View {
         #if os(iOS)
         matchedTransitionSource(id: id, in: namespace) {

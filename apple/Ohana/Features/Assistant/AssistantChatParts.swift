@@ -1,29 +1,70 @@
 import SwiftUI
 
-/// Which of a long chat's items are drawn: the last `page` when it opens, `page` more with each
-/// "Show earlier messages" (every answer's Markdown is laid out on opening otherwise). The window
-/// starts at an item's position in the chat, not at a count from its end: new items join it, and
-/// nothing slips out at the top while the user reads an answer that streams.
+/// Which of a long chat's items are drawn: about what fills the screen twice when it opens, more as
+/// the user scrolls up to them. So opening costs the same however long the chat is: every item drawn
+/// is laid out, on screen or not (with the last 40 drawn, a long chat held up its sheet for a second
+/// on a phone). Told by how much there is to read, not by a number of items. The window starts at an
+/// item's position in the chat, not at a count from its end: new items join it, and nothing slips out
+/// at the top while the user reads an answer that streams.
 nonisolated enum AssistantItemWindow {
-    static let page = 40
-
-    /// Where the window of a chat opened with these (visible) item positions starts: at the
-    /// `page`-th from the end, or at the first.
-    static func start(_ positions: [Int], page: Int = page) -> Int {
-        positions.count > page ? positions[positions.count - page] : 0
+    /// A row of the chat (a group of tool calls is one): its position and about how much it holds.
+    struct Row: Equatable {
+        var position: Int
+        var weight: Int
     }
 
-    /// How many of the positions lie before the window; never so many that fewer than `page` are
-    /// left (a chat that came back shorter than it opened).
-    static func hidden(_ positions: [Int], start: Int, page: Int = page) -> Int {
-        min(positions.firstIndex { $0 >= start } ?? positions.count, max(0, positions.count - page))
+    /// About two phone screens of text, in characters.
+    static let opening = 2_400
+    /// Added at a time while the user scrolls up.
+    static let step = 2_400
+    /// How many of the last items have their Markdown read before the chat shows.
+    static let prewarmed = 40
+
+    /// The rows of the chat's visible items.
+    @MainActor static func rows(_ items: [(offset: Int, item: AssistantItem)]) -> [Row] {
+        AssistantItemGroups.make(items).map { entry in
+            Row(position: entry.id, weight: entry.isTools ? 100 : weight(items[entry.range.lowerBound].item))
+        }
     }
 
-    /// The start after "Show earlier messages": `page` more of the hidden ones (all that are left
-    /// when fewer).
-    static func earlier(_ positions: [Int], start: Int, page: Int = page) -> Int {
-        let first = hidden(positions, start: start, page: page) - page
-        return first > 0 ? positions[first] : 0
+    @MainActor private static func weight(_ item: AssistantItem) -> Int {
+        switch item {
+        case let .user(text, _), let .assistant(text, _): 100 + text.utf8.count
+        case .compacted: 100
+        default: 300
+        }
+    }
+
+    /// Where the window of a chat that opens starts: at the row that makes the last ones enough, or
+    /// at the first item.
+    static func start(_ rows: [Row], filling: Int = opening) -> Int {
+        start(rows[...], filling: filling)
+    }
+
+    /// The start with a step more of the hidden ones.
+    static func earlier(_ rows: [Row], start: Int, filling: Int = step) -> Int {
+        Self.start(rows.prefix { $0.position < start }, filling: filling)
+    }
+
+    private static func start(_ rows: ArraySlice<Row>, filling: Int) -> Int {
+        var weight = 0
+        for row in rows.reversed() {
+            weight += row.weight
+            if weight >= filling { return row.position == rows.first?.position ? 0 : row.position }
+        }
+        return 0
+    }
+
+    /// How many of the positions lie before the window; never all of them (a chat that came back
+    /// shorter than it opened).
+    static func hidden(_ positions: [Int], start: Int) -> Int {
+        positions.firstIndex { $0 >= start } ?? max(0, positions.count - 1)
+    }
+
+    /// Whether the first item drawn is less than a screen and a half above what's in view: more is
+    /// added before the user gets there.
+    @MainActor static func wantsEarlier(_ metrics: AssistantScrollFollow.Metrics) -> Bool {
+        metrics.offset < metrics.visibleHeight * 1.5 && !metrics.isAtBottom
     }
 }
 

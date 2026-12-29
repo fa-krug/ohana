@@ -16,11 +16,19 @@ struct PhoneShell<Page: View>: View {
     @ViewBuilder let page: (Module) -> Page
     @Environment(AppModel.self) private var app
     @State private var joining: InviteRequest?
+    /// The column on screen. It follows `AppModel.showsFamilySidebar` an update later: another page
+    /// picked on the family page is there first, then it's pushed. Both in one update, the new page
+    /// appeared and disappeared at once and never appeared again, its `.task`s cancelled: the recipes
+    /// stayed empty until another list was picked.
+    @State private var column: NavigationSplitViewColumn?
+
+    private var wanted: NavigationSplitViewColumn { app.showsFamilySidebar ? .sidebar : .detail }
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: Binding {
-            app.showsFamilySidebar ? .sidebar : .detail
+            column ?? wanted
         } set: {
+            column = $0
             app.showsFamilySidebar = $0 == .sidebar
         }) {
             FamilySidebar(current: current, open: open)
@@ -29,6 +37,10 @@ struct PhoneShell<Page: View>: View {
                 .id(current)
                 // Polling pages wait while the family page covers them.
                 .environment(\.shellPageVisible, !app.showsFamilySidebar)
+        }
+        .onChange(of: wanted, initial: true) {
+            guard column != nil else { column = wanted; return }
+            Task { column = wanted }
         }
         // Here, not on the family page: under a pushed page it can't present the sheet. In the
         // demo an invite waits for the server (the connect sheet shows it).

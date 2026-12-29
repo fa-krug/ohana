@@ -150,6 +150,77 @@ describe("recipe tools", () => {
     expect(bad.result.error).toMatch(/Unknown tag "Pizza"\. The tags are: .*Fish/);
   });
 
+  const pancakes = {
+    title: "Pancakes",
+    ingredients: [
+      { name: "Mehl", quantity: 150, unit: "g" },
+      { name: "Milk", nameDe: "Milch", quantity: 120, unit: "ml" },
+      { name: "Butter", quantity: 30, unit: "g" },
+    ],
+  };
+  const stepsOf = async (f: ReturnType<typeof family>, recipe: string) =>
+    (await f.tool("get_recipe", { recipe })).result.steps.map(
+      (s: { text: string; ingredients: { name: string; quantity: string; unit: string }[] }) =>
+        [s.text, ...s.ingredients.map((i) => `${i.quantity} ${i.unit} ${i.name}`)],
+    );
+
+  it("assign ingredients to the steps, by name in either language, and read them back", async () => {
+    const f = family();
+    const res = await f.tool("save_recipe", {
+      ...pancakes,
+      steps: [
+        // Without a quantity: what the other steps leave, whichever comes first.
+        { text: "Mix.", ingredients: [{ name: "mehl" }, { name: "Milch", quantity: 100 }, { name: "Butter" }] },
+        { text: "Fry.", ingredients: [{ name: "Butter", quantity: "10,5" }] },
+        "Serve.",
+      ],
+    });
+    expect(res.ok, JSON.stringify(res.result)).toBe(true);
+    expect(await stepsOf(f, "Pancakes")).toEqual([
+      ["Mix.", "150 g flour", "100 ml milk", "19.5 g butter"],
+      ["Fry.", "10.5 g butter"],
+      ["Serve."],
+    ]);
+  });
+
+  it("add ingredients to a recipe's steps; undo takes them out again", async () => {
+    const f = family();
+    await f.tool("save_recipe", { ...pancakes, steps: ["Mix.", "Fry."] });
+    const res = await f.tool("save_recipe", {
+      recipe: "Pancakes",
+      steps: [{ text: "Mix.", ingredients: [{ name: "Mehl" }] }, { text: "Fry.", ingredients: [{ name: "butter" }] }],
+    });
+    expect(res.ok, JSON.stringify(res.result)).toBe(true);
+    expect(await stepsOf(f, "Pancakes")).toEqual([["Mix.", "150 g flour"], ["Fry.", "30 g butter"]]);
+    await f.undo(res.change);
+    expect(await stepsOf(f, "Pancakes")).toEqual([["Mix."], ["Fry."]]);
+  });
+
+  it("keep the steps' ingredients while their text or the ingredient stays", async () => {
+    const f = family();
+    await f.tool("save_recipe", {
+      ...pancakes,
+      steps: [{ text: "Mix.", ingredients: [{ name: "Mehl" }, { name: "Milk" }] }, { text: "Fry.", ingredients: [{ name: "Butter" }] }],
+    });
+    // Another step's text changes: "Mix." keeps its own, [] empties one.
+    await f.tool("save_recipe", { recipe: "Pancakes", steps: ["Rest.", "Mix.", { text: "Fry.", ingredients: [] }] });
+    expect(await stepsOf(f, "Pancakes")).toEqual([["Rest."], ["Mix.", "150 g flour", "120 ml milk"], ["Fry."]]);
+    // Other amounts: the same share; an ingredient that's gone leaves its step.
+    await f.tool("save_recipe", { recipe: "Pancakes", ingredients: [{ name: "Butter", quantity: 30, unit: "g" }, { name: "Mehl", quantity: 300, unit: "g" }] });
+    expect(await stepsOf(f, "Pancakes")).toEqual([["Rest."], ["Mix.", "300 g flour"], ["Fry."]]);
+  });
+
+  it("say which ingredient of a step is wrong", async () => {
+    const f = family();
+    const error = async (steps: unknown[]) => (await f.tool("save_recipe", { ...pancakes, steps })).result.error;
+    expect(await error([{ text: "Mix.", ingredients: [{ name: "Sugar" }] }])).toMatch(/no ingredient "Sugar"\. Its ingredients are: flour, milk, butter/);
+    expect(await error([{ text: "Mix.", ingredients: [{ name: "Mehl", quantity: 100 }] }, { text: "Fry.", ingredients: [{ name: "Mehl", quantity: 100 }] }]))
+      .toMatch(/more flour than the recipe has \(150 g\); 50 g are left/);
+    expect(await error([{ text: "Mix.", ingredients: [{ name: "Mehl", quantity: "some" }] }])).toMatch(/quantity must be a number/);
+    expect(await error([{ ingredients: [] }])).toBe("Every step needs a text");
+    expect((await f.tool("list_recipes", {})).result.total).toBe(0);
+  });
+
   it("explain what's wrong with a recipe the model sends", async () => {
     const f = family();
     const unit = await f.tool("save_recipe", { title: "X", ingredients: [{ name: "Tomato", quantity: 1, unit: "bucket" }] });

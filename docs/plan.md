@@ -965,7 +965,8 @@ while Ohana grows.
 
 - **Tools** (`lib/assistant/tools/`): `meals.ts` — `list_recipes` (title, tags, list,
   ingredient), `get_recipe`, `save_recipe` (add or change in part; unknown ingredients are
-  added to the shared list, units by abbreviation, name or alias), `get_meal_plan` (meals,
+  added to the shared list, units by abbreviation, name or alias; its steps name the ingredients
+  they use, with amounts), `get_meal_plan` (meals,
   away days, iterations, settings), `plan_meals` (`next`, `again`, `setup` only while there is
   no plan), `get_shopping_list`, `tick_shopping_items`, `add_shopping_items` (merges with an
   open item of the same ingredient and unit; *phase 10 replaced the three with
