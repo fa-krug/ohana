@@ -19,6 +19,7 @@ import { recipeToInput } from "@/lib/meals/recipes/input";
 import { upsertRecipe, type UpsertRecipeInput } from "@/lib/meals/recipes/upsert";
 import { shoppingNeeds } from "@/lib/meals/shopping/needs";
 import { fitting, type Tool, type ToolContext, type UndoStep } from "./common";
+import { manualSteps, stepsWithNewIngredients, stepSpec } from "./recipe-steps";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MAX_RECIPES = 200;
@@ -176,10 +177,16 @@ function recipeView(db: Db, r: RecipeDetail, lang: string) {
     const i = ingById.get(id);
     return i ? (lang === "de" ? i.nameDe : i.nameEn) : "?";
   };
-  const step = (s: RecipeDetail["manualSteps"][number]) =>
-    s.instruction ||
-    [s.programType, s.temperature !== null ? `${s.temperature}°C` : "", s.durationSeconds !== null ? `${s.durationSeconds}s` : "",
-      s.speed !== null ? `speed ${s.speed}` : ""].filter(Boolean).join(" ");
+  const lines = new Map(r.ingredients.map((i) => [i.id, { name: name(i.ingredientId), unit: unitById.get(i.unitId)?.abbreviation ?? "?" }]));
+  const step = (s: RecipeDetail["manualSteps"][number]) => ({
+    text: s.instruction ||
+      [s.programType, s.temperature !== null ? `${s.temperature}°C` : "", s.durationSeconds !== null ? `${s.durationSeconds}s` : "",
+        s.speed !== null ? `speed ${s.speed}` : ""].filter(Boolean).join(" "),
+    ingredients: s.ingredients.flatMap((u) => {
+      const line = lines.get(u.recipeIngredientId);
+      return line ? [{ name: line.name, quantity: u.quantity, unit: line.unit }] : [];
+    }),
+  });
   return {
     id: r.id,
     title: r.title,
@@ -311,7 +318,7 @@ export const mealTools: Record<string, Tool> = {
   get_recipe: {
     spec: {
       name: "get_recipe",
-      description: "Reads one recipe with its ingredients, steps and tags.",
+      description: "Reads one recipe with its ingredients, steps (each with the ingredients it uses) and tags.",
       parameters: {
         type: "object",
         properties: { recipe: { type: "string", description: "Its id or title" } },
@@ -329,7 +336,7 @@ export const mealTools: Record<string, Tool> = {
     spec: {
       name: "save_recipe",
       description:
-        'Adds a recipe, or changes one (give "recipe": its id or title; fields you leave out stay as they are). ingredients and steps replace the old ones when given (changing ingredients drops the amounts assigned to steps). New recipes go to the TO_TRY list unless list says KNOWN. Tags must be existing tag names.',
+        'Adds a recipe, or changes one (give "recipe": its id or title; fields you leave out stay as they are). ingredients and steps replace the old ones when given (give all of them). Each step names the ingredients it uses with their amounts: the app shows them under the step, scaled to the servings, so keep amounts out of its text. Without steps, changed ingredients keep their share in the steps. New recipes go to the TO_TRY list unless list says KNOWN. Tags must be existing tag names.',
       parameters: {
         type: "object",
         properties: {
@@ -343,7 +350,7 @@ export const mealTools: Record<string, Tool> = {
           leftoverDays: { type: "integer", description: "Days the leftovers last for (0–3)" },
           tags: { type: "array", items: { type: "string" } },
           ingredients: { type: "array", items: ingredientSpec },
-          steps: { type: "array", items: { type: "string" }, description: "The instructions, in order" },
+          steps: { type: "array", items: stepSpec, description: "The steps by hand, in order" },
         },
       },
     },
@@ -396,23 +403,11 @@ export const mealTools: Record<string, Tool> = {
           unitId: p.unit.id,
           order,
         }));
-        input.steps = input.steps.map((s) => ({ ...s, ingredients: [] }));
+        input.steps = stepsWithNewIngredients(input.steps, base.ingredients, input.ingredients);
       }
       if (args.steps !== undefined) {
         if (!Array.isArray(args.steps) || args.steps.length > 100) throw new HttpError(400, "steps must be a list (at most 100)");
-        const manual = args.steps.map((s) => str(s)).filter(Boolean).map((instruction, i) => ({
-          method: "MANUAL" as const,
-          stepNumber: i + 1,
-          instruction,
-          programType: "",
-          temperature: null,
-          durationSeconds: null,
-          speed: null,
-          turbo: false,
-          direction: "",
-          weightGrams: null,
-          ingredients: [],
-        }));
+        const manual = manualSteps(db, args.steps, input, lang);
         input.steps = [...manual, ...input.steps.filter((s) => s.method === "MACHINE")];
       }
       const { id } = upsertRecipe(db, familyId, before?.id ?? null, input, nowOf(ctx));
