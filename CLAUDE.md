@@ -390,7 +390,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   get only the tools that read. Tools by module in `tools/` (`calendar.ts`, `events.ts`
   (cal_events), `finance.ts`, `meals.ts`, `appointments.ts`, `knowledge.ts`, `general.ts`, `web.ts`, registry
   `index.ts`; `runTool` turns `HttpError` / `AuthError` / `ZodError` into the model's
-  `{"error"}`); every change returns undo steps (requests on the family API the client
+  `{"error"}`); a recipe's steps name the ingredients they use with
+  their amounts (`save_recipe` `steps` [{text, ingredients}], `recipe-steps.ts`: by name, without an amount what the
+  other steps leave; a step whose text stays keeps its own, changed ingredients keep their share; `get_recipe` shows
+  them); every change returns undo steps (requests on the family API the client
   replays; meals' and appointments' undo routes are `lib/meals/family-routes.ts`
   `handleMeals` (`/meals/recipes/{id}`,
   `/meals/plan/restore` with `meal-plan/snapshot.ts`, `/meals/plan`) and
@@ -1070,7 +1073,7 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   not `saved()`; members that need the main actor go into a `@MainActor extension`. Polling
   stores skip an answer whose bytes are the ones shown (`CalendarStore.load`). Photos:
   `RemoteImage` asks for the smallest of the server's sizes that fits `maxPixelSize` (`?size=200|800`, always
-  give it one for a thumbnail), decodes off the main thread and keeps the files under the
+  give it one for a thumbnail; filling, it takes the room it's given and never more, so frame it), decodes off the main thread and keeps the files under the
   server's `ResponseCache` folder (`RemoteImageStore`). Offline
   writes, server wins (a refusal drops the change and reloads): the calendar's queue of entry /
   note ops is kept on disk (`CalendarStore.queueFile`, shown on top of what's loaded)),
@@ -1086,7 +1089,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   (`Shell/StartPage.swift`, `@AppStorage("startPage")`, "" = the last one, the default) picks a page
   the device opens on instead: at launch (on iPad / Mac each new window) and when the app comes back
   after 15 min in the background, unless a notification or link opened it (`AppShell.returned(to:)`).
-  The detail column holds only the page on
+  The column follows `showsFamilySidebar` an update after the page changed (`PhoneShell.column`): both at
+  once, the new page's `.task`s were cancelled and never ran again. What pushed pages read from the environment goes
+  around the split view (`shellAssistant`), not on the page's own stack. The detail column holds only the page on
   screen (several pages' stacks in it merge their toolbars), but the same page stays the same view
   while the family page shows, so it's kept as it was left; what polls (the calendar, the knowledge
   base, the recipe imports) waits for `shellPageVisible` (false while the family page shows). A page
@@ -1248,7 +1253,9 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `\.dismiss` itself, `AssistantDismissReader` keeps it: on the iPad's page that redrew the chat
   without end). It shows at
   once: the conversation doesn't wait for the settings (only the composer does), a chat being opened
-  shows `AssistantChatSkeleton`, a long one draws its last 40 items (`AssistantItemWindow`, "Show
+  shows `AssistantChatSkeleton`, a long one draws only its last rows, about two screens by how much
+  they hold (`AssistantItemWindow`: opening must cost the same however long the chat is, every drawn row is laid out),
+  earlier ones added above once the user's scrolling rests near the first (`addEarlier`, `keep(distanceFromBottom:)`; "Show
   earlier messages"); new items animate in by count (never per streamed piece; opacity and a small
   offset, nothing scales), not those a chat opens with, and another chat cross-fades
   (`AssistantChatStore.session`). The chat stays still while an answer fits: the last turn (from the
@@ -1269,7 +1276,10 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `isLongPaste`) as "Pasted text.txt"; shorter text goes into the field. iOS: `AssistantTextPaste`
   (the field's UIKit text view's paste delegate; rich text only while the clipboard holds a picture
   and no text, so Paste is offered), pictures by `pasteDestination` from iOS 27; the Mac a ⌘V monitor. The paperclip's photo library and file picker are UIKit's in a `.sheet` on iOS
-  (`AssistantPickers.swift`: SwiftUI's `.photosPicker` / `.fileImporter` never showed in the chat there). It opens on a new chat
+  (`AssistantPickers.swift`: SwiftUI's `.photosPicker` / `.fileImporter` never showed in the chat there). The composer
+  never takes the keyboard while the pushed chats slide away (`openChats` lets go of it first, `chatsLeft` takes it):
+  the sheet made no room for it and the composer stayed behind it; still hidden once the keyboard is up, it's asked for
+  again (`AssistantComposerPlace`). It opens on a new chat
   (the welcome: only the sparkles and "How can I help?"; earlier chats are in Chats) unless the latest chat runs or was
   active in the last 15 minutes (`restoreLatest`, `reopenWithin`; a chat reopened that way gives way
   to a new one once quiet, `leaveQuietChat`, asked before the assistant opens (its button, `AppShell.openAssistant` for ⌘J and the rest), unless the user picked one); `preload()` (the shell, at start) decides on

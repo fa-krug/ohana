@@ -44,6 +44,8 @@ struct AssistantChatView: View {
     @State private var attachments: [AssistantPendingAttachment] = []
     @State private var preparing = 0
     @State private var showChats = false
+    /// The chats are on screen, also while they slide away (`showChats` is false then already).
+    @State private var chatsOnScreen = false
     @State private var showSettings = false
     /// "Copy Prompt for AI Agent": the request runs (taps meanwhile do nothing), then the note.
     @State private var copyingAgentPrompt = false
@@ -59,6 +61,9 @@ struct AssistantChatView: View {
     @State private var scanningLetter = false
     @State private var dictation = AssistantDictation()
     @FocusState private var composerFocused: Bool
+    #if os(iOS)
+    @State private var composerPlace = AssistantComposerPlace()
+    #endif
     @State private var scroll = ScrollPosition(edge: .bottom)
     /// The end of the chat is in view; else "Jump to latest" floats over it. Sending scrolls the
     /// message to the top, the answer grows below it; past the bottom the chat follows it while the
@@ -81,6 +86,8 @@ struct AssistantChatView: View {
     /// `windowKey` names.
     @State private var windowStart = 0
     @State private var windowKey: WindowKey?
+    /// Earlier items were added above the first one drawn (`addEarlier`), not laid out yet.
+    @State private var addingEarlier = false
     /// Items animate in from this chat (`AssistantChatStore.session`) on: not the ones it opened with.
     @State private var settledSession: Int?
     #if os(macOS)
@@ -116,8 +123,9 @@ struct AssistantChatView: View {
                     showChats = false
                 } done: {
                     showChats = false
-                    composerFocused = true
                 }
+                .onAppear { chatsOnScreen = true }
+                .onDisappear { chatsLeft() }
             }
             // Plain, without the module's tinted gradient: long answers read best on a neutral page
             // (the assistant's color stays on the user's bubbles and the buttons).
@@ -160,6 +168,11 @@ struct AssistantChatView: View {
                 .frame(minWidth: 420, minHeight: 520)
             }
             #if os(iOS)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { note in
+                if let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
+                    keyboardShown(at: frame.minY)
+                }
+            }
             .sheet(item: $picker) { kind in
                 switch kind {
                 case .photos:
@@ -254,13 +267,46 @@ struct AssistantChatView: View {
         store.serverFiles = { [weak family] in family?.files }
     }
 
+    /// Not while the chats slide away (this view appears again as they start to): the chat makes no
+    /// room for a keyboard coming up then, and the composer stayed hidden behind it. `chatsLeft`
+    /// sees to it once they're gone.
     private func focusComposer() {
+        guard !chatsOnScreen else { return }
         Task {
             // After the panel (or the sheet) is in place, else the focus doesn't stick.
             try? await Task.sleep(for: .milliseconds(150))
             if store.ready { composerFocused = true }
         }
     }
+
+    /// The keyboard goes first: with the composer still typing, the system brings it back by itself
+    /// as the chats slide away (see `focusComposer`).
+    private func openChats() {
+        composerFocused = false
+        Task { showChats = true }
+    }
+
+    /// The chats have slid away: ready to type. (Closed with the sheet, they're still shown.)
+    private func chatsLeft() {
+        chatsOnScreen = false
+        if !showChats, visible, store.ready { composerFocused = true }
+    }
+
+    #if os(iOS)
+    /// The keyboard is up: is the composer above it? A sheet that was still moving at times makes no
+    /// room, and what's typed can't be seen. Asked for again, the keyboard gets its room.
+    private func keyboardShown(at top: CGFloat) {
+        guard isSheet, !chatsOnScreen else { return }
+        Task {
+            // The composer may still be on its way up.
+            try? await Task.sleep(for: .milliseconds(250))
+            guard composerFocused, composerPlace.isHidden(byKeyboardAt: top) else { return }
+            composerFocused = false
+            try? await Task.sleep(for: .milliseconds(100))
+            if visible, store.ready { composerFocused = true }
+        }
+    }
+    #endif
 
     // MARK: Requests
 
@@ -369,7 +415,7 @@ struct AssistantChatView: View {
     /// The chats, pushed over the chat.
     private var chatsButton: some View {
         Button {
-            showChats = true
+            openChats()
         } label: {
             Label("Chats", systemImage: "clock.arrow.circlepath")
         }
@@ -547,7 +593,12 @@ struct AssistantChatView: View {
         .scrollPosition($scroll)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
-        .onScrollPhaseChange { _, phase in scrollPhase = phase }
+        .onScrollPhaseChange { _, phase, context in
+            scrollPhase = phase
+            // Only at rest: adding above a chat that moves would throw it off.
+            if phase == .idle, windowStart > 0,
+               AssistantItemWindow.wantsEarlier(AssistantScrollFollow.Metrics(context.geometry)) { addEarlier() }
+        }
         .onScrollGeometryChange(for: AssistantScrollFollow.Metrics.self) { geometry in
             AssistantScrollFollow.Metrics(geometry)
         } action: { old, new in
@@ -589,6 +640,12 @@ struct AssistantChatView: View {
         let measured = turnHeight == 0 && height > 0
         if height != turnHeight { turnHeight = height }
         if new.isAtBottom != atEnd { atEnd = new.isAtBottom }
+        if addingEarlier, new.maxOffset > old.maxOffset + 0.5 {
+            // As far from the end as before: what the user reads stays where it is.
+            addingEarlier = false
+            keep(distanceFromBottom: old.distanceFromBottom, in: new)
+            return
+        }
         let pin = AssistantScrollFollow.pin(pending: pinning, from: old, to: new,
                                             scrolling: AssistantScrollFollow.userScrolls(scrollPhase),
                                             follows: !sentPending && !turnScrolling)
@@ -631,7 +688,7 @@ struct AssistantChatView: View {
         let all = visibleItems
         let positions = all.map(\.offset)
         let key = WindowKey(session: store.session, loaded: store.current != nil)
-        let start = windowKey == key ? windowStart : AssistantItemWindow.start(positions)
+        let start = windowKey == key ? windowStart : AssistantItemWindow.start(AssistantItemWindow.rows(all))
         let hidden = AssistantItemWindow.hidden(positions, start: start)
         let shown = Array(all.dropFirst(hidden))
         let entries = AssistantItemGroups.make(shown)
@@ -651,7 +708,7 @@ struct AssistantChatView: View {
             }
             if hidden > 0 {
                 Button {
-                    showEarlier(positions, start: start, keeping: all[hidden].offset)
+                    addEarlier()
                 } label: {
                     Label("Show earlier messages", systemImage: "arrow.up")
                 }
@@ -694,18 +751,34 @@ struct AssistantChatView: View {
     /// starts at its last items, and what comes from now on animates in. A new chat animates from
     /// its first message on.
     private func startWindow(_ key: WindowKey) {
-        windowStart = AssistantItemWindow.start(visibleItems.map(\.offset))
+        windowStart = AssistantItemWindow.start(AssistantItemWindow.rows(visibleItems))
         windowKey = key
         if key.loaded || store.currentID == nil { settledSession = key.session }
         // Opened at its end, also once the items of a chat being opened are there.
         jumpToEnd()
     }
 
-    /// Draws more of the earlier items, keeping the one at the top where it was.
-    private func showEarlier(_ positions: [Int], start: Int, keeping first: Int) {
-        windowStart = AssistantItemWindow.earlier(positions, start: start)
-        windowKey = WindowKey(session: store.session, loaded: store.current != nil)
-        scroll.scrollTo(id: first, anchor: .top)
+    /// Draws more of the earlier items above, their Markdown read off the main thread first; the chat
+    /// then stays where it was (`scrolled`).
+    private func addEarlier() {
+        let key = WindowKey(session: store.session, loaded: store.current != nil)
+        guard !addingEarlier, windowKey == key, windowStart > 0 else { return }
+        let items = visibleItems, end = windowStart
+        let start = AssistantItemWindow.earlier(AssistantItemWindow.rows(items), start: end)
+        Task {
+            await AssistantMarkdownCache.prewarm(items.filter { start..<end ~= $0.offset }.map(\.item))
+            // Scrolling again: once it rests.
+            guard windowKey == key, windowStart == end, scrollPhase == .idle else { return }
+            addingEarlier = true
+            windowStart = start
+        }
+    }
+
+    /// At once, before the chat is drawn with what was added above.
+    private func keep(distanceFromBottom distance: CGFloat, in metrics: AssistantScrollFollow.Metrics) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { scroll.scrollTo(y: metrics.maxOffset - distance + metrics.top) }
     }
 
     private func openFailed(_ error: String) -> some View {
@@ -887,6 +960,9 @@ struct AssistantChatView: View {
         .padding(.horizontal, 12)
         .padding(.top, 6)
         .padding(.bottom, 10)
+        #if os(iOS)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { composerPlace.bottom = $0 }
+        #endif
         // Here, not beside the attachments' file picker: two on one view don't both work.
         .letterScanFlow(isPresented: $scanningLetter, findsItems: false) { outcome in attachLetter(outcome) }
     }
@@ -1315,6 +1391,8 @@ enum AssistantScrollFollow {
         var maxOffset: CGFloat
         /// How much of the chat is in view (the scroll view less its bars).
         var visibleHeight: CGFloat = 0
+        /// The bar over the chat's top: the offset starts at minus this.
+        var top: CGFloat = 0
 
         var distanceFromBottom: CGFloat { max(0, maxOffset - offset) }
         var isAtBottom: Bool { distanceFromBottom <= AssistantScrollFollow.threshold }
@@ -1358,10 +1436,29 @@ enum AssistantScrollFollow {
 extension AssistantScrollFollow.Metrics {
     init(_ geometry: ScrollGeometry) {
         // The container leaves out the bars (toolbar or header, composer, keyboard): it is what's in
-        // view. The offset starts at -top.
+        // view.
         offset = geometry.contentOffset.y
         maxOffset = geometry.contentSize.height - geometry.containerSize.height - geometry.contentInsets.top
         visibleHeight = geometry.containerSize.height
+        top = geometry.contentInsets.top
+    }
+}
+
+/// Where the composer ends on the screen: not observed, it changes with every step of the keyboard.
+final class AssistantComposerPlace {
+    var bottom: CGFloat = 0
+    private var retries = 0
+    static let maxRetries = 3
+
+    /// Whether to ask for the keyboard again: the composer lies behind it. Not endlessly: only so often
+    /// until it was seen above it.
+    func isHidden(byKeyboardAt top: CGFloat) -> Bool {
+        guard bottom > top + 8 else {
+            retries = 0
+            return false
+        }
+        retries += 1
+        return retries <= Self.maxRetries
     }
 }
 

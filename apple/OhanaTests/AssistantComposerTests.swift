@@ -196,28 +196,69 @@ struct AssistantComposerTests {
         #expect(Layout.clamp(400, totalWidth: 500) == Layout.minWidth)
     }
 
-    @Test func drawsTheLastItemsOfALongChatFirst() {
+    @Test func drawsWhatFillsTheScreenOfALongChatFirst() {
         typealias Window = AssistantItemWindow
+        func rows(_ positions: [Int]) -> [Window.Row] { positions.map { .init(position: $0, weight: 10) } }
         // A short chat: all of it.
-        #expect(Window.start([0, 1, 2], page: 5) == 0)
-        #expect(Window.hidden([0, 1, 2], start: 0, page: 5) == 0)
-        // Positions with gaps (items that aren't shown): the window starts at the 3rd from the end.
+        #expect(Window.start(rows([0, 1, 2]), filling: 50) == 0)
+        #expect(Window.hidden([0, 1, 2], start: 0) == 0)
+        // Positions with gaps (items that aren't shown): the window starts where the last ones are enough.
         let positions = [0, 2, 3, 5, 8, 9, 12]
-        let start = Window.start(positions, page: 3)
+        let start = Window.start(rows(positions), filling: 25)
         #expect(start == 8)
-        #expect(Window.hidden(positions, start: start, page: 3) == 4)
+        #expect(Window.hidden(positions, start: start) == 4)
         // New items join the window: it still starts there, and nothing moves out at the top.
-        #expect(Window.hidden(positions + [13, 14], start: start, page: 3) == 4)
-        // Earlier: three more, then the rest.
-        let earlier = Window.earlier(positions, start: start, page: 3)
+        #expect(Window.hidden(positions + [13, 14], start: start) == 4)
+        // Earlier: as much again, then the rest.
+        let earlier = Window.earlier(rows(positions), start: start, filling: 25)
         #expect(earlier == 2)
-        #expect(Window.hidden(positions, start: earlier, page: 3) == 1)
-        #expect(Window.earlier(positions, start: earlier, page: 3) == 0)
-        #expect(Window.hidden(positions, start: 0, page: 3) == 0)
-        // A chat that came back shorter than its window's start: its last items still show.
-        #expect(Window.hidden([0, 1, 2, 3], start: 8, page: 3) == 1)
-        #expect(Window.start([], page: 3) == 0)
-        #expect(Window.hidden([], start: 0, page: 3) == 0)
+        #expect(Window.hidden(positions, start: earlier) == 1)
+        #expect(Window.earlier(rows(positions), start: earlier, filling: 25) == 0)
+        // One long answer is enough by itself.
+        #expect(Window.start(rows([0, 1]) + [.init(position: 2, weight: 9_000)]) == 2)
+        // A chat that came back shorter than its window's start: its last item still shows.
+        #expect(Window.hidden([0, 1, 2, 3], start: 8) == 3)
+        #expect(Window.start([]) == 0)
+        #expect(Window.hidden([], start: 0) == 0)
+    }
+
+    /// However long the chat, it opens with the same few rows; a group of tool calls is never cut.
+    @Test func aLongChatOpensWithAsMuchAsAShortOne() {
+        typealias Window = AssistantItemWindow
+        let turn: [AssistantItem] = [.user(text: String(repeating: "a", count: 100), attachments: []),
+                                     .assistant(text: String(repeating: "b", count: 700))]
+        func drawn(turns: Int) -> Int {
+            let items = Array(repeating: turn, count: turns).joined().enumerated()
+                .map { (offset: $0.offset, item: $0.element) }
+            let positions = items.map(\.offset)
+            return items.count - Window.hidden(positions, start: Window.start(Window.rows(items)))
+        }
+        #expect(drawn(turns: 1) == 2)
+        #expect(drawn(turns: 10) == drawn(turns: 500))
+        #expect(drawn(turns: 500) < 8)
+    }
+
+    @Test func asksForTheKeyboardAgainWhileItHidesTheComposer() {
+        let place = AssistantComposerPlace()
+        place.bottom = 516
+        #expect(!place.isHidden(byKeyboardAt: 516))
+        place.bottom = 810
+        for _ in 0..<AssistantComposerPlace.maxRetries { #expect(place.isHidden(byKeyboardAt: 516)) }
+        // It doesn't help: no more.
+        #expect(!place.isHidden(byKeyboardAt: 516))
+        // Seen above it once, it's looked after again.
+        place.bottom = 516
+        #expect(!place.isHidden(byKeyboardAt: 516))
+        place.bottom = 810
+        #expect(place.isHidden(byKeyboardAt: 516))
+    }
+
+    @Test func addsEarlierItemsCloseToTheFirstOne() {
+        typealias Metrics = AssistantScrollFollow.Metrics
+        #expect(AssistantItemWindow.wantsEarlier(Metrics(offset: 500, maxOffset: 3_000, visibleHeight: 600)))
+        #expect(!AssistantItemWindow.wantsEarlier(Metrics(offset: 1_000, maxOffset: 3_000, visibleHeight: 600)))
+        // Not at the end, where the chat opens: it would never stay small.
+        #expect(!AssistantItemWindow.wantsEarlier(Metrics(offset: 300, maxOffset: 300, visibleHeight: 600)))
     }
 
     @Test func attachesLongPastedTextAsAFile() {

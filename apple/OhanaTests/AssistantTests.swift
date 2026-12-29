@@ -426,10 +426,10 @@ struct AssistantRenderingTests {
         let sources = [AssistantSource(ref: "k:4", documentId: "d", name: "Doc.pdf")]
         let early = "An early answer \(unique)"
         let items: [AssistantItem] = [.assistant(text: early)]
-            + Array(repeating: .user(text: "Hi", attachments: []), count: AssistantItemWindow.page - 1)
+            + Array(repeating: .user(text: "Hi", attachments: []), count: AssistantItemWindow.prewarmed - 1)
             + [.assistant(text: ""), .unknown(kind: "x"), .assistant(text: text, sources: sources)]
-        // Only the last answer: the early one lies before the window the chat draws when it opens
-        // (40 visible items), and blank answers and unknown kinds aren't drawn.
+        // Only the last answer: the early one lies before those read ahead (40 visible items), and
+        // blank answers and unknown kinds aren't drawn.
         #expect(await AssistantMarkdownCache.prewarm(items) == [text])
         #expect(early != text)
         // As the view asks for them: the blocks, and each inline part (the row's missing cell too).

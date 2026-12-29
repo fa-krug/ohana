@@ -171,8 +171,9 @@ struct MealsRecipeDetailView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(recipe.detail.manualSteps.isEmpty && recipe.detail.machineSteps.isEmpty)
-            // More than half its height: the capsule it is.
-            .zoomSource(id: recipeID, in: cookZoom, cornerRadius: 40)
+            // Under half its height (the button's own capsule shows): a larger radius isn't capped, and
+            // its ends met in a point.
+            .zoomSource(id: recipeID, in: cookZoom, cornerRadius: 20)
             Button {
                 sharing = true
             } label: {

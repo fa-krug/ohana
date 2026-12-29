@@ -31,7 +31,7 @@ struct RemoteImage<Placeholder: View>: View {
         }
         Group {
             if let image {
-                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: contentMode)
+                shown(Image(decorative: image, scale: 1).resizable())
                     .transition(.opacity)
             } else {
                 placeholder
@@ -39,6 +39,16 @@ struct RemoteImage<Placeholder: View>: View {
             }
         }
         .task(id: key) { await load(key) }
+    }
+
+    /// Filling, the photo is cut to the room it's given and never takes more: a `.fill` image is as
+    /// large as it's drawn, and a wide photo made a recipe's page wider than the screen.
+    @ViewBuilder private func shown(_ image: Image) -> some View {
+        if contentMode == .fill {
+            Color.clear.overlay { image.scaledToFill() }.clipped()
+        } else {
+            image.scaledToFit()
+        }
     }
 
     private var key: String? {
