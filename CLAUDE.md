@@ -289,7 +289,8 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   observed (`showsStaleCopy`, `couldNotUpdate` are), an `.animation(_:value:)` never wraps the list or the page (it
   animates every row that changes with it; the overview's cards are the exception: they move together, and the
   insights of the period before stay dimmed, `insightsOutdated`, until this one's are there), and the overview's cards are placed by `FinanceTwoColumns`, never by a
-  `ViewThatFits` of two arrangements (it builds every chart twice). The demo answers
+  `ViewThatFits` of two arrangements (it builds every chart twice). The category donut is a `Shape` of
+  its own (`FinanceDonut`): Swift Charts' `SectorMark` trapped on a NaN while animating on iOS 27, so never use it. The demo answers
   `/finance/payees` and `?payee=`, not the insights.
   **Bank sync** (`lib/finance/bank/`): an account can be linked to a bank (`fin_bank_links`,
   PK family + account, composite FK to `fin_accounts` ON DELETE CASCADE: deleting / clearing /

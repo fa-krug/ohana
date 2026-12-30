@@ -713,38 +713,13 @@ struct FinanceCategoryBreakdown: View {
         }
     }
 
-    /// The donut's hole, as a share of its radius.
-    static let donutHole = 0.62
-
-    /// A slice's gap to the next one, in points: none for a slice too thin for it, or one that
-    /// is the whole ring. The slices have no rounded corners: on iOS 27 Swift Charts trapped on a
-    /// NaN in `Path.roundedSector` → `addSectorCorner` while the slices animated into the previous
-    /// month's amounts, which no guard by the slices' final sizes prevented.
-    static func sectorInset(cents: Int, total: Int, radius: Double) -> Double {
-        guard total > 0, cents > 0, cents < total, radius.isFinite, radius > 0 else { return 0 }
-        // The slice's length along the hole's edge, its narrowest part.
-        let arc = Double(cents) / Double(total) * 2 * .pi * radius * donutHole
-        return arc >= 6 ? 1.5 : 0
-    }
-
     private func donut(_ rows: [Row], total: Int) -> some View {
-        GeometryReader { geo in
-            let radius = min(geo.size.width, geo.size.height) / 2
-            if radius >= 20 {
-                donutChart(rows, total: total, radius: radius)
-            }
-        }
-    }
-
-    private func donutChart(_ rows: [Row], total: Int, radius: Double) -> some View {
-        Chart(rows) { row in
-            SectorMark(angle: .value("Amount", row.cents), innerRadius: .ratio(Self.donutHole),
-                       angularInset: Self.sectorInset(cents: row.cents, total: total, radius: radius))
-                .foregroundStyle(row.color.map(FinanceColor.color) ?? Color.secondary.opacity(0.4))
-                .accessibilityLabel(Text(row.label))
-                .accessibilityValue(Text(verbatim: "\(store.money(row.cents)), \(total > 0 ? Int((Double(row.cents) / Double(total) * 100).rounded()) : 0) %"))
-        }
-        .chartBackground { _ in
+        FinanceDonut(slices: rows.map { row in
+            let share = total > 0 ? Int((Double(row.cents) / Double(total) * 100).rounded()) : 0
+            return .init(id: row.id, label: row.label, value: "\(store.money(row.cents)), \(share) %",
+                         color: row.color.map(FinanceColor.color) ?? Color.secondary.opacity(0.4), cents: row.cents)
+        })
+        .overlay {
             VStack(spacing: 0) {
                 Text(income ? String(localized: "Income") : String(localized: "Expenses")).font(.caption).foregroundStyle(.secondary)
                 Text(store.money(total, whole: true)).font(.headline.monospacedDigit())
