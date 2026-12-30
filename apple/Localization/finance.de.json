@@ -167,7 +167,6 @@
   "Combined into a split booking": "Als Aufteilung zusammengefasst",
   "Taken out of the split": "Aus der Aufteilung genommen",
   "Split booking undone": "Aufteilung aufgehoben",
-  "No transfers or split bookings found": "Keine Umbuchungen oder Aufteilungen gefunden",
   "^[%lld transfer](inflect: true)": {
     "one": "%lld Umbuchung",
     "other": "%lld Umbuchungen"
@@ -265,8 +264,6 @@
   "Like similar earlier ones, the rest with AI": "Wie ähnliche frühere, den Rest mit KI",
   "Like similar earlier ones (set up the assistant for the rest)": "Wie ähnliche frühere (mit eingerichtetem Assistenten auch den Rest)",
   "Sort into categories": "Automatisch einsortieren",
-  "All split bookings and likely transfers of this period, without review": "Alle Aufteilungen und wahrscheinlichen Umbuchungen dieses Zeitraums, ohne Prüfung",
-  "Combine automatically": "Automatisch zusammenfassen",
   "More": "Mehr",
   "Select": "Auswählen",
   "^[%lld filter](inflect: true) on": {
@@ -276,13 +273,11 @@
   "better": "besser",
   "Change mapping": "Zuordnung ändern",
   "Combine": "Zusammenfassen",
-  "Combine Automatically": "Automatisch zusammenfassen",
   "Delete this bank format": "Dieses Bankformat löschen",
   "Delete this bank format?": "Dieses Bankformat löschen?",
   "Deselect All": "Alle abwählen",
   "Drop a bank statement (CSV) to import it": "Kontoauszug (CSV) hier ablegen, um ihn zu importieren",
   "Finance Settings": "Finanzeinstellungen",
-  "Find Transfers": "Umbuchungen finden",
   "New Transaction": "Neue Buchung",
   "New Transaction (⌘N)": "Neue Buchung (⌘N)",
   "Next Period": "Nächster Zeitraum",

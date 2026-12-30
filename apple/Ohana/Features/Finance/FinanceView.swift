@@ -462,25 +462,22 @@ struct FinanceScreen: View {
     }
 
     /// Bringing transactions in, as menu items (More on the iPhone and the Mac, the Add from
-    /// menu): a receipt; then Import CSV, for a linked account shown its sync instead, with linked
-    /// accounts elsewhere both (`FinanceIntake`); with several linked accounts Sync All.
+    /// menu): a receipt, a CSV file, the sync of all linked accounts (`FinanceIntake`).
     @ViewBuilder
     private var intakeItems: some View {
         Button("Scan Receipt", systemImage: "doc.text.viewfinder") { scanReceipt() }
             .disabled(readingReceipt)
-        switch store.intake {
-        case .importCSV:
+        let intake = store.intake
+        if intake.importsCSV {
             Button("Import CSV", systemImage: "square.and.arrow.down") { chooseFile(receipt: false) }
-        case let .sync(account):
-            Button("Sync \(account.name)", systemImage: "arrow.triangle.2.circlepath") { syncing = account }
-        case let .choice(linked):
-            Button("Import CSV", systemImage: "square.and.arrow.down") { chooseFile(receipt: false) }
-            ForEach(linked) { account in
-                Button("Sync \(account.name)", systemImage: "arrow.triangle.2.circlepath") { syncing = account }
-            }
         }
-        if store.linkedAccounts.count > 1 {
+        switch intake.sync {
+        case let .one(account):
+            Button("Sync \(account.name)", systemImage: "arrow.triangle.2.circlepath") { syncing = account }
+        case .all:
             Button("Sync All Accounts", systemImage: "arrow.triangle.2.circlepath") { syncingAll = true }
+        case nil:
+            EmptyView()
         }
     }
 
@@ -524,13 +521,6 @@ struct FinanceScreen: View {
             }
             .disabled(store.categorizing != nil)
         }
-        Button("Find transfers", systemImage: "arrow.left.arrow.right") { findingTransfers = true }
-        Button {
-            Task { await store.autoCombine() }
-        } label: {
-            Label("Combine automatically", systemImage: "wand.and.stars")
-            Text("All split bookings and likely transfers of this period, without review")
-        }
     }
 
     /// The Finance menu (Mac menu bar, the iPad's ⌘-hold list).
@@ -550,32 +540,27 @@ struct FinanceScreen: View {
         Button("Today") { Task { await store.goToToday() } }
         if store.canEdit {
             Divider()
-            switch store.intake {
-            case .importCSV:
+            let intake = store.intake
+            if intake.importsCSV {
                 Button("Import CSV") { chooseFile(receipt: false) }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
-            case let .sync(account):
-                Button("Sync \(account.name)") { syncing = account }
-                    .keyboardShortcut("i", modifiers: [.command, .shift])
-            case let .choice(linked):
-                Button("Import CSV") { chooseFile(receipt: false) }
-                    .keyboardShortcut("i", modifiers: [.command, .shift])
-                ForEach(linked) { account in
-                    Button("Sync \(account.name)") { syncing = account }
-                }
             }
-            if store.linkedAccounts.count > 1 {
+            switch intake.sync {
+            case let .one(account):
+                Button("Sync \(account.name)") { syncing = account }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+            case .all:
                 Button("Sync All Accounts") { syncingAll = true }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
+            case nil:
+                EmptyView()
             }
             Button("Scan Receipt") { scanReceipt() }
                 .disabled(readingReceipt)
-            Button("Find Transfers") { findingTransfers = true }
             if family.isEnabled(.assistant) {
                 Button("Sort into Categories") { Task { await store.autoCategorize() } }
                     .disabled(store.categories.isEmpty || store.categorizing != nil)
             }
-            Button("Combine Automatically") { Task { await store.autoCombine() } }
         }
         Divider()
         Button("Finance Settings") { family.open(.settings(.finance)) }

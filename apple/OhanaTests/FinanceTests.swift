@@ -96,16 +96,11 @@ struct FinanceDecodingTests {
          "transferId":null,"splitOf":null,"note":""}]}
         """)
         #expect(change.changed == 2)
-        #expect(change.linked == nil)
         // The inverse goes back as it came: amounts as whole numbers, nulls as null.
         let body = try APIClient.encoder.encode(JSONValue.object(["ops": .array(change.inverse)]))
         let text = String(decoding: body, as: UTF8.self)
         #expect(text.contains(#""amountCents":-5000"#))
         #expect(text.contains(#""categoryId":null"#))
-
-        let auto = try decode(FinanceChangeResult.self,
-                              #"{"ok":true,"changed":0,"added":[],"inverse":[],"linked":3,"splits":1}"#)
-        #expect(auto.linked == 3 && auto.splits == 1)
 
         let imported = try decode(FinanceImportResult.self,
                                   #"{"added":2,"duplicates":[0,3],"ids":["a","b"],"transfers":1,"splits":0}"#)

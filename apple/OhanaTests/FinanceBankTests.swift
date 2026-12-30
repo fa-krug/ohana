@@ -188,14 +188,23 @@ struct FinanceBankTests {
         #expect(!provider.isComplete(credentials: some, replacing: FinanceBankLink(provider: "other", iban: nil, lastSyncAt: nil)))
     }
 
-    @Test func offersTheSyncInsteadOfTheImport() {
+    @Test func offersOneSyncForAllLinkedAccounts() {
         let cash = account("cash", linked: false), giro = account("giro", linked: true), card = account("card", linked: true)
-        #expect(FinanceIntake.of([cash], shownAccount: "") == .importCSV)
-        #expect(FinanceIntake.of([], shownAccount: "") == .importCSV)
-        #expect(FinanceIntake.of([cash, giro], shownAccount: "giro") == .sync(giro))
-        #expect(FinanceIntake.of([cash, giro, card], shownAccount: "") == .choice(linked: [giro, card]))
-        #expect(FinanceIntake.of([cash, giro, card], shownAccount: "cash") == .choice(linked: [giro, card]))
-        #expect(FinanceIntake.of([cash, giro], shownAccount: "none") == .choice(linked: [giro]))
+        #expect(FinanceIntake.of([cash], shownAccount: "")
+            == FinanceIntake(importsCSV: true, sync: nil))
+        #expect(FinanceIntake.of([], shownAccount: "")
+            == FinanceIntake(importsCSV: true, sync: nil))
+        #expect(FinanceIntake.of([cash, giro], shownAccount: "none")
+            == FinanceIntake(importsCSV: true, sync: .one(giro)))
+        #expect(FinanceIntake.of([cash, giro, card], shownAccount: "")
+            == FinanceIntake(importsCSV: true, sync: .all))
+        #expect(FinanceIntake.of([cash, giro, card], shownAccount: "cash")
+            == FinanceIntake(importsCSV: true, sync: .all))
+        // A linked account takes no files.
+        #expect(FinanceIntake.of([cash, giro], shownAccount: "giro")
+            == FinanceIntake(importsCSV: false, sync: .one(giro)))
+        #expect(FinanceIntake.of([cash, giro, card], shownAccount: "giro")
+            == FinanceIntake(importsCSV: false, sync: .all))
     }
 
     @Test func decodesSyncAllAndAddsUpItsResults() throws {

@@ -23,12 +23,14 @@ struct FinanceSettingsView: View {
 }
 
 private enum FinanceSettingsSheet: Identifiable {
-    case newAccount, account(FinanceAccount), newCategory(parent: FinanceCategory?), category(FinanceCategory)
+    case newAccount, account(FinanceAccount), sync(FinanceAccount)
+    case newCategory(parent: FinanceCategory?), category(FinanceCategory)
 
     var id: String {
         switch self {
         case .newAccount: "new-account"
         case let .account(a): "account-" + a.id
+        case let .sync(account): "sync-" + account.id
         case let .newCategory(parent): "new-category-" + (parent?.id ?? "")
         case let .category(c): "category-" + c.id
         }
@@ -67,6 +69,7 @@ struct FinanceSettingsForm: View {
             switch sheet {
             case .newAccount: FinanceAccountEditor(store: store, account: nil)
             case let .account(a): FinanceAccountEditor(store: store, account: a)
+            case let .sync(account): FinanceBankSyncSheet(store: store, account: account)
             case let .newCategory(parent): FinanceCategoryEditor(store: store, category: nil, parent: parent)
             case let .category(c): FinanceCategoryEditor(store: store, category: c, parent: nil)
             }
@@ -176,6 +179,10 @@ struct FinanceSettingsForm: View {
                 .accessibilityElement(children: .combine)
                 .contextMenu {
                     if store.canEdit {
+                        if a.bank != nil {
+                            Button("Sync", systemImage: "arrow.triangle.2.circlepath") { sheet = .sync(a) }
+                            Divider()
+                        }
                         Button("Move up", systemImage: "arrow.up") { Task { await store.moveAccount(a.id, by: -1) } }
                             .disabled(i == 0)
                         Button("Move down", systemImage: "arrow.down") { Task { await store.moveAccount(a.id, by: 1) } }
@@ -187,6 +194,12 @@ struct FinanceSettingsForm: View {
                 .swipeActions {
                     if store.canEdit {
                         SwipeDeleteButton { deletingAccount = a }
+                    }
+                }
+                .swipeActions(edge: .leading) {
+                    if store.canEdit, a.bank != nil {
+                        Button("Sync", systemImage: "arrow.triangle.2.circlepath") { sheet = .sync(a) }
+                            .tint(ModuleTint.finance)
                     }
                 }
             }

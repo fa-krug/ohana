@@ -1027,25 +1027,6 @@ final class FinanceStore {
         canLink(selected) && selected.allSatisfy { $0.transferId == nil }
     }
 
-    /// Combines the period's split bookings with their parts, then every likely transfer.
-    func autoCombine() async {
-        let (from, to) = period.range
-        do {
-            let res: FinanceChangeResult = try await api.send(
-                .post, "/finance/transfers/auto",
-                body: JSONValue.object(["from": FinanceJSON.string(from), "to": FinanceJSON.string(to)]))
-            let linked = res.linked ?? 0, splits = res.splits ?? 0
-            if linked == 0 && splits == 0 {
-                show(String(localized: "No transfers or split bookings found"))
-                return
-            }
-            await changed()
-            show(Self.combinedText(transfers: linked, splits: splits), undo: res.inverse)
-        } catch {
-            ErrorBanner.shared.show(error)
-        }
-    }
-
     /// "2 transfers, 1 split booking combined".
     static func combinedText(transfers: Int, splits: Int) -> String {
         var parts: [String] = []

@@ -3085,16 +3085,6 @@
         }
       }
     },
-    "All split bookings and likely transfers of this period, without review": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle Aufteilungen und wahrscheinlichen Umbuchungen dieses Zeitraums, ohne Prüfung"
-          }
-        }
-      }
-    },
     "All time": {
       "localizations": {
         "de": {
@@ -5505,26 +5495,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld zusammenfassen"
-          }
-        }
-      }
-    },
-    "Combine Automatically": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisch zusammenfassen"
-          }
-        }
-      }
-    },
-    "Combine automatically": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisch zusammenfassen"
           }
         }
       }
@@ -9027,16 +8997,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finanz-Einstellungen"
-          }
-        }
-      }
-    },
-    "Find Transfers": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Umbuchungen finden"
           }
         }
       }
@@ -13691,16 +13651,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Buchungen in diesem Monat."
-          }
-        }
-      }
-    },
-    "No transfers or split bookings found": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Umbuchungen oder Aufteilungen gefunden"
           }
         }
       }

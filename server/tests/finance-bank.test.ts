@@ -1245,6 +1245,29 @@ describe("a credit card", () => {
     expect(bill.transferId).toBeTruthy();
     expect(paid.transferId).toBe(bill.transferId);
   });
+
+  it("combines a split booking with its parts", async () => {
+    const row = (n: number, value: string, text: string) => ({
+      reference: `5012345678901234/${n}`,
+      bookingStatus: "BOOKED",
+      bookingDate: "2026-10-28",
+      amount: { value, unit: "EUR" },
+      remitter: { holderName: "Amazon Payments" },
+      remittanceInfo: remittance(text),
+      transactionType: { key: "DIRECT_DEBIT", text: "Direct Debit" },
+    });
+    const giro = [
+      row(21, "-30.00", "Splitbuchung"),
+      row(22, "-10.00", "Buch"),
+      row(23, "-20.00", "Lampe"),
+      ...giroTransactions(),
+    ];
+    const { sync, transactions } = await cardLinked("0175", { transactions: { [GIRO.accountId]: giro } });
+    expect((await sync("giro")).result).toMatchObject({ added: 8, splits: 1 });
+    const booking = transactions().find((t) => t.amountCents === -3000)!;
+    const parts = transactions().filter((t) => t.splitOf === booking.id);
+    expect(parts.map((t) => t.amountCents).sort()).toEqual([-1000, -2000]);
+  });
 });
 
 describe("comdirect's rows", () => {
