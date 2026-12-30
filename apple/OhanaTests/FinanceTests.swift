@@ -232,18 +232,62 @@ struct FinanceCategoryTreeTests {
         #expect(rows[0].cents == 500)
         #expect(rows[0].children.map(\.id) == ["groceries", "food:direct"])
     }
+}
 
-    @Test func insetsOnlySlicesWideEnoughForTheGap() {
-        // A normal slice of a 180 pt donut keeps its gap.
-        #expect(FinanceCategoryBreakdown.sectorInset(cents: 300, total: 1000, radius: 90) == 1.5)
-        #expect(FinanceCategoryBreakdown.sectorInset(cents: 2, total: 100, radius: 90) == 1.5)
-        // A sliver gets none.
-        #expect(FinanceCategoryBreakdown.sectorInset(cents: 1, total: 100_000, radius: 90) == 0)
-        // One slice is the whole ring.
-        #expect(FinanceCategoryBreakdown.sectorInset(cents: 1000, total: 1000, radius: 90) == 0)
-        // Nothing to draw into.
-        #expect(FinanceCategoryBreakdown.sectorInset(cents: 300, total: 1000, radius: 0) == 0)
-        #expect(FinanceCategoryBreakdown.sectorInset(cents: 300, total: 1000, radius: .nan) == 0)
+struct FinanceDonutTests {
+    private let rect = CGRect(x: 0, y: 0, width: 180, height: 180)
+
+    @Test func sharesTheRingByAmount() {
+        #expect(FinanceDonut.ranges([500, 300, 200]) == [0...0.5, 0.5...0.8, 0.8...1])
+        #expect(FinanceDonut.ranges([1000]) == [0...1])
+        // Nothing, or less, takes no part of it.
+        #expect(FinanceDonut.ranges([100, 0, -50]) == [0...1, 1...1, 1...1])
+        #expect(FinanceDonut.ranges([0, 0]) == [0...0, 0...0])
+        #expect(FinanceDonut.ranges([]).isEmpty)
+    }
+
+    @Test func leavesAGapOnlyWhereThereIsRoom() {
+        #expect(FinanceDonutSlice.gap(span: .pi, radius: 90) == 1.5 / 90)
+        // A sliver keeps half its width, the whole ring has no gap.
+        #expect(FinanceDonutSlice.gap(span: 0.001, radius: 90) == 0.001 / 4)
+        #expect(FinanceDonutSlice.gap(span: 2 * .pi, radius: 90) == 0)
+    }
+
+    @Test func drawsClockwiseFromTheTopAroundTheHole() {
+        let quarter = FinanceDonutSlice(start: 0, end: 0.25).path(in: rect)
+        #expect(quarter.contains(CGPoint(x: 90 + 52, y: 90 - 52)))
+        #expect(!quarter.contains(CGPoint(x: 90 - 52, y: 90 - 52)))
+        #expect(!quarter.contains(CGPoint(x: 90 + 20, y: 90 - 20)))
+    }
+
+    /// A single category is the whole ring, and an animation goes a little under and over it.
+    @Test func theWholeRingKeepsItsHole() {
+        for start in [-0.02, 0, 0.1, 0.37] {
+            for span in [0.9999, 1 - 1e-12, 1, 1 + 1e-12, 1.02] {
+                let ring = FinanceDonutSlice(start: start, end: start + span).path(in: rect)
+                #expect(ring.contains(CGPoint(x: 90 + 52, y: 90 + 50)), "\(start) + \(span)")
+                #expect(ring.contains(CGPoint(x: 90 - 52, y: 90 - 50)), "\(start) + \(span)")
+                // Not the very center: `contains` is wrong on the line through the seam at the top.
+                #expect(!ring.contains(CGPoint(x: 97, y: 85)), "\(start) + \(span)")
+            }
+        }
+    }
+
+    /// Swift Charts crashed on a value in the middle of an animation: whatever one passes through
+    /// (springs overshoot) gives a path of finite points within the rect, or none.
+    @Test func everyValueGivesAFinitePath() {
+        let values = [-1, -0.01, 0, 1e-12, 1e-6, 0.001, 0.25, 0.5, 0.999999, 1, 1.02, 3, .nan, .infinity, -.infinity]
+        for size in [0, 0.5, 180, .infinity, .nan] as [CGFloat] {
+            let rect = CGRect(x: 0, y: 0, width: size, height: size)
+            for start in values {
+                for end in values {
+                    let path = FinanceDonutSlice(start: start, end: end).path(in: rect)
+                    guard !path.isEmpty else { continue }
+                    let box = path.boundingRect
+                    #expect(rect.insetBy(dx: -0.01, dy: -0.01).contains(box), "\(start)…\(end) in \(size): \(box)")
+                }
+            }
+        }
     }
 }
 
