@@ -361,15 +361,17 @@ npm run mock-ai       # scripted OpenAI-compatible stand-in on :4011 (needs the 
   `FinanceAccountEditor`'s Bank connection section (`FinanceBankProvider`: the providers and their
   fields; one field "IBAN or card number"; "Balance differs: Bank … · Ohana …" when the link's
   `balanceCents` isn't the account's balance; after *Import All* the opening field takes the new
-  value), `FinanceIntake` (pure: Import CSV, Sync of the shown
-  account; with Scan Receipt first, and *Sync All Accounts* with several linked, they're the iPad toolbar's
+  value), `FinanceIntake` (pure: Import CSV, not while a linked account is shown, and one sync: *Sync All
+  Accounts*, with a single linked account that one's; one of several is synced from its row in Settings → Finance,
+  context menu and leading swipe; with Scan Receipt first they're the iPad toolbar's
   *Add from* menu and the import section of More on the iPhone and the Mac (whose toolbar has the view
   picker beside the title and the list's search field only on Transactions, or the buttons didn't fit);
   `FinanceBankSyncAllSheet` lists each account's state under the one TAN, an older server's accounts one
   after the other; the CSV sheet leaves linked accounts out; an import always
   remembers its format and sorts into categories, no toggles), `FinanceBankSyncSheet`
   (starts the sync, polls it every second: push / photoTAN / SMS TAN, then the CSV import's sort
-  into categories; `full`: the account editor's *Import All Transactions*, after a confirmation,
+  into categories once the sheet is gone, however it's closed; transfers and splits the server combines
+  as it imports, so the page's menus only have *Sort into categories*, transfers left open are in *Worth a look*; `full`: the account editor's *Import All Transactions*, after a confirmation,
   shows the adopted / added / unmatched counts and "Opening balance set to …" (was …); the rows show their `source` as an icon,
   `FinanceSource`, and the list's Origin filter, `FinanceFilter.Source`, has "Not from the bank").
 - **Assistant (`lib/assistant/`):** family-planner's `ai/*`. Tables

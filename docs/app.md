@@ -164,11 +164,16 @@ as payee. If the Girokonto is linked as well, the monthly card bill (*Visa-Karte
 pairs up as a transfer between the two. A **debit card** (Visa-Debitkarte) needs nothing of its
 own: its payments are on the Girokonto already.
 
-**3. Sync.** Tap *Sync* on the account. Your server logs in at comdirect, which asks for a TAN:
+**3. Sync.** In *Settings → Finance*, swipe the account to the right (or touch and hold it; on the
+Mac, right-click it) and choose *Sync*; the finance page's menu syncs all linked accounts at once
+(below). Your server logs in at comdirect, which asks for a TAN:
 approve the login in the comdirect app, or scan the photoTAN graphic the app shows and type the
 TAN (an SMS TAN the same way). The server then fetches the **booked** transactions and adds the
 new ones, with payee and purpose; transfers to and from the family's other accounts are linked
-on the way, as after a CSV import. Pending transactions come once they're booked.
+on the way, and split bookings with their parts, as after a CSV import. When you close the
+sync's sheet, the new transactions are sorted into categories (with the assistant on): like
+similar earlier ones, the rest with the AI if you allowed it. Pending transactions come once
+they're booked.
 
 - The first sync of an empty account goes two years back. An account that already has
   transactions (from CSV files, say) only gets the ones after its latest, so nothing comes
@@ -187,7 +192,7 @@ on the way, as after a CSV import. Pending transactions come once they're booked
   from the bank* after a full import are the ones the bank doesn't list. You can also ask the
   assistant, e.g. "list the giro account's transactions that aren't from the bank" and then
   "delete them" (it asks before deleting; the change can be undone).
-- **Sync All Accounts** (with more than one linked account: in the finance page's *More* menu on
+- **Sync All Accounts** (with a single linked account *Sync* and its name: in the finance page's *More* menu on
   the iPhone and the Mac, *Add from* on the iPad, the Finance menu on the Mac, ⇧⌘R) syncs every
   linked account at once. Accounts linked with the same login (the Girokonto, the Tagesgeld and
   the Visa card, say) need **one TAN** for all of them: Ohana syncs them one after the other

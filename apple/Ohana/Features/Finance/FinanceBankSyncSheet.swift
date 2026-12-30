@@ -1,17 +1,22 @@
 import SwiftUI
 
-/// What the finance page offers for bringing transactions in: without linked accounts the CSV
-/// import; while the list shows a linked account, its sync; else both, as a menu.
-enum FinanceIntake: Equatable {
-    case importCSV
-    case sync(FinanceAccount)
-    case choice(linked: [FinanceAccount])
+/// What the finance page offers for bringing transactions in: the CSV import (not while the list
+/// shows a linked account, which takes no files) and one sync, of all linked accounts. A single one
+/// of several is synced from its row in Settings → Finance.
+struct FinanceIntake: Equatable {
+    enum Sync: Equatable {
+        /// The only linked account.
+        case one(FinanceAccount)
+        case all
+    }
+
+    var importsCSV: Bool
+    var sync: Sync?
 
     static func of(_ accounts: [FinanceAccount], shownAccount: String) -> FinanceIntake {
         let linked = accounts.filter { $0.bank != nil }
-        if linked.isEmpty { return .importCSV }
-        if let shown = linked.first(where: { $0.id == shownAccount }) { return .sync(shown) }
-        return .choice(linked: linked)
+        return FinanceIntake(importsCSV: !linked.contains { $0.id == shownAccount },
+                             sync: linked.count > 1 ? .all : linked.first.map(Sync.one))
     }
 }
 
@@ -86,6 +91,7 @@ struct FinanceBankSyncSheet: View {
         .errorBanner()
         // Swiping it away would leave the sync waiting on the server: Cancel stops it.
         .interactiveDismissDisabled(running)
+        .onDisappear(perform: sortNew)
         .presentationDetents([.medium, .large])
         .financeSheetFrame(minWidth: 420, minHeight: 440)
     }
@@ -114,7 +120,7 @@ struct FinanceBankSyncSheet: View {
             }
         } else {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { finish() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -281,14 +287,13 @@ struct FinanceBankSyncSheet: View {
         }
     }
 
-    /// Closes; the new transactions are sorted afterwards, like after a CSV import (sorting goes
-    /// through the assistant's routes: not without it; the toast offers Undo).
-    private func finish() {
+    /// Once the sheet is gone (Done, or swiped away) the new transactions are sorted, like after a
+    /// CSV import (sorting goes through the assistant's routes: not without it; the toast offers Undo).
+    private func sortNew() {
         if canSort, sync?.status == .done, let ids = sync?.result?.ids, !ids.isEmpty {
             // Runs on after the sheet closed; its toast reports.
             Task { await store.categorize(ids: ids) }
         }
-        dismiss()
     }
 }
 

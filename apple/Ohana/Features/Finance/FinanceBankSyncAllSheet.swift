@@ -23,6 +23,8 @@ struct FinanceBankSyncAllSheet: View {
     @State private var working = true
     @State private var tan = ""
     @State private var sending = false
+    /// The new transactions of every round (Try Again starts another), sorted once the sheet is gone.
+    @State private var unsorted: [String] = []
 
     private var running: Bool { problem == nil && working }
     private var canSort: Bool { family.isEnabled(.assistant) && !store.categories.isEmpty }
@@ -47,6 +49,7 @@ struct FinanceBankSyncAllSheet: View {
         .errorBanner()
         // Swiping it away would leave the syncs waiting on the server: Cancel stops them.
         .interactiveDismissDisabled(running)
+        .onDisappear(perform: sortNew)
         .presentationDetents([.medium, .large])
         .financeSheetFrame(minWidth: 420, minHeight: 440)
     }
@@ -64,7 +67,7 @@ struct FinanceBankSyncAllSheet: View {
             }
         } else {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { finish() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -203,6 +206,7 @@ struct FinanceBankSyncAllSheet: View {
     private func finished() async {
         let results = results
         guard !results.isEmpty else { return }
+        unsorted += results.flatMap(\.ids)
         await store.synced(.merged(results))
     }
 
@@ -223,14 +227,13 @@ struct FinanceBankSyncAllSheet: View {
         }
     }
 
-    /// Closes; the new transactions are sorted afterwards, like after a CSV import (sorting goes
-    /// through the assistant's routes: not without it; the toast offers Undo).
-    private func finish() {
-        let ids = results.flatMap(\.ids)
+    /// Once the sheet is gone (Done, or swiped away) the new transactions are sorted, like after a
+    /// CSV import (sorting goes through the assistant's routes: not without it; the toast offers Undo).
+    private func sortNew() {
+        let ids = unsorted
         if canSort, !ids.isEmpty {
             Task { await store.categorize(ids: ids) }
         }
-        dismiss()
     }
 }
 

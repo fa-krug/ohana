@@ -407,14 +407,11 @@ nonisolated struct FinanceSummary: Codable, Hashable, OffMainDecodable {
     var categories: [FinanceSummaryCategory]
 }
 
-/// POST /finance/transactions and POST /finance/transfers/auto: `inverse` undoes it.
+/// POST /finance/transactions: `inverse` undoes it.
 struct FinanceChangeResult: Codable {
     var changed: Int
     var added: [String]
     var inverse: [JSONValue]
-    /// transfers/auto only.
-    var linked: Int?
-    var splits: Int?
 }
 
 /// POST /finance/import
